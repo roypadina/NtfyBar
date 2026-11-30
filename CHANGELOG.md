@@ -6,6 +6,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-11-30
+
 ### Added
 - Per-topic global shortcuts (Settings › Topics › Shortcuts), working anywhere on your Mac without Accessibility permission:
   - **Copy latest message** puts the topic's newest message on the clipboard (its title when it has no text). A notification says "Copied: <title>" and never shows the text itself. With no message yet, it says so.
