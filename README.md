@@ -36,6 +36,7 @@ a copy to the clipboard, a shell command, or rules and plugins.
 - **Popups that don't get missed** — float above your windows (optionally above full-screen apps) without stealing focus, stack neatly, show priority as colour *and* icon *and* word, render markdown, and carry the message's own action buttons (open a link, send an HTTP request). Urgent ones can stay until you dismiss them (Close the popup after: Stays).
 - **Rules** — exceptions to a plan: when a message matches (priority, text, regex, tags, JSON, …) also or instead do something (popup, copy, open a URL, run a command or Shortcut, publish a reply, play a sound). Edit them in Settings or in `rules.json`.
 - **Plugins** — JavaScript conditions, actions and popups in a sandbox with permissions you approve one by one ([marketplace](https://github.com/roypadina/NtfyBar-Plugins)).
+- **Global shortcuts per topic** — copy the topic's newest message from anywhere (e.g. ⌃⌥⇧⌘S for the latest SMS), or run your command on it and copy what it prints (e.g. just the 2FA code).
 - **History** — every message, searchable, per topic, with read/unread.
 - **Calm by design** — flood guard (a burst of messages becomes one notice and one counting popup), pause for 15 min / 1 h / until resumed, quiet hours for anything NtfyBar sends.
 - **Private** — no account, no telemetry; everything stays on your Mac. NtfyBar asks once (on its second launch) whether to check for updates automatically; with your yes it checks once a day by downloading the release feed from GitHub, which sends nothing about you.
@@ -162,6 +163,30 @@ jq -r .message <<< "$NTFY_JSON" >> ~/ntfy.log      # append the text to a log
 Always quote the variables, and never paste them into code that another interpreter runs
 (`eval`, `sh -c "…$NTFY_MESSAGE…"`, `osascript -e "…"`) — anyone who can post to your topic
 controls that text. Commands time out after 30 s by default and run one at a time per topic.
+
+### Shortcuts
+
+Each topic can have two global shortcuts (**Settings › Topics › Shortcuts**; click, press the keys, x clears).
+They work in any app and need no Accessibility permission:
+
+- **Copy latest message** copies the topic's newest message (its title when the text is empty). A
+  notification says "Copied: <title>" — never the text, which may be a code.
+- **Run command on latest message** runs your command like a topic command above (stdin, `NTFY_*`
+  variables, `/bin/zsh`, 60 s limit). If it exits 0 and prints something, that output (trimmed) is
+  copied and the notification shows its first 20 characters; otherwise it says "No code found" or the
+  first line of the command's error output. Example: `grep -oE '[0-9]{4,8}' | head -n1`.
+
+In `config.json` a topic stores them as text — modifiers, then one key, joined by `+`:
+
+```json
+"copyLatestHotkey": "ctrl+opt+shift+cmd+s",
+"runLatestHotkey": "ctrl+opt+shift+cmd+c",
+"runLatestCommand": "grep -oE '[0-9]{4,8}' | head -n1"
+```
+
+Modifiers: `ctrl`, `opt`, `shift`, `cmd` (any order, at least one of `ctrl`, `opt` or `cmd`). Keys: `a`–`z`,
+`0`–`9`, `f1`–`f20`, `space` — by position on a US keyboard. A shortcut another topic already uses, or one
+NtfyBar can't read, shows an error in the topic editor; disabled topics register none.
 
 ### Rules and plugins
 

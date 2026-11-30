@@ -6,6 +6,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Per-topic global shortcuts (Settings › Topics › Shortcuts), working anywhere on your Mac without Accessibility permission:
+  - **Copy latest message** puts the topic's newest message on the clipboard (its title when it has no text). A notification says "Copied: <title>" and never shows the text itself. With no message yet, it says so.
+  - **Run command on latest message** runs your command with `/bin/zsh` on the newest message (message on stdin and in `$NTFY_MESSAGE`, `$NTFY_TITLE`, `$NTFY_TOPIC`, …; 60 s limit) and copies what it prints, e.g. a 2FA code picked out of an SMS. When it prints nothing or fails, the notification says "No code found" or the first line of its error output.
+  - Record a shortcut by clicking it and pressing the keys; the x clears it. A combination another topic already uses, or one macOS refuses, shows an error under the row. In `config.json` they are `copyLatestHotkey`, `runLatestHotkey` and `runLatestCommand`, applied within 2 seconds of a hand edit.
+
 ## [1.7.2] - 2026-11-15
 
 ### Fixed

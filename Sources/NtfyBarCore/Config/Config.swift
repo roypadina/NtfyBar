@@ -279,6 +279,12 @@ public struct TopicConfig: Codable, Equatable, Identifiable, Sendable {
     public var command: CommandSettings? = nil
     public var retention = Retention()
     public var processMissed = false
+    /// Global shortcuts in Hotkey text form ("ctrl+opt+shift+cmd+s"). Kept as text, so a hand-edited
+    /// value NtfyBar can't use survives a save and shows as a problem in the editor.
+    public var copyLatestHotkey: String? = nil
+    public var runLatestHotkey: String? = nil
+    /// Run with /bin/zsh on the newest message (stdin + NTFY_* env, like `command`); its output is copied.
+    public var runLatestCommand: String? = nil
 
     public static let priorities = [5, 4, 3, 2, 1]  // display order
     public static let defaultAlerts: [String: AlertBand] = Dictionary(uniqueKeysWithValues: priorities.map { (String($0), AlertBand()) })
@@ -292,6 +298,7 @@ public struct TopicConfig: Codable, Equatable, Identifiable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, serverId, topic, label, enabled, alerts, popup, copyToClipboard, downloadAttachments, copyAttachment, command, retention, processMissed
+        case copyLatestHotkey, runLatestHotkey, runLatestCommand
     }
     /// Pre-1.4 keys: read to expand into `alerts`, never written.
     private enum LegacyKeys: String, CodingKey { case notify, popup, soundOverride }
@@ -310,6 +317,9 @@ public struct TopicConfig: Codable, Equatable, Identifiable, Sendable {
         command = c.value(.command, nil)
         retention = c.value(.retention, Retention())
         processMissed = c.value(.processMissed, false)
+        copyLatestHotkey = c.value(.copyLatestHotkey, nil)
+        runLatestHotkey = c.value(.runLatestHotkey, nil)
+        runLatestCommand = c.value(.runLatestCommand, nil)
         if c.contains(.alerts) {
             let read: [String: AlertBand] = c.value(.alerts, [:])
             // Only "1"…"5", every one present, so the file always round-trips with all five.
@@ -319,6 +329,12 @@ public struct TopicConfig: Codable, Equatable, Identifiable, Sendable {
             alerts = AlertBand.expand(notify: l.value(.notify, true), popup: l.value(.popup, PopupSettings()),
                                       soundOverride: l.value(.soundOverride, nil))
         }
+    }
+
+    /// The shortcut text for an action; nil when unset or empty.
+    public func hotkey(_ action: HotkeyAction) -> String? {
+        let text = action == .copyLatest ? copyLatestHotkey : runLatestHotkey
+        return text?.isEmpty == false ? text : nil
     }
 
     public func band(_ priority: Int) -> AlertBand { alerts[String(min(5, max(1, priority)))] ?? AlertBand() }

@@ -10,6 +10,7 @@ final class AppModel {
     let engine: Engine
     let notifier = Notifier()
     let support: SupportPrompt  // the Ko-fi card's timing (SupportPrompt.swift)
+    let hotkeys = GlobalHotkeys()
     private(set) lazy var performer = EffectPerformer(model: self)
     let isTestMode = ProcessInfo.processInfo.environment["NTFYBAR_TEST"] == "1"
     private var started = false
@@ -41,6 +42,8 @@ final class AppModel {
         engine.onEffects = { [weak self] in self?.performer.perform($0) }
         engine.onCopy = { [weak self] in self?.performer.copy($0) }
         engine.onOpen = { [weak self] in self?.performer.open($0.absoluteString) }
+        hotkeys.onPress = { [weak self] in self?.hotkeyPressed($0) }
+        hotkeys.apply(engine.config)  // later changes: MenuBarLabel's onChange
         engine.start()
         engine.startNetworkMonitoring()
         engine.startWatchingFiles()
@@ -70,6 +73,30 @@ final class AppModel {
             guard let p = self.engine.config.pausedUntil, p != .distantFuture, p <= Date() else { return }
             try? self.engine.update { $0.pausedUntil = nil }
         }
+    }
+
+    // MARK: global shortcuts
+
+    private var runningLatest: Set<UUID> = []
+
+    /// A topic's global shortcut: copy its newest message, or run its command on it and copy the output.
+    func hotkeyPressed(_ slot: HotkeySlot) {
+        guard let topic = engine.config.topic(slot.topicId) else { return }
+        let latest = engine.history.recent(topicId: topic.id, limit: 1).first
+        if slot.action == .copyLatest { return finish(HotkeyAction.copyOutcome(latest, label: topic.displayLabel)) }
+        guard let m = latest else { return finish(HotkeyAction.copyOutcome(nil, label: topic.displayLabel)) }  // "No messages yet"
+        guard runningLatest.insert(topic.id).inserted else { return }  // still running from the last press
+        let settings = CommandSettings(command: topic.runLatestCommand ?? "", timeoutSec: 60)
+        Task {
+            let result = await CommandRunner.run(settings, message: m, topic: topic)
+            runningLatest.remove(topic.id)
+            finish(HotkeyAction.commandOutcome(result))
+        }
+    }
+
+    private func finish(_ outcome: HotkeyAction.Outcome) {
+        if let text = outcome.copy { performer.perform([.copy(text)]) }
+        notifier.post(NotificationText(title: outcome.feedback, body: ""), category: nil)
     }
 
     func label(for topicId: UUID) -> String {
