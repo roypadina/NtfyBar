@@ -15,14 +15,15 @@ final class GlobalHotkeys {
     @ObservationIgnored private var slots: [UInt32: HotkeySlot] = [:]
     @ObservationIgnored private var applied: HotkeyPlan?
     @ObservationIgnored private var lastConfig: Config?
-    @ObservationIgnored private var suspended = false
+    @ObservationIgnored private var suspended = 0  // recorders listening right now
+    @ObservationIgnored private var retryObserver: NSObjectProtocol?
     @ObservationIgnored private var handler: EventHandlerRef?
 
     /// Registers what the config asks for. Cheap when the shortcuts didn't change (most config saves).
     func apply(_ config: Config) {
         lastConfig = config
         let plan = HotkeyPlan(config: config)
-        guard !suspended, plan != applied else { return }
+        guard suspended == 0, plan != applied else { return }
         unregisterAll()
         applied = plan
         installHandlerOnce()
@@ -43,15 +44,32 @@ final class GlobalHotkeys {
             }
         }
         self.problems = problems
+        retryWhenAnAppQuits(problems.count > plan.problems.count)
     }
 
-    /// While a recorder listens: a registered combo would fire instead of being recorded.
+    /// A combination another app holds: try again whenever an app quits (it may have been the holder).
+    private func retryWhenAnAppQuits(_ on: Bool) {
+        guard on else {
+            if let retryObserver { NSWorkspace.shared.notificationCenter.removeObserver(retryObserver) }
+            retryObserver = nil
+            return
+        }
+        applied = nil  // the same plan registers again on the next apply
+        guard retryObserver == nil else { return }
+        retryObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { if let self, let config = self.lastConfig { self.apply(config) } }
+        }
+    }
+
+    /// While a recorder listens: a registered combo would fire instead of being recorded. Counted, so a second
+    /// recorder stopping doesn't turn them back on while the first still listens.
     func setSuspended(_ on: Bool) {
-        guard on != suspended else { return }
-        suspended = on
+        suspended = max(0, suspended + (on ? 1 : -1))
         if on {
             unregisterAll()
-        } else if let lastConfig {
+        } else if suspended == 0, let lastConfig {
             apply(lastConfig)
         }
     }
