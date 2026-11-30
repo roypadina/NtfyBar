@@ -170,7 +170,7 @@ Each topic can have two global shortcuts (**Settings › Topics › Shortcuts**;
 They work in any app and need no Accessibility permission:
 
 - **Copy latest message** copies the topic's newest message (its title when the text is empty). A
-  notification says "Copied: <title>" — never the text, which may be a code.
+  notification says `Copied: <title>` — never the text, which may be a code.
 - **Run command on latest message** runs your command like a topic command above (stdin, `NTFY_*`
   variables, `/bin/zsh`, 60 s limit). If it exits 0 and prints something, that output (trimmed) is
   copied and the notification shows only its length (it may be a code); otherwise it says "No code found" or the
