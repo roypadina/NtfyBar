@@ -98,7 +98,7 @@ enum BuiltinProviders {
         action("builtin.runCommand", "Run command", "Run a shell command. Message data arrives in NTFY_* variables and on stdin.",
                [ParamSpec("command", "Command", placeholder: "say \"$NTFY_TITLE\""),
                 ParamSpec("timeoutSec", "Timeout (s)", .number, placeholder: "30"),
-                ParamSpec("notifyOnFailure", "Notify on failure", .bool),
+                ParamSpec("notifyOnFailure", "Notify on failure", .bool, boolDefault: true),
                 ParamSpec("copyOutput", "Copy what it prints", .bool),
                 ParamSpec("outputTitle", "Printed something: notification title", placeholder: "Code {output} copied"),
                 ParamSpec("outputBody", "Printed something: notification text", placeholder: "{message}"),

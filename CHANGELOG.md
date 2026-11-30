@@ -13,6 +13,9 @@ uses [Semantic Versioning](https://semver.org/).
   - Record a shortcut by clicking it and pressing the keys; the x clears it. A combination another topic already uses, or one macOS refuses, shows an error under the row. In `config.json` they are `copyLatestHotkey`, `runLatestHotkey` and `runLatestCommand`, applied within 2 seconds of a hand edit.
 - The rule action **Run command** can use what the command prints: **Copy what it prints** (`copyOutput`), a notification when it printed something (`outputTitle` / `outputBody`, with the new `{output}` placeholder) and another when it failed or printed nothing (`emptyTitle` / `emptyBody`; both empty = silent). For example, copy a login code out of every incoming SMS and say "Code 123456 copied" in one notification. Rules without these settings run as before.
 
+### Fixed
+- Rules editor: **Notify on failure** of a Run command action showed off while the rule actually notified (an unset value means on). It now shows on.
+
 ## [1.7.2] - 2026-11-15
 
 ### Fixed

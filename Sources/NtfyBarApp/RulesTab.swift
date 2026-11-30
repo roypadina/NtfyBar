@@ -238,7 +238,7 @@ struct ParamField: View {
     var body: some View {
         switch spec.kind {
         case .bool:
-            Toggle(spec.label, isOn: Binding(get: { params.bool(spec.key) ?? false }, set: { params[spec.key] = .bool($0) }))
+            Toggle(spec.label, isOn: Binding(get: { spec.bool(in: params) }, set: { params[spec.key] = .bool($0) }))
         case .topic:
             Picker(spec.label, selection: Binding(get: { params.string(spec.key) ?? "" }, set: { params[spec.key] = .string($0) })) {
                 Text("Choose…").tag("")

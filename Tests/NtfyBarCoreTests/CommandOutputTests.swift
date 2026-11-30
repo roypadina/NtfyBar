@@ -54,6 +54,22 @@ struct CommandOutputTests {
         #expect(new == [.runCommand(CommandSettings(command: "~/Scripts/sms-code", notifyOnFailure: false), m, label: "SMS", output: sms)])
     }
 
+    @Test func notifyOnFailureToggleShowsWhatTheRuleDoesWhenUnset() throws {
+        let registry = ProviderRegistry()
+        let spec = try #require(registry.descriptors["builtin.runCommand"]?.params.first { $0.key == "notifyOnFailure" })
+        let topic = TopicConfig(serverId: UUID(), topic: "ntfybar-9f3a1c7b2e", label: "SMS")
+        let ctx = ProviderContext(message: m, topic: topic, config: Config())
+        for params: Params in [["command": .string("x")], ["command": .string("x"), "notifyOnFailure": .bool(false)],
+                               ["command": .string("x"), "notifyOnFailure": .bool(true)]] {
+            guard case let .runCommand(settings, _, _, _) = try registry.run("builtin.runCommand", ctx, params).effects.first else {
+                Issue.record("no command"); continue
+            }
+            #expect(spec.bool(in: params) == settings.notifyOnFailure, "\(params)")
+        }
+        #expect(spec.bool(in: [:]))
+        #expect(ParamSpec("copyOutput", "Copy", .bool).bool(in: [:]) == false)  // no declared default = off
+    }
+
     @Test func outputArrivesFromARealCommandWithTheMessageOnStdinOnly() async {
         let topic = TopicConfig(serverId: UUID(), topic: "ntfybar-9f3a1c7b2e", label: "SMS")
         let hostile = makeMessage(topicId: topic.id, title: "x", body: "code 481516 $(echo 999999) `echo 777777`")
