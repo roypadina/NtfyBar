@@ -200,6 +200,43 @@ you can pick in a plan or in a rule.
 be limited to some topics and either adds its actions to the topic's plan (**Also**) or replaces the plan for that
 message (**Instead**). **Settings › Plugins** adds conditions and actions from plugins; see [Plugins](#plugins).
 
+**Run command** (`builtin.runCommand`) can also use what the command prints (exit 0 and non-empty output, trimmed).
+All optional; without them it just runs, as before:
+
+| Param | Does |
+|---|---|
+| `copyOutput` | `true` = put the output on the clipboard |
+| `outputTitle`, `outputBody` | a notification when it printed something; `{output}` is the output, plus the usual `{title}`, `{message}`, `{topicLabel}`, … |
+| `emptyTitle`, `emptyBody` | a notification instead when it exits non-zero, times out or prints nothing; both empty = silent |
+
+Placeholders are filled in once, so a message that contains `{output}` stays as it is. Example — an SMS topic: a
+message with 4–8 digits runs an extractor (`~/Scripts/sms-code` reads the message on stdin, prints the code, exits 1
+when there is none) **instead of** the plan; a code is copied and announced in one notification, otherwise the SMS
+shows as usual. Messages without digits don't match and get the topic's plan (a notification).
+
+```json
+{
+  "name": "SMS code to clipboard",
+  "topicIds": ["<the SMS topic's id from config.json>"],
+  "conditions": [{ "providerId": "builtin.messageRegex", "params": { "pattern": "\\d{4,8}" } }],
+  "skipTopicDefaults": true,
+  "actions": [{
+    "providerId": "builtin.runCommand",
+    "params": {
+      "command": "~/Scripts/sms-code",
+      "notifyOnFailure": false,
+      "copyOutput": true,
+      "outputTitle": "Code {output} copied",
+      "outputBody": "{message}",
+      "emptyTitle": "{title}",
+      "emptyBody": "{message}"
+    }
+  }]
+}
+```
+
+`notifyOnFailure: false` because exit 1 means "no code" here, not an error. A rule needs at least one condition.
+
 ## Plugins
 
 Plugins are small JavaScript packages from the [NtfyBar-Plugins](https://github.com/roypadina/NtfyBar-Plugins)

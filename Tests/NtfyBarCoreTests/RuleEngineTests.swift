@@ -102,9 +102,10 @@ struct RuleEngineTests {
         #expect(out("builtin.runShortcut", ["name": .string("My Shortcut")]).effects == [.runShortcut(name: "My Shortcut", m)])
         #expect(out("builtin.playSound", ["name": .string("Glass")]).effects == [.playSound("Glass")])
         #expect(out("builtin.ignore").skipTopicDefaults)
-        if case let .runCommand(settings, _, label) = try #require(out("builtin.runCommand", ["command": .string("echo hi"), "timeoutSec": .number(5)]).effects.first) {
+        if case let .runCommand(settings, _, label, output) = try #require(out("builtin.runCommand", ["command": .string("echo hi"), "timeoutSec": .number(5)]).effects.first) {
             #expect(settings == CommandSettings(command: "echo hi", timeoutSec: 5, notifyOnFailure: true))
             #expect(label == "Builds")
+            #expect(output == nil)  // no output params = the plain run it always was
         } else { Issue.record("no command") }
         if case let .popup(req) = try #require(out("builtin.popup", ["timeoutSec": .number(0), "position": .string("topRight"),
                                                                      "buttonLabel": .string("Docs"), "buttonURL": .string("https://example.com/{id}")]).effects.first) {
@@ -175,6 +176,14 @@ struct TemplateTests {
 
     @Test func unknownAndUnclosedBracesStay() {
         #expect(Template.render("{nope} {title {", message: m, topicLabel: "L") == "{nope} {title {")
+    }
+
+    @Test func outputPlaceholderOnlyWhereGivenAndSinglePass() {
+        let sneaky = makeMessage(topicId: UUID(), title: "{output}", body: "pay {output} now")
+        #expect(Template.render("{output}|{title}|{message}", message: sneaky, topicLabel: "L", extra: ["output": "123456"])
+                == "123456|{output}|pay {output} now")
+        #expect(Template.render("{output}", message: sneaky, topicLabel: "L") == "{output}", "unknown without extra")
+        #expect(Template.render("{title}", message: m, topicLabel: "L", extra: ["title": "x"]) == "T {message}", "extra can't override")
     }
 
     @Test func urlEncodingEncodesEveryReservedCharacter() {

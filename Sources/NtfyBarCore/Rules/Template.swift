@@ -5,8 +5,10 @@ import Foundation
 public enum Template {
     public static let placeholders = ["title", "message", "priority", "tags", "click", "topicLabel", "id", "time"]
 
-    public static func render(_ template: String, message m: Message, topicLabel: String, urlEncode: Bool = false) -> String {
-        let values: [String: String] = [
+    /// `extra` adds placeholders for one caller (e.g. `{output}` in Run command's notifications).
+    public static func render(_ template: String, message m: Message, topicLabel: String, urlEncode: Bool = false,
+                              extra: [String: String] = [:]) -> String {
+        let values: [String: String] = extra.merging([
             "title": m.title ?? "",
             "message": m.body,
             "priority": String(m.priority),
@@ -15,7 +17,7 @@ public enum Template {
             "topicLabel": topicLabel,
             "id": m.ntfy.id,
             "time": String(m.ntfy.time)
-        ]
+        ]) { _, builtIn in builtIn }
         var out = ""
         var rest = Substring(template)
         while let open = rest.firstIndex(of: "{") {

@@ -98,10 +98,18 @@ enum BuiltinProviders {
         action("builtin.runCommand", "Run command", "Run a shell command. Message data arrives in NTFY_* variables and on stdin.",
                [ParamSpec("command", "Command", placeholder: "say \"$NTFY_TITLE\""),
                 ParamSpec("timeoutSec", "Timeout (s)", .number, placeholder: "30"),
-                ParamSpec("notifyOnFailure", "Notify on failure", .bool)]) { ctx, p in
+                ParamSpec("notifyOnFailure", "Notify on failure", .bool),
+                ParamSpec("copyOutput", "Copy what it prints", .bool),
+                ParamSpec("outputTitle", "Printed something: notification title", placeholder: "Code {output} copied"),
+                ParamSpec("outputBody", "Printed something: notification text", placeholder: "{message}"),
+                ParamSpec("emptyTitle", "Printed nothing or failed: notification title", placeholder: "{topicLabel}"),
+                ParamSpec("emptyBody", "Printed nothing or failed: notification text", placeholder: "{message}")]) { ctx, p in
             let cmd = CommandSettings(command: try p.required("command"), timeoutSec: max(1, p.int("timeoutSec") ?? 30),
                                       notifyOnFailure: p.bool("notifyOnFailure") ?? true)
-            return ActionOutput([.runCommand(cmd, ctx.message, label: ctx.label)])
+            let output = CommandOutput(copy: p.bool("copyOutput") ?? false, title: p.string("outputTitle") ?? "",
+                                       body: p.string("outputBody") ?? "", emptyTitle: p.string("emptyTitle") ?? "",
+                                       emptyBody: p.string("emptyBody") ?? "")
+            return ActionOutput([.runCommand(cmd, ctx.message, label: ctx.label, output: output == CommandOutput() ? nil : output)])
         }
         action("builtin.openClick", "Open click URL", "Open the message's click URL (http/https only).") { ctx, _ in
             guard let url = SafeOpen.url(ctx.message.ntfy.click) else { return ActionOutput() }

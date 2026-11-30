@@ -432,13 +432,15 @@ public final class Engine {
 
     // MARK: commands
 
-    /// Queues a user-authored command (serial per topic). `onFailure` gets a one-line reason.
-    public func runCommand(_ settings: CommandSettings, message m: Message, onFailure: @escaping @MainActor (String) -> Void) {
+    /// Queues a user-authored command (serial per topic). `onFailure` gets a one-line reason, `onResult` the whole result.
+    public func runCommand(_ settings: CommandSettings, message m: Message, onFailure: @escaping @MainActor (String) -> Void,
+                           onResult: (@MainActor (CommandResult) -> Void)? = nil) {
         guard let topic = config.topic(m.topicId) else { return }
         commands.enqueue(CommandQueue.Job(topicId: m.topicId, run: {
             await CommandRunner.run(settings, message: m, topic: topic)
         }, onDone: { result in
             Log.command.info("command exit \(result.exitCode, privacy: .public)\(result.timedOut ? " (timed out)" : "", privacy: .public) stdout: \(result.stdout, privacy: .private) stderr: \(result.stderr, privacy: .private)")
+            onResult?(result)
             if !result.succeeded && settings.notifyOnFailure {
                 onFailure(result.timedOut ? "timed out after \(settings.timeoutSec) s" : "exit code \(result.exitCode)")
             }
