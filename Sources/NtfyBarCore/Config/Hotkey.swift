@@ -84,7 +84,8 @@ public enum HotkeyAction: String, Sendable, CaseIterable {
     public static func commandOutcome(_ r: CommandResult) -> Outcome {
         let out = r.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         if r.succeeded, !out.isEmpty {
-            return Outcome(copy: out, feedback: "Copied: " + (out.count > 20 ? String(out.prefix(20)) + "…" : out))
+            // The output may be a 2FA code: never show it in Notification Center.
+            return Outcome(copy: out, feedback: "Copied (\(out.count) characters)")
         }
         if r.timedOut { return Outcome(copy: nil, feedback: "The command timed out") }
         let err = r.stderr.split(whereSeparator: \.isNewline).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""

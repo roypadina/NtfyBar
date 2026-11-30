@@ -114,8 +114,8 @@ struct HotkeyTests {
         func r(_ code: Int32, _ out: String, _ err: String = "", timedOut: Bool = false) -> HotkeyAction.Outcome {
             HotkeyAction.commandOutcome(CommandResult(exitCode: code, timedOut: timedOut, stdout: out, stderr: err))
         }
-        #expect(r(0, "481516\n") == .init(copy: "481516", feedback: "Copied: 481516"))
-        #expect(r(0, "abcdefghijklmnopqrstuvwxyz") == .init(copy: "abcdefghijklmnopqrstuvwxyz", feedback: "Copied: abcdefghijklmnopqrst…"))
+        #expect(r(0, "481516\n") == .init(copy: "481516", feedback: "Copied (6 characters)"))
+        #expect(r(0, "abcdefghijklmnopqrstuvwxyz") == .init(copy: "abcdefghijklmnopqrstuvwxyz", feedback: "Copied (26 characters)"))
         #expect(r(0, " \n") == .init(copy: nil, feedback: "No code found"))
         #expect(r(1, "", "\n  no digits in message \nsecond line") == .init(copy: nil, feedback: "no digits in message"))
         #expect(r(2, "partial") == .init(copy: nil, feedback: "No code found"))

@@ -173,7 +173,7 @@ They work in any app and need no Accessibility permission:
   notification says "Copied: <title>" — never the text, which may be a code.
 - **Run command on latest message** runs your command like a topic command above (stdin, `NTFY_*`
   variables, `/bin/zsh`, 60 s limit). If it exits 0 and prints something, that output (trimmed) is
-  copied and the notification shows its first 20 characters; otherwise it says "No code found" or the
+  copied and the notification shows only its length (it may be a code); otherwise it says "No code found" or the
   first line of the command's error output. Example: `grep -oE '[0-9]{4,8}' | head -n1`.
 
 In `config.json` a topic stores them as text — modifiers, then one key, joined by `+`:
