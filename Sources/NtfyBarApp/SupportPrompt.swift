@@ -27,9 +27,26 @@ final class SupportPrompt {
 
     static var appVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
 
-    /// The first launch of a version with the card starts its 7-day wait.
+    /// The first launch of a version with the card starts its 7-day wait. A window of ours taking focus (Settings,
+    /// the Sparkle update window) or the user leaving (sleep, screen lock) drops a pending try and closes a card on
+    /// screen as "Ask me in 2 weeks".
     func start() {
         if engine.supportPrompt.installDate == nil { engine.supportPrompt.installDate = Date() }
+        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] note in
+            // Popups are keyable panels that can't become main: clicking one is the moment itself, not a window taking over.
+            guard (note.object as? NSWindow)?.canBecomeMain == true else { return }
+            MainActor.assumeIsolated { self?.makeWay() }
+        }
+        let makeWay: @Sendable (Notification) -> Void = { [weak self] _ in MainActor.assumeIsolated { self?.makeWay() } }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil,
+                                                          queue: .main, using: makeWay)
+        DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsLocked"), object: nil,
+                                                            queue: .main, using: makeWay)
+    }
+
+    private func makeWay() {
+        pending?.cancel()
+        SupportPanel.interrupt()
     }
 
     /// The user just handled `m` from NtfyBar; `action` = more than a dismiss. One try per moment: a newer
@@ -48,14 +65,17 @@ final class SupportPrompt {
     private func maybeShow() {
         let now = Date()
         // Not now: a popup or window of NtfyBar's on screen (Welcome too), a high-priority or urgent message
-        // in the last 10 min, messages still arriving, a call (mic in use), or nobody at the desk.
-        // Skipped, not queued: the next handled notification tries again.
+        // in the last 10 min, messages still arriving, a call (mic in use), nobody at the desk, or nobody settled
+        // (typed in the last 2 s, a menu open, a mouse button down). Skipped, not queued: the next handled
+        // notification tries again.
         guard !showing, PopupPanel.count == 0,
               !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }),
               !engine.recent.contains(where: { $0.priority >= 4 && $0.receivedAt > now.addingTimeInterval(-600) }),
               engine.recent.filter({ $0.receivedAt > now.addingTimeInterval(-180) }).count <= 1,
               !Self.micInUse(),
               !Self.isAway(),
+              Self.idleSeconds(.keyDown) > 2, RunLoop.main.currentMode != .eventTracking, !Self.menuOpen(),
+              NSEvent.pressedMouseButtons == 0,
               engine.supportPrompt.mayAsk(now: now, appVersion: Self.appVersion) else { return }
         engine.supportPrompt.recordShown(now)
         present()
@@ -80,11 +100,27 @@ final class SupportPrompt {
     private static func isAway() -> Bool {
         if let fn = cgSessionCopyCurrentDictionary, let session = fn() as? [String: Any],
            session["CGSSessionScreenIsLocked"] as? Bool == true { return true }
-        return CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: ~0)!) > 120
+        return idleSeconds() > 120
+    }
+
+    /// Seconds since the last input (or since the last key press), from the hardware's view.
+    static func idleSeconds(_ type: CGEventType = CGEventType(rawValue: ~0)!) -> TimeInterval {
+        CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: type)
+    }
+
+    /// Another app's menu is on screen (a pop-up-menu-level window). Reads only layer, owner pid and alpha, which
+    /// need no Screen Recording permission (window names would).
+    private static func menuOpen() -> Bool {
+        let me = Int(getpid()), level = Int(CGWindowLevelForKey(.popUpMenuWindow))
+        return (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? [])
+            .contains {
+                $0[kCGWindowLayer as String] as? Int == level && $0[kCGWindowOwnerPID as String] as? Int != me
+                    && ($0[kCGWindowAlpha as String] as? Double ?? 0) > 0
+            }
     }
 
     /// Some app is recording from the default input device (a call, a recording). Errors read as "not in use".
-    private static func micInUse() -> Bool {
+    static func micInUse() -> Bool {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
                                                  mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
@@ -138,8 +174,12 @@ enum SupportPanel {
         panel = p
         self.onAnswer = onAnswer
         self.onClosed = onClosed
-        Task { @MainActor in  // unanswered for 5 minutes: fades, counts as "Ask me in 2 weeks"
-            try? await Task.sleep(for: .seconds(300))
+        Task { @MainActor in  // unanswered 5 min, 2 min without input (walked off) or a call started: fades as "Ask me in 2 weeks"
+            for _ in 0..<20 {
+                try? await Task.sleep(for: .seconds(15))
+                guard panel === p else { return }
+                if SupportPrompt.idleSeconds() > 120 || SupportPrompt.micInUse() { break }
+            }
             if panel === p { interrupt() }
         }
         AccessibilityNotification.Announcement(

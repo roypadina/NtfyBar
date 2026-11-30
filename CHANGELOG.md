@@ -6,6 +6,14 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-11-30
+
+### Fixed
+- The Ko-fi support card waits until you are settled: never while you type, hold a mouse button or have a menu open.
+- Clicking a notification that shows what a rule's Run command printed no longer brings up the support card, and no longer counts on it as an action taken.
+- An open support card closes as "Ask me in 2 weeks" when your Mac sleeps or locks, when a NtfyBar window such as the update window takes focus, after 2 minutes without input, or when a call starts.
+- Global shortcuts: with two shortcut recorders listening, stopping one no longer turns the shortcuts back on while the other still listens. A shortcut another app holds is tried again whenever an app quits.
+
 ## [1.8.0] - 2026-11-30
 
 ### Added

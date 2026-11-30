@@ -45,6 +45,7 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
     /// `text` replaces the usual title/body (a rule's Run command output); Copy, Open and the click stay the message's.
     func post(_ m: Message, label: String, silent: Bool, text: NotificationText? = nil) {
         guard isAvailable else { return }
+        let output = text != nil  // a command's result: clicking it is no moment for the Ko-fi card
         let text = text ?? NotificationText.message(m, label: label)
         let content = UNMutableNotificationContent()
         content.title = text.title
@@ -52,7 +53,7 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
         content.body = text.body
         content.categoryIdentifier = Self.messageCategory
         content.threadIdentifier = m.topicId.uuidString
-        content.userInfo = ["topicId": m.topicId.uuidString, "id": m.ntfy.id]
+        content.userInfo = ["topicId": m.topicId.uuidString, "id": m.ntfy.id, "output": output]
         // ntfy semantics: min/low priority make no sound.
         content.sound = silent || m.priority <= 2 ? nil : .default
         add(UNNotificationRequest(identifier: m.id, content: content, trigger: nil))
@@ -89,13 +90,15 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
         let action = response.actionIdentifier
         let topicText = info["topicId"] as? String
         let id = info["id"] as? String
+        let output = info["output"] as? Bool ?? false
         Task { @MainActor in
-            self.handle(action: action, category: category, topicId: topicText.flatMap(UUID.init(uuidString:)), id: id)
+            self.handle(action: action, category: category, topicId: topicText.flatMap(UUID.init(uuidString:)), id: id,
+                        output: output)
             completionHandler()
         }
     }
 
-    private func handle(action: String, category: String, topicId: UUID?, id: String?) {
+    private func handle(action: String, category: String, topicId: UUID?, id: String?, output: Bool) {
         guard let model else { return }
         if category == Self.summaryCategory {
             HistoryWindow.show(model: model)
@@ -103,7 +106,7 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
         }
         guard let topicId, let id, let m = model.engine.history.message(topicId: topicId, id: id) else { return }
         model.engine.markRead(m)
-        model.support.handled(m, action: true)
+        if !output { model.support.handled(m, action: true) }
         switch action {
         case "copy":
             model.performer.copy(m.body)
