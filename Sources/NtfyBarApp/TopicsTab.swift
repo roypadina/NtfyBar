@@ -241,6 +241,22 @@ struct TopicEditor: View {
                         : "These run for every priority, in addition to what you see above.")
                 }
 
+                Section {
+                    hotkeyRow(.copyLatest, $draft.copyLatestHotkey)
+                    hotkeyRow(.runLatest, $draft.runLatestHotkey)
+                    if draft.runLatestHotkey != nil || draft.runLatestCommand?.isEmpty == false {
+                        LabeledContent("Command") {
+                            TextField("Command", text: Binding(get: { draft.runLatestCommand ?? "" }, set: { draft.runLatestCommand = $0 }),
+                                      prompt: Text("~/bin/find-code")).labelsHidden()
+                                .font(.system(.body, design: .monospaced)).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                } header: {
+                    Text("Shortcuts")
+                } footer: {
+                    FormFooter("Work anywhere on your Mac, on this topic's newest message. Copy latest message copies its text (the title when there is no text). Run command on latest message runs the command with /bin/zsh — the message on stdin and in $NTFY_MESSAGE, $NTFY_TITLE, $NTFY_TOPIC — and copies what it prints (60 s limit).")
+                }
+
                 let rules = isNew ? [] : rulesTouching(draft.id, engine)
                 if !rules.isEmpty {
                     Section {
@@ -287,6 +303,16 @@ struct TopicEditor: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Priorities 3, 2 and 1 will use the Default row; 5 and 4 will use the Urgent row. Nothing is saved until you click Save.")
+        }
+    }
+
+    /// A shortcut row, plus why it isn't active (only while the row shows what is saved).
+    @ViewBuilder
+    private func hotkeyRow(_ action: HotkeyAction, _ text: Binding<String?>) -> some View {
+        LabeledContent(action.title) { HotkeyRecorder(text: text, hotkeys: model.hotkeys) }
+        if engine.config.topic(draft.id)?.hotkey(action) == text.wrappedValue,
+           let problem = model.hotkeys.problems[HotkeySlot(topicId: draft.id, action: action)] {
+            Text(problem).foregroundStyle(.red).font(.callout)
         }
     }
 
@@ -407,6 +433,17 @@ struct TopicEditor: View {
             return
         }
         if t.command?.command.trimmingCharacters(in: .whitespaces).isEmpty == true { draft.command = nil }
+        draft.runLatestCommand = draft.runLatestCommand?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if draft.runLatestCommand?.isEmpty == true { draft.runLatestCommand = nil }
+        // Checked as if this topic came last, so a combo another topic already has is refused here.
+        var check = engine.config
+        check.topics.removeAll { $0.id == t.id }
+        check.topics.append(draft)
+        let plan = HotkeyPlan(config: check)
+        if let problem = HotkeyAction.allCases.compactMap({ plan.problems[HotkeySlot(topicId: t.id, action: $0)] }).first {
+            error = problem
+            return
+        }
         for (k, b) in draft.alerts {
             draft.alerts[k]?.timeoutSec = max(0, b.timeoutSec)
             if b.sound?.isEmpty == true { draft.alerts[k]?.sound = nil }
@@ -431,6 +468,58 @@ struct TopicEditor: View {
             } catch {
                 status = "Couldn't send: " + ((error as? PublishError)?.reason ?? error.localizedDescription)
             }
+        }
+    }
+}
+
+/// Click, then press the shortcut; Esc cancels. Shows it as ⌃⌥⇧⌘S, the x clears it.
+private struct HotkeyRecorder: View {
+    @Binding var text: String?
+    let hotkeys: GlobalHotkeys
+    @State private var recording = false
+    @State private var monitor: Any?
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button(recording ? "Type the shortcut…" : text.map { Hotkey($0)?.symbols ?? $0 } ?? "Record Shortcut") {
+                recording ? stop() : start()
+            }
+            if text != nil, !recording {
+                Button { text = nil } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.borderless).foregroundStyle(.secondary)
+                    .help("Clear shortcut").accessibilityLabel("Clear shortcut")
+            }
+        }
+        .onDisappear(perform: stop)
+    }
+
+    private func start() {
+        recording = true
+        hotkeys.setSuspended(true)
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if event.keyCode == 53 { stop(); return nil }  // Esc
+            let f = event.modifierFlags
+            var m: Hotkey.Modifiers = []
+            if f.contains(.control) { m.insert(.control) }
+            if f.contains(.option) { m.insert(.option) }
+            if f.contains(.shift) { m.insert(.shift) }
+            if f.contains(.command) { m.insert(.command) }
+            if let hotkey = Hotkey(keyCode: Int(event.keyCode), modifiers: m) {
+                text = hotkey.text
+                stop()
+            } else {
+                NSSound.beep()  // needs ⌃, ⌥ or ⌘, and a letter, digit, F-key or Space
+            }
+            return nil
+        }
+    }
+
+    private func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        if recording {
+            recording = false
+            hotkeys.setSuspended(false)
         }
     }
 }

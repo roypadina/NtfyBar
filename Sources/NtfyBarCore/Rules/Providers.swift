@@ -11,14 +11,21 @@ public struct ParamSpec: Codable, Equatable, Sendable {
     public var placeholder: String?
     /// Only for `choice` (built-in providers).
     public var choices: [String]?
+    /// Only for `bool`: what the provider does when the param is unset (nil = false).
+    public var boolDefault: Bool?
 
-    public init(_ key: String, _ label: String, _ kind: Kind = .text, placeholder: String? = nil, choices: [String]? = nil) {
+    public init(_ key: String, _ label: String, _ kind: Kind = .text, placeholder: String? = nil, choices: [String]? = nil,
+                boolDefault: Bool? = nil) {
         self.key = key
         self.label = label
         self.kind = kind
         self.placeholder = placeholder
         self.choices = choices
+        self.boolDefault = boolDefault
     }
+
+    /// A toggle's value as the provider sees it: the param, else this spec's default.
+    public func bool(in params: Params) -> Bool { params.bool(key) ?? boolDefault ?? false }
 }
 
 public struct ProviderDescriptor: Equatable, Sendable, Identifiable {

@@ -45,10 +45,15 @@ final class EffectPerformer {
                 NSSound(named: NSSound.Name(name))?.play()
             case let .openURL(url):
                 open(url.absoluteString)
-            case let .runCommand(settings, m, label):
-                model.engine.runCommand(settings, message: m) { [weak model] reason in
+            case let .runCommand(settings, m, label, output):
+                model.engine.runCommand(settings, message: m, onFailure: { [weak model] reason in
                     model?.notifier.post(NotificationText(title: "Command failed · \(label)", subtitle: "", body: reason), category: nil)
-                }
+                }, onResult: output.map { output in { [weak self] r in
+                    guard let self else { return }
+                    let res = output.result(of: r, message: m, label: label)
+                    if let text = res.copy { copy(text) }
+                    if let note = res.notification { model.notifier.post(m, label: label, silent: false, text: note) }
+                } })
             case let .runShortcut(name, m):
                 model.engine.runShortcut(name: name, message: m) { [weak model] reason in
                     model?.notifier.post(NotificationText(title: "Shortcut failed", subtitle: "", body: reason), category: nil)
@@ -211,7 +216,7 @@ final class EffectPerformer {
         case .copy: "copy"
         case .attachment: "attachment"
         case let .playSound(s): "sound \(s)"
-        case let .runCommand(_, m, _): "command \(m.ntfy.id)"
+        case let .runCommand(_, m, _, _): "command \(m.ntfy.id)"
         case let .runShortcut(name, _): "shortcut \(name)"
         case .openURL: "openURL"
         case .publish: "publish"

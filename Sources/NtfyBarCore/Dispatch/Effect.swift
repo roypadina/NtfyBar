@@ -15,7 +15,8 @@ public enum Effect: Equatable, Sendable {
     /// Save the attachment to ~/Downloads/NtfyBar; `copyAfterSec` = copy the file to the clipboard that long after the text copy.
     case attachment(Message, copyAfterSec: Double?)
     case playSound(String)
-    case runCommand(CommandSettings, Message, label: String)
+    /// `output`: a rule's Run command extras (copy / notify with what it printed); nil = plain run.
+    case runCommand(CommandSettings, Message, label: String, output: CommandOutput? = nil)
     case runShortcut(name: String, Message)
     case openURL(URL)
     case publish(PublishRequest)
@@ -26,6 +27,40 @@ public enum Effect: Equatable, Sendable {
         case .notify, .popup, .pluginPopup, .summaryPopup, .summaryNotification, .floodNotification, .playSound, .runCommand, .runShortcut, .openURL: true
         case .copy, .attachment, .publish: false
         }
+    }
+}
+
+/// What a rule's Run command does once the command finishes. "Found" = exit 0 with non-empty
+/// trimmed stdout; then `{output}` is that text in the templates.
+public struct CommandOutput: Equatable, Sendable {
+    public var copy: Bool
+    public var title: String
+    public var body: String
+    public var emptyTitle: String
+    public var emptyBody: String
+
+    public init(copy: Bool = false, title: String = "", body: String = "", emptyTitle: String = "", emptyBody: String = "") {
+        self.copy = copy
+        self.title = title
+        self.body = body
+        self.emptyTitle = emptyTitle
+        self.emptyBody = emptyBody
+    }
+
+    public struct Result: Equatable, Sendable {
+        public var copy: String?
+        public var notification: NotificationText?
+    }
+
+    /// Found → the output (when `copy`) and the output notification; failed or silent → the empty
+    /// notification. A notification whose two templates are empty isn't posted.
+    public func result(of r: CommandResult, message m: Message, label: String) -> Result {
+        let out = r.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        let found = r.succeeded && !out.isEmpty
+        let (t, b) = found ? (title, body) : (emptyTitle, emptyBody)
+        let render = { Template.render($0, message: m, topicLabel: label, extra: ["output": out]) }
+        return Result(copy: found && copy ? out : nil,
+                      notification: t.isEmpty && b.isEmpty ? nil : NotificationText(title: render(t), body: render(b)))
     }
 }
 

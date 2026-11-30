@@ -6,6 +6,18 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-11-30
+
+### Added
+- Per-topic global shortcuts (Settings › Topics › Shortcuts), working anywhere on your Mac without Accessibility permission:
+  - **Copy latest message** puts the topic's newest message on the clipboard (its title when it has no text). A notification says `Copied: <title>` and never shows the text itself. With no message yet, it says so.
+  - **Run command on latest message** runs your command with `/bin/zsh` on the newest message (message on stdin and in `$NTFY_MESSAGE`, `$NTFY_TITLE`, `$NTFY_TOPIC`, …; 60 s limit) and copies what it prints, e.g. a 2FA code picked out of an SMS. When it prints nothing or fails, the notification says "No code found" or the first line of its error output.
+  - Record a shortcut by clicking it and pressing the keys; the x clears it. A combination another topic already uses is refused when you save; one macOS refuses is saved but stays inactive, with an error under the row. In `config.json` they are `copyLatestHotkey`, `runLatestHotkey` and `runLatestCommand`, applied within 2 seconds of a hand edit.
+- The rule action **Run command** can use what the command prints: **Copy what it prints** (`copyOutput`), a notification when it printed something (`outputTitle` / `outputBody`, with the new `{output}` placeholder) and another when it failed or printed nothing (`emptyTitle` / `emptyBody`; both empty = silent). For example, copy a login code out of every incoming SMS and say "Code 123456 copied" in one notification. Rules without these settings run as before.
+
+### Fixed
+- Rules editor: **Notify on failure** of a Run command action showed off while the rule actually notified (an unset value means on). It now shows on.
+
 ## [1.7.2] - 2026-11-15
 
 ### Fixed

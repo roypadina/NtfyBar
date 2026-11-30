@@ -42,9 +42,10 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
         }
     }
 
-    func post(_ m: Message, label: String, silent: Bool) {
+    /// `text` replaces the usual title/body (a rule's Run command output); Copy, Open and the click stay the message's.
+    func post(_ m: Message, label: String, silent: Bool, text: NotificationText? = nil) {
         guard isAvailable else { return }
-        let text = NotificationText.message(m, label: label)
+        let text = text ?? NotificationText.message(m, label: label)
         let content = UNMutableNotificationContent()
         content.title = text.title
         content.subtitle = text.subtitle

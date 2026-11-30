@@ -36,6 +36,7 @@ a copy to the clipboard, a shell command, or rules and plugins.
 - **Popups that don't get missed** — float above your windows (optionally above full-screen apps) without stealing focus, stack neatly, show priority as colour *and* icon *and* word, render markdown, and carry the message's own action buttons (open a link, send an HTTP request). Urgent ones can stay until you dismiss them (Close the popup after: Stays).
 - **Rules** — exceptions to a plan: when a message matches (priority, text, regex, tags, JSON, …) also or instead do something (popup, copy, open a URL, run a command or Shortcut, publish a reply, play a sound). Edit them in Settings or in `rules.json`.
 - **Plugins** — JavaScript conditions, actions and popups in a sandbox with permissions you approve one by one ([marketplace](https://github.com/roypadina/NtfyBar-Plugins)).
+- **Global shortcuts per topic** — copy the topic's newest message from anywhere (e.g. ⌃⌥⇧⌘S for the latest SMS), or run your command on it and copy what it prints (e.g. just the 2FA code).
 - **History** — every message, searchable, per topic, with read/unread.
 - **Calm by design** — flood guard (a burst of messages becomes one notice and one counting popup), pause for 15 min / 1 h / until resumed, quiet hours for anything NtfyBar sends.
 - **Private** — no account, no telemetry; everything stays on your Mac. NtfyBar asks once (on its second launch) whether to check for updates automatically; with your yes it checks once a day by downloading the release feed from GitHub, which sends nothing about you.
@@ -163,6 +164,30 @@ Always quote the variables, and never paste them into code that another interpre
 (`eval`, `sh -c "…$NTFY_MESSAGE…"`, `osascript -e "…"`) — anyone who can post to your topic
 controls that text. Commands time out after 30 s by default and run one at a time per topic.
 
+### Shortcuts
+
+Each topic can have two global shortcuts (**Settings › Topics › Shortcuts**; click, press the keys, x clears).
+They work in any app and need no Accessibility permission:
+
+- **Copy latest message** copies the topic's newest message (its title when the text is empty). A
+  notification says `Copied: <title>` — never the text, which may be a code.
+- **Run command on latest message** runs your command like a topic command above (stdin, `NTFY_*`
+  variables, `/bin/zsh`, 60 s limit). If it exits 0 and prints something, that output (trimmed) is
+  copied and the notification shows only its length (it may be a code); otherwise it says "No code found" or the
+  first line of the command's error output. Example: `grep -oE '[0-9]{4,8}' | head -n1`.
+
+In `config.json` a topic stores them as text — modifiers, then one key, joined by `+`:
+
+```json
+"copyLatestHotkey": "ctrl+opt+shift+cmd+s",
+"runLatestHotkey": "ctrl+opt+shift+cmd+c",
+"runLatestCommand": "grep -oE '[0-9]{4,8}' | head -n1"
+```
+
+Modifiers: `ctrl`, `opt`, `shift`, `cmd` (any order, at least one of `ctrl`, `opt` or `cmd`). Keys: `a`–`z`,
+`0`–`9`, `f1`–`f20`, `space` — by position on a US keyboard. A shortcut another topic already uses, or one
+NtfyBar can't read, shows an error in the topic editor; disabled topics register none.
+
 ### Rules and plugins
 
 **Each topic has one plan.** For every ntfy priority — Urgent, High, Default, Low, Min — the plan says what you see
@@ -174,6 +199,43 @@ you can pick in a plan or in a rule.
 **Settings › Rules** (or `rules.json`) — every enabled rule whose conditions match runs, top to bottom. A rule can
 be limited to some topics and either adds its actions to the topic's plan (**Also**) or replaces the plan for that
 message (**Instead**). **Settings › Plugins** adds conditions and actions from plugins; see [Plugins](#plugins).
+
+**Run command** (`builtin.runCommand`) can also use what the command prints (exit 0 and non-empty output, trimmed).
+All optional; without them it just runs, as before:
+
+| Param | Does |
+|---|---|
+| `copyOutput` | `true` = put the output on the clipboard |
+| `outputTitle`, `outputBody` | a notification when it printed something; `{output}` is the output, plus the usual `{title}`, `{message}`, `{topicLabel}`, … |
+| `emptyTitle`, `emptyBody` | a notification instead when it exits non-zero, times out or prints nothing; both empty = silent |
+
+Placeholders are filled in once, so a message that contains `{output}` stays as it is. Example — an SMS topic: a
+message with 4–8 digits runs an extractor (`~/Scripts/sms-code` reads the message on stdin, prints the code, exits 1
+when there is none) **instead of** the plan; a code is copied and announced in one notification, otherwise the SMS
+shows as usual. Messages without digits don't match and get the topic's plan (a notification).
+
+```json
+{
+  "name": "SMS code to clipboard",
+  "topicIds": ["<the SMS topic's id from config.json>"],
+  "conditions": [{ "providerId": "builtin.messageRegex", "params": { "pattern": "\\d{4,8}" } }],
+  "skipTopicDefaults": true,
+  "actions": [{
+    "providerId": "builtin.runCommand",
+    "params": {
+      "command": "~/Scripts/sms-code",
+      "notifyOnFailure": false,
+      "copyOutput": true,
+      "outputTitle": "Code {output} copied",
+      "outputBody": "{message}",
+      "emptyTitle": "{title}",
+      "emptyBody": "{message}"
+    }
+  }]
+}
+```
+
+`notifyOnFailure: false` because exit 1 means "no code" here, not an error. A rule needs at least one condition.
 
 ## Plugins
 
