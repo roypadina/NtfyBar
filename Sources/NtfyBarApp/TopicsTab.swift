@@ -244,7 +244,6 @@ struct TopicEditor: View {
                 Section {
                     hotkeyRow(.copyLatest, $draft.copyLatestHotkey)
                     hotkeyRow(.runLatest, $draft.runLatestHotkey)
-                    hotkeyRow(.sendClipboard, $draft.sendClipboardHotkey)
                     if draft.runLatestHotkey != nil || draft.runLatestCommand?.isEmpty == false {
                         LabeledContent("Command") {
                             TextField("Command", text: Binding(get: { draft.runLatestCommand ?? "" }, set: { draft.runLatestCommand = $0 }),
@@ -252,10 +251,11 @@ struct TopicEditor: View {
                                 .font(.system(.body, design: .monospaced)).frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
+                    hotkeyRow(.sendClipboard, $draft.sendClipboardHotkey)
                 } header: {
                     Text("Shortcuts")
                 } footer: {
-                    FormFooter("Work anywhere on your Mac, on this topic's newest message. Copy latest message copies its text (the title when there is no text). Run command on latest message runs the command with /bin/zsh — the message on stdin and in $NTFY_MESSAGE, $NTFY_TITLE, $NTFY_TOPIC — and copies what it prints (60 s limit). Send clipboard to this topic publishes your clipboard's files, picture or text here.")
+                    FormFooter("Work anywhere on your Mac. Copy latest message copies this topic's newest message (the title when there is no text). Run command on latest message runs the command on it with /bin/zsh — the message on stdin and in $NTFY_MESSAGE, $NTFY_TITLE, $NTFY_TOPIC — and copies what it prints (60 s limit). Send clipboard to this topic publishes your clipboard's files, picture or text here.")
                 }
 
                 let rules = isNew ? [] : rulesTouching(draft.id, engine)

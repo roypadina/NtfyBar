@@ -388,7 +388,7 @@ public final class Engine {
         }
     }
 
-    /// A user-initiated send (menu, Publish window): each item is one message, in order, to one
+    /// A user-initiated send (Send clipboard shortcut, Publish window): each item is one message, in order, to one
     /// topic. The sender tag goes first in the tags. Not rate limited; the loop guard applies.
     /// Every item is checked before the first upload. Returns how many messages went out.
     @discardableResult
