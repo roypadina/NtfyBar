@@ -6,6 +6,17 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-06
+
+### Added
+- A third per-topic global shortcut, Send clipboard to this topic (Settings › Topics › Shortcuts): sends your clipboard's files, picture or text to that topic, so you no longer depend on the menu's last-used topic.
+
+### Removed
+- The menu's Send Clipboard item. Use the topic's Send clipboard to this topic shortcut, or Publish….
+
+### Changed
+- The topic editor warns about a shortcut another topic (or another shortcut of the same topic) already uses as soon as you record it, not only when you click Save.
+
 ## [1.8.1] - 2026-11-30
 
 ### Fixed

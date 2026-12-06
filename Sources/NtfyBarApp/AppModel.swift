@@ -79,9 +79,11 @@ final class AppModel {
 
     private var runningLatest: Set<UUID> = []
 
-    /// A topic's global shortcut: copy its newest message, or run its command on it and copy the output.
+    /// A topic's global shortcut: copy its newest message, run its command on it and copy the output,
+    /// or send the clipboard to it.
     func hotkeyPressed(_ slot: HotkeySlot) {
         guard let topic = engine.config.topic(slot.topicId) else { return }
+        if slot.action == .sendClipboard { return sendClipboard(to: topic) }
         let latest = engine.history.recent(topicId: topic.id, limit: 1).first
         if slot.action == .copyLatest { return finish(HotkeyAction.copyOutcome(latest, label: topic.displayLabel)) }
         guard let m = latest else { return finish(HotkeyAction.copyOutcome(nil, label: topic.displayLabel)) }  // "No messages yet"
@@ -123,8 +125,6 @@ final class AppModel {
         engine.config.publish.lastTopicId.flatMap { engine.config.topic($0) }.flatMap { $0.enabled ? $0 : nil }
     }
 
-    var clipboardIsEmpty: Bool { NSPasteboard.general.pasteboardItems?.isEmpty ?? true }
-
     /// Files on the pasteboard (one message each), else a picture as PNG, else text.
     static func clipboardItems(_ pb: NSPasteboard = .general) -> [Outgoing] {
         if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
@@ -138,9 +138,8 @@ final class AppModel {
         return []
     }
 
-    /// Menu "Send Clipboard to …": to the last topic; none yet → the Publish window.
-    func sendClipboard() {
-        guard let topic = lastPublishTopic else { PublishWindow.show(model: self); return }
+    /// A topic's Send clipboard shortcut.
+    func sendClipboard(to topic: TopicConfig) {
         let items = Self.clipboardItems()
         guard !items.isEmpty else {
             notifier.post(NotificationText(title: "Couldn't send: the clipboard is empty", body: ""), category: nil)

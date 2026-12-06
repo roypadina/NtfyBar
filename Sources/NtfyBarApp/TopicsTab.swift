@@ -251,10 +251,11 @@ struct TopicEditor: View {
                                 .font(.system(.body, design: .monospaced)).frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
+                    hotkeyRow(.sendClipboard, $draft.sendClipboardHotkey)
                 } header: {
                     Text("Shortcuts")
                 } footer: {
-                    FormFooter("Work anywhere on your Mac, on this topic's newest message. Copy latest message copies its text (the title when there is no text). Run command on latest message runs the command with /bin/zsh — the message on stdin and in $NTFY_MESSAGE, $NTFY_TITLE, $NTFY_TOPIC — and copies what it prints (60 s limit).")
+                    FormFooter("Work anywhere on your Mac. Copy latest message copies this topic's newest message (the title when there is no text). Run command on latest message runs the command on it with /bin/zsh — the message on stdin and in $NTFY_MESSAGE, $NTFY_TITLE, $NTFY_TOPIC — and copies what it prints (60 s limit). Send clipboard to this topic publishes your clipboard's files, picture or text here.")
                 }
 
                 let rules = isNew ? [] : rulesTouching(draft.id, engine)
@@ -306,14 +307,25 @@ struct TopicEditor: View {
         }
     }
 
-    /// A shortcut row, plus why it isn't active (only while the row shows what is saved).
+    /// A shortcut row, plus why it isn't active: the live state while it shows what is saved, else
+    /// what Save would refuse (e.g. a combo another topic or shortcut already uses), right after recording.
     @ViewBuilder
     private func hotkeyRow(_ action: HotkeyAction, _ text: Binding<String?>) -> some View {
         LabeledContent(action.title) { HotkeyRecorder(text: text, hotkeys: model.hotkeys) }
-        if engine.config.topic(draft.id)?.hotkey(action) == text.wrappedValue,
-           let problem = model.hotkeys.problems[HotkeySlot(topicId: draft.id, action: action)] {
+        let slot = HotkeySlot(topicId: draft.id, action: action)
+        let saved = engine.config.topic(draft.id)?.hotkey(action) == text.wrappedValue
+        // A saved row can still clash with a combo just recorded on another row: fall back to the draft plan.
+        if let problem = (saved ? model.hotkeys.problems[slot] : nil) ?? draftHotkeyPlan.problems[slot] {
             Text(problem).foregroundStyle(.red).font(.callout)
         }
+    }
+
+    /// Checked as if this topic came last, so a combo another topic already has is reported for this one.
+    private var draftHotkeyPlan: HotkeyPlan {
+        var check = engine.config
+        check.topics.removeAll { $0.id == draft.id }
+        check.topics.append(draft)
+        return HotkeyPlan(config: check)
     }
 
     private var commandBinding: Binding<String> {
@@ -435,11 +447,7 @@ struct TopicEditor: View {
         if t.command?.command.trimmingCharacters(in: .whitespaces).isEmpty == true { draft.command = nil }
         draft.runLatestCommand = draft.runLatestCommand?.trimmingCharacters(in: .whitespacesAndNewlines)
         if draft.runLatestCommand?.isEmpty == true { draft.runLatestCommand = nil }
-        // Checked as if this topic came last, so a combo another topic already has is refused here.
-        var check = engine.config
-        check.topics.removeAll { $0.id == t.id }
-        check.topics.append(draft)
-        let plan = HotkeyPlan(config: check)
+        let plan = draftHotkeyPlan
         if let problem = HotkeyAction.allCases.compactMap({ plan.problems[HotkeySlot(topicId: t.id, action: $0)] }).first {
             error = problem
             return
