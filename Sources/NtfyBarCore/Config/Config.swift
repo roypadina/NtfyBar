@@ -283,6 +283,7 @@ public struct TopicConfig: Codable, Equatable, Identifiable, Sendable {
     /// value NtfyBar can't use survives a save and shows as a problem in the editor.
     public var copyLatestHotkey: String? = nil
     public var runLatestHotkey: String? = nil
+    public var sendClipboardHotkey: String? = nil
     /// Run with /bin/zsh on the newest message (stdin + NTFY_* env, like `command`); its output is copied.
     public var runLatestCommand: String? = nil
 
@@ -298,7 +299,7 @@ public struct TopicConfig: Codable, Equatable, Identifiable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, serverId, topic, label, enabled, alerts, popup, copyToClipboard, downloadAttachments, copyAttachment, command, retention, processMissed
-        case copyLatestHotkey, runLatestHotkey, runLatestCommand
+        case copyLatestHotkey, runLatestHotkey, sendClipboardHotkey, runLatestCommand
     }
     /// Pre-1.4 keys: read to expand into `alerts`, never written.
     private enum LegacyKeys: String, CodingKey { case notify, popup, soundOverride }
@@ -319,6 +320,7 @@ public struct TopicConfig: Codable, Equatable, Identifiable, Sendable {
         processMissed = c.value(.processMissed, false)
         copyLatestHotkey = c.value(.copyLatestHotkey, nil)
         runLatestHotkey = c.value(.runLatestHotkey, nil)
+        sendClipboardHotkey = c.value(.sendClipboardHotkey, nil)
         runLatestCommand = c.value(.runLatestCommand, nil)
         if c.contains(.alerts) {
             let read: [String: AlertBand] = c.value(.alerts, [:])
@@ -333,7 +335,11 @@ public struct TopicConfig: Codable, Equatable, Identifiable, Sendable {
 
     /// The shortcut text for an action; nil when unset or empty.
     public func hotkey(_ action: HotkeyAction) -> String? {
-        let text = action == .copyLatest ? copyLatestHotkey : runLatestHotkey
+        let text = switch action {
+        case .copyLatest: copyLatestHotkey
+        case .runLatest: runLatestHotkey
+        case .sendClipboard: sendClipboardHotkey
+        }
         return text?.isEmpty == false ? text : nil
     }
 
@@ -445,14 +451,14 @@ public struct QuietHours: Codable, Equatable, Sendable {
     }
 }
 
-/// Menu "Send Clipboard" and the Publish window. The sender tag goes first in every message's tags.
+/// The Send clipboard shortcut and the Publish window. The sender tag goes first in every message's tags.
 public struct PublishSettings: Codable, Equatable, Sendable {
     /// The Mac's computer name (System Settings › General › Sharing), read once.
     public static let computerName = Host.current().localizedName ?? "Mac"
 
     public var deviceTag = "ntfybar-mac"
     public var title = PublishSettings.computerName
-    /// Topic of the last send: "Send Clipboard to …" goes there, the Publish window preselects it.
+    /// Topic of the last send: the Publish window preselects it.
     public var lastTopicId: UUID? = nil
 
     public init() {}

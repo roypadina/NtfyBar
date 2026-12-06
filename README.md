@@ -114,15 +114,14 @@ Opening NtfyBar again while it runs (from Applications or Raycast) opens Setting
 menu bar is no dead end.
 
 The menu shows the connection state, your last messages (unread count next to the bell; **Recent** starts with
-**Copy Latest Message** and **Open Latest Link**), **Send Clipboard**, **Publish…**, **Mark All Read**,
+**Copy Latest Message** and **Open Latest Link**), **Publish…**, **Mark All Read**,
 **Dismiss All Popups**, **Pause Notifications** and **History…**. While notifications are paused the bell is crossed out.
 Removing a rule or a server, or uninstalling a plugin, asks first.
 
 ### Publish
 
-- **Send Clipboard to “…”** sends what you copied to the topic you last sent to: copied files
-  (one message each, up to 20), else a copied picture as `clip.png`, else the text. The first time,
-  it opens **Publish…**.
+- **Send clipboard to this topic** (a per-topic shortcut, see [Shortcuts](#shortcuts)) sends what you
+  copied: copied files (one message each, up to 20), else a copied picture as `clip.png`, else the text.
 - **Publish…** opens a window: topic, title, extra tags, priority, a message and files (**Add…** or
   drop them from Finder onto the window, not the Message box). The message goes first, then each file as its own message. If a send fails midway, the status
   says how many went out; sending again repeats those.
@@ -166,7 +165,7 @@ controls that text. Commands time out after 30 s by default and run one at a tim
 
 ### Shortcuts
 
-Each topic can have two global shortcuts (**Settings › Topics › Shortcuts**; click, press the keys, x clears).
+Each topic can have three global shortcuts (**Settings › Topics › Shortcuts**; click, press the keys, x clears).
 They work in any app and need no Accessibility permission:
 
 - **Copy latest message** copies the topic's newest message (its title when the text is empty). A
@@ -175,17 +174,20 @@ They work in any app and need no Accessibility permission:
   variables, `/bin/zsh`, 60 s limit). If it exits 0 and prints something, that output (trimmed) is
   copied and the notification shows only its length (it may be a code); otherwise it says "No code found" or the
   first line of the command's error output. Example: `grep -oE '[0-9]{4,8}' | head -n1`.
+- **Send clipboard to this topic** publishes the clipboard to the topic — files (one message each), else a
+  picture, else text (see [Publish](#publish)).
 
 In `config.json` a topic stores them as text — modifiers, then one key, joined by `+`:
 
 ```json
 "copyLatestHotkey": "ctrl+opt+shift+cmd+s",
 "runLatestHotkey": "ctrl+opt+shift+cmd+c",
+"sendClipboardHotkey": "ctrl+opt+shift+cmd+v",
 "runLatestCommand": "grep -oE '[0-9]{4,8}' | head -n1"
 ```
 
 Modifiers: `ctrl`, `opt`, `shift`, `cmd` (any order, at least one of `ctrl`, `opt` or `cmd`). Keys: `a`–`z`,
-`0`–`9`, `f1`–`f20`, `space` — by position on a US keyboard. A shortcut another topic already uses, or one
+`0`–`9`, `f1`–`f20`, `space` — by position on a US keyboard. A shortcut another topic (or another shortcut of the same topic) already uses, or one
 NtfyBar can't read, shows an error in the topic editor; disabled topics register none.
 
 ### Rules and plugins

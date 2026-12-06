@@ -84,6 +84,22 @@ struct HotkeyTests {
         #expect(HotkeyPlan(config: c).bindings.contains { $0.slot == HotkeySlot(topicId: b.id, action: .copyLatest) })
     }
 
+    @Test func sendClipboardShortcutRoundTripsBindsWithoutACommandAndClashesAcrossTopics() throws {
+        var c = Config()
+        let s = c.servers[0].id
+        var a = TopicConfig(serverId: s, topic: "ntfybar-aaaaaaaaaa", label: "A")
+        a.sendClipboardHotkey = "ctrl+opt+cmd+v"
+        var b = TopicConfig(serverId: s, topic: "ntfybar-bbbbbbbbbb", label: "B")
+        b.copyLatestHotkey = "ctrl+opt+cmd+v"  // same combo, other action
+        c.topics = [a, b]
+
+        let back = try JSONDecoder().decode(TopicConfig.self, from: JSONEncoder().encode(a))
+        #expect(back.hotkey(.sendClipboard) == "ctrl+opt+cmd+v")
+        let plan = HotkeyPlan(config: c)
+        #expect(plan.bindings.map(\.slot) == [HotkeySlot(topicId: a.id, action: .sendClipboard)])
+        #expect(plan.problems[HotkeySlot(topicId: b.id, action: .copyLatest)]?.contains("already used for Send clipboard to this topic in A") == true)
+    }
+
     @Test @MainActor func copyLatestTakesTheNewestMessageOfThatTopic() throws {
         let dir = tempDir()
         defer { try? FileManager.default.removeItem(at: dir) }

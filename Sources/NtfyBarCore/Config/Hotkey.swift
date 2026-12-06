@@ -59,11 +59,17 @@ public struct Hotkey: Equatable, Hashable, Sendable {
     private static let names = Dictionary(uniqueKeysWithValues: codes.map { ($1, $0) })
 }
 
-/// What a topic's global shortcut does with the topic's newest message.
+/// What a topic's global shortcut does: with the topic's newest message, or send the clipboard to it.
 public enum HotkeyAction: String, Sendable, CaseIterable {
-    case copyLatest, runLatest
+    case copyLatest, runLatest, sendClipboard
 
-    public var title: String { self == .copyLatest ? "Copy latest message" : "Run command on latest message" }
+    public var title: String {
+        switch self {
+        case .copyLatest: "Copy latest message"
+        case .runLatest: "Run command on latest message"
+        case .sendClipboard: "Send clipboard to this topic"
+        }
+    }
 
     public struct Outcome: Equatable, Sendable {
         /// Goes on the clipboard; nil = nothing copied.

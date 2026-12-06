@@ -10,6 +10,9 @@ private func at(_ h: Int, _ m: Int) -> Date {
     cal.date(from: DateComponents(year: 2026, month: 10, day: 30, hour: h, minute: m, second: 12))!
 }
 
+/// PopupPanel.swift calls the Ko-fi card (SupportPanel.swift, not compiled here): the demo has none.
+enum SupportPanel { static func interrupt() {} }
+
 // MARK: - fake data (public-clean: ntfy.sh, made-up topics, example.com)
 
 private let server = UUID(uuidString: "00000000-0000-4000-8000-0000000000A1")!
@@ -57,7 +60,6 @@ private let statusLine = StatusSummary.line(config: config, states: states, now:
 private let menuRows: [MenuMock.Row] = [
     .item(statusLine, enabled: false),                                  // :62  bare Text -> disabled row
     .item("Recent", submenu: true),                                     // :64-65  Menu("Recent"), shown because engine.recent is not empty
-    .item("Send Clipboard…"),                                           // :78-79  no last publish topic; the clipboard is not empty
     .item("Publish…"),                                                  // :80
     .item("Mark All Read", enabled: false),                             // :81-82
     .item("Dismiss All Popups"),                                        // :83
