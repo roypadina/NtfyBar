@@ -69,6 +69,8 @@ private let menuRows: [MenuMock.Row] = [
     .item("Settings…", key: "⌘,"),                                      // :98  OpenSettingsButton, SettingsOpener.swift:72
     .separator,                                                         // :100
     .item("About NtfyBar"),                                             // :102
+    .item("NtfyBar Guide"),                                             // :114
+    .item("What's New in NtfyBar"),                                     // :124  shown once a released news page exists
     .item("Support on Ko-fi ☕"),                                        // :103
     .separator,                                                         // :105
     .item("Quit NtfyBar", key: "⌘Q"),                                   // :107
