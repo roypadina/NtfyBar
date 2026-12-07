@@ -11,6 +11,10 @@ Thanks for helping! Bug reports, ideas and pull requests are welcome.
   tests, screenshots, logs or commit messages. Topic names work like passwords. Use obviously fake
   ones (`ntfybar-9f3a1c7b2e`) and `example.com` hosts.
 - New behaviour comes with a test in `Tests/NtfyBarCoreTests`.
+- A change users can see (new feature, changed behaviour, moved or renamed control) also updates
+  `Sources/NtfyBarApp/GuideContent.swift`: a What's New page stamped `"NEXT"` (or `updated: "NEXT"` + `changed:` on the
+  feature's existing page), every guide page that describes it, and the CHANGELOG. Fixes get no page.
+  `swift test --filter NtfyBarAppTests` checks the pages; render them with `--render-guide` (below).
 
 ## Build and test
 
@@ -39,6 +43,7 @@ dist/NtfyBar.app/Contents/MacOS/NtfyBar --render-popup popup.png
 NTFYBAR_RENDER_TAB=topics dist/NtfyBar.app/Contents/MacOS/NtfyBar --render-settings settings.png
 dist/NtfyBar.app/Contents/MacOS/NtfyBar --render-history history.png
 dist/NtfyBar.app/Contents/MacOS/NtfyBar --render-publish publish.png
+dist/NtfyBar.app/Contents/MacOS/NtfyBar --render-guide guide/   # every Guide and What's New page, light and dark
 ```
 
 `NTFYBAR_TEST=1` + `NTFYBAR_CONFIG_DIR=<empty dir>` runs the app on a throwaway config and prints

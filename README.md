@@ -112,6 +112,8 @@ The first time you open NtfyBar, a **Welcome** window says where the bell is, ho
 **Open at Login** (off until you switch it on; reopen the window from **Settings › About › Welcome Guide…**).
 Opening NtfyBar again while it runs (from Applications or Raycast) opens Settings, so a bell hidden by the notch or a full
 menu bar is no dead end.
+New to NtfyBar? **NtfyBar Guide** in the bell's menu (also in About and Settings › General) opens a short tour. After an
+update with new features, a short What's New window shows them once.
 
 The menu shows the connection state, your last messages (unread count next to the bell; **Recent** starts with
 **Copy Latest Message** and **Open Latest Link**), **Publish…**, **Mark All Read**,
