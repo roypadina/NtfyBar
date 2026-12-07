@@ -47,6 +47,11 @@ struct GeneralTab: View {
             Section("Startup") {
                 LaunchAtLoginToggle()
             }
+            Section("Guide") {
+                GuideSettingsToggle()
+                Button("NtfyBar Guide") { GuideWindow.showTour() }
+                    .help("A short tour of topics, popups, shortcuts, rules and History")
+            }
             Section("Notifications") {
                 LabeledContent("macOS notifications") {
                     HStack {
@@ -283,6 +288,8 @@ struct AboutTab: View {
             HStack {
                 Button("About NtfyBar…") { AboutWindow.show() }
                 Button("Welcome Guide…") { WelcomeWindow.show() }
+                Button("NtfyBar Guide") { GuideWindow.showTour() }
+                    .help("A short tour of topics, popups, shortcuts, rules and History")
                 Button("Support on Ko-fi ☕") { NSWorkspace.shared.open(NtfyBarApp.koFiURL) }.buttonStyle(.borderedProminent)
             }
             .controlSize(.large).padding(.top, 4)

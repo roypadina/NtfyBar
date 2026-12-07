@@ -68,7 +68,7 @@ final class SupportPrompt {
         // in the last 10 min, messages still arriving, a call (mic in use), nobody at the desk, or nobody settled
         // (typed in the last 2 s, a menu open, a mouse button down). Skipped, not queued: the next handled
         // notification tries again.
-        guard !showing, PopupPanel.count == 0,
+        guard !showing, PopupPanel.count == 0, !GuideWindow.isShowing, !GuideLauncher.quietForSupport(now: now),
               !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }),
               !engine.recent.contains(where: { $0.priority >= 4 && $0.receivedAt > now.addingTimeInterval(-600) }),
               engine.recent.filter({ $0.receivedAt > now.addingTimeInterval(-180) }).count <= 1,

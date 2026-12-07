@@ -1,0 +1,344 @@
+import NtfyBarCore
+import SwiftUI
+
+/// The app's side of the guide kit (GuideState.swift + GuideWindow.swift are vendored and identical everywhere): the
+/// adapter, the pages and their pictures. A change users can see updates this file in the same change: a `news` page
+/// stamped NEXT (or, for a feature that has one, an updated stamp of NEXT plus a changed line), every `tour` page
+/// that describes it, and the CHANGELOG.
+@MainActor
+enum GuideApp {
+    static let name = "NtfyBar"
+    /// The app's site page, else its GitHub releases.
+    static let releaseNotes = URL(string: "https://apps.roypadina.synology.me/apps/ntfybar/")!
+    /// Marketing version (CFBundleShortVersionString).
+    static var version: String { SupportPrompt.appVersion }
+    /// Other windows the guide waits for: Welcome, the Ko-fi card, a sheet or alert, a shortcut being recorded.
+    /// Popups don't count: one set to stay would hold the guide back forever.
+    static var isBusy: Bool {
+        WelcomeWindow.isShowing || AppModel.shared.support.showing || AppModel.shared.hotkeys.isRecording
+            || NSApp.windows.contains { $0.attachedSheet != nil }
+    }
+    /// Like every other NtfyBar window: Dock icon while open, brought to the front.
+    static func present(_ window: NSWindow) {
+        AccessoryWindows.shared.show(window)
+    }
+
+    /// A release with Added/Changed entries that deliberately gets no What's New page: set to that version.
+    static let reviewedFor = "1.9.0"
+
+    static let tour: [GuidePage] = [
+        GuidePage(tour: "menu-bar", introduced: "NEXT",
+                  title: "NtfyBar lives in the menu bar",
+                  text: "Click the bell to see your recent messages and open Publish…, History… or Settings… from its menu. The number next to the bell counts unread messages. NtfyBar Guide in the same menu opens this guide again.",
+                  picture: "The menu bar bell with two unread messages and its menu open.", art: .menuBar),
+        GuidePage(tour: "topics", introduced: "NEXT",
+                  title: "Add the topics you follow",
+                  text: "In Settings › Topics, click + and give the topic a label, its server and its name, the same one your phone or scripts use. Random makes a name that is hard to guess.",
+                  picture: "Settings, Topics: a Builds topic with its label, server and topic name.", art: .topics),
+        GuidePage(tour: "plan", introduced: "NEXT",
+                  title: "Choose what each message does",
+                  text: "Under When a message arrives, Show picks a macOS notification, NtfyBar's popup, both or nothing, then how long the popup stays and its sound. Handle important messages differently gives priority 4 and 5 their own plan.",
+                  picture: "A topic's plan: notification and popup for 20 seconds, important messages stay with a sound.", art: .plan),
+        GuidePage(tour: "popup", introduced: "NEXT",
+                  title: "Popups wait until you act",
+                  text: "A popup floats above your windows without taking the focus and carries the message's own buttons. Click into it, then press Return for the highlighted button, ⌘C to copy or Esc to dismiss.",
+                  picture: "An urgent popup from the Home topic with Open dashboard, Copy and Dismiss buttons.", art: .popup),
+        GuidePage(tour: "shortcuts", introduced: "NEXT",
+                  title: "Shortcuts that work in any app",
+                  text: "In Settings › Topics › Shortcuts, a topic can have Copy latest message, Run command on latest message and Send clipboard to this topic. Click Record Shortcut, then press the keys.",
+                  picture: "A topic's three shortcuts and the notification after Copy latest message.", art: .shortcuts),
+        GuidePage(tour: "rules-plugins", introduced: "NEXT",
+                  title: "Rules and plugins do more",
+                  text: "Settings › Rules holds exceptions: when a message matches, also or instead copy, open a link or run a command. Settings › Plugins › Available lists plugins from the marketplace after you click Refresh.",
+                  picture: "Settings, Plugins, Available: three plugins with their Install buttons.", art: .plugins),
+        GuidePage(tour: "history", introduced: "NEXT",
+                  title: "Every message is in History",
+                  text: "History… in the menu keeps every message, newest first. Pick a topic or search titles and messages, and double-click a message to see its popup again.",
+                  picture: "The History window with three messages from the Home, Builds and Alerts topics.", art: .history)
+    ]
+
+    /// What's New pages, one per feature worth showing after an update. The adoption release starts with the
+    /// standard page that points existing users at the tour.
+    static let news: [GuidePage] = [
+        GuidePage(news: "guide", introduced: "NEXT",
+                  title: "New: the NtfyBar Guide",
+                  text: "A short guide walks through topics, popups, shortcuts, rules and History. Open it any time from NtfyBar Guide in the bell's menu, in About or in Settings › General.",
+                  picture: "The first page of the NtfyBar Guide.", art: .menuBar, guide: "menu-bar")
+    ]
+}
+
+/// One picture per page; a What's New page adds its case here and its view in `GuidePicture`.
+enum GuideArt: CaseIterable { case menuBar, topics, plan, popup, shortcuts, plugins, history }
+
+/// One page's picture: NtfyBar's own views (popup, History row, sidebar row, pill) with made-up, fixed data, or a
+/// drawn copy of a menu or form with the app's real labels. Never the user's config, inert, fits 512 × 250.
+struct GuidePicture: View {
+    let art: GuideArt
+
+    var body: some View {
+        switch art {
+        case .menuBar: menuBar
+        case .topics: topics
+        case .plan: plan
+        case .popup: popup
+        case .shortcuts: shortcuts
+        case .plugins: plugins
+        case .history: history
+        }
+    }
+
+    // MARK: made-up data
+
+    private static let time = Date(timeIntervalSince1970: 1_796_000_000)
+    private static let builds = UUID(uuidString: "00000000-0000-4000-8000-0000000000b1")!
+    private static let home = UUID(uuidString: "00000000-0000-4000-8000-0000000000b2")!
+    private static let alerts = UUID(uuidString: "00000000-0000-4000-8000-0000000000b3")!
+
+    private static func message(_ topic: UUID, _ id: String, minutesAgo: Int, title: String, body: String, priority: Int,
+                                tags: [String], read: Bool, actions: [NtfyAction]? = nil) -> Message {
+        let n = NtfyMessage(id: id, time: Int64(time.timeIntervalSince1970) - Int64(minutesAgo * 60), topic: "demo", title: title,
+                            message: body, priority: priority, tags: tags, actions: actions, contentType: "text/markdown")
+        return Message(topicId: topic, ntfy: n, receivedAt: Date(timeIntervalSince1970: TimeInterval(n.time)), isCatchUp: false,
+                       read: read, raw: "{}")
+    }
+
+    // MARK: pictures
+
+    private var menuBar: some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            HStack(spacing: 14) {
+                Image(systemName: "wifi")
+                HStack(spacing: 3) { Image(systemName: "bell"); Text("2") }
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
+                Text("Mon 9:41")
+            }
+            .font(.system(size: 13))
+            .padding(.horizontal, 12).frame(height: 24)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .background(.bar)
+            VStack(alignment: .leading, spacing: 0) {
+                menuRow("Connected · 3 topics", dim: true)
+                menuRow("Recent", submenu: true)
+                menuRow("Publish…")
+                menuRow("Mark All Read")
+                menuRow("History…")
+                Divider().padding(.vertical, 3)
+                menuRow("Settings…", key: "⌘,")
+                menuRow("About NtfyBar")
+                menuRow("NtfyBar Guide", highlighted: true)
+            }
+            .padding(5)
+            .frame(width: 230)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+            .padding(.trailing, 60)
+        }
+        .padding(.top, 8)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func menuRow(_ title: String, key: String? = nil, submenu: Bool = false, dim: Bool = false,
+                         highlighted: Bool = false) -> some View {
+        HStack {
+            Text(title).foregroundStyle(highlighted ? AnyShapeStyle(.white) : dim ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+            Spacer()
+            if let key { Text(key).foregroundStyle(highlighted ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary)) }
+            if submenu { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary) }
+        }
+        .font(.system(size: 13))
+        .padding(.horizontal, 8).frame(height: 21)
+        .background(highlighted ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 4))
+    }
+
+    private var topics: some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 10) {
+                SidebarRow(title: "Builds", subtitle: "Notification + popup · high and up: Popup, stays")
+                    .padding(6).background(Color.accentColor.opacity(0.18), in: RoundedRectangle(cornerRadius: 6))
+                SidebarRow(title: "Home", subtitle: "Popup, stays").padding(.horizontal, 6)
+                SidebarRow(title: "Alerts", subtitle: "Notification").padding(.horizontal, 6)
+                Spacer()
+                HStack(spacing: 12) { Image(systemName: "plus"); Image(systemName: "minus") }
+                    .font(.body.weight(.medium)).padding(.leading, 6)
+            }
+            .padding(10)
+            .frame(width: 170)
+            Divider()
+            form {
+                Text("Subscription").font(.headline).padding(.bottom, 2)
+                formRow("Label") { Text("Builds") }
+                formRow("Server") { Text("ntfy.example.com") }
+                formRow("Topic") {
+                    HStack(spacing: 6) {
+                        Text("builds-7f3k9q2x").font(.system(.body, design: .monospaced))
+                        Text("Random").padding(.horizontal, 8).padding(.vertical, 1)
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                    }
+                }
+                formRow("Enabled") { Image(systemName: "checkmark.square.fill").foregroundStyle(.tint) }
+            }
+        }
+        .frame(width: 480, height: 220)
+        .background(.background, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+    }
+
+    private var plan: some View {
+        form(spacing: 3) {
+            Text("When a message arrives").font(.headline)
+            formRow("Show") { popUp("Notification and popup") }
+            formRow("Close the popup after") { popUp("20 s") }
+            formRow("Sound") { popUp("None") }
+            formRow("Handle important messages differently") { Image(systemName: "checkmark.square.fill").foregroundStyle(.tint) }
+            Text("Important messages").font(.headline).padding(.top, 6)
+            formRow("Priority") { popUp("High and urgent (4–5)") }
+            formRow("Show") { popUp("NtfyBar's popup") }
+            formRow("Close the popup after") { popUp("Stays") }
+            formRow("Sound") { popUp("Basso") }
+        }
+        .font(.callout)
+        .frame(width: 440)
+        .background(.background, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+    }
+
+    private var popup: some View {
+        let m = Self.message(Self.home, "guide-popup", minutesAgo: 0, title: "Disk almost full",
+                             body: "Volume 1 is at **94%**. The nightly snapshot may fail.", priority: 5, tags: ["warning"], read: false,
+                             actions: [NtfyAction(action: "view", label: "Open dashboard", url: "https://example.com/storage")])
+        var settings = PopupSettings()
+        settings.showOpen = false
+        let content = PopupContent.forMessage(PopupRequest(message: m, label: "Home", settings: settings))
+        return PopupView(state: PopupState(content), perform: { _ in }, relayout: {})
+            .scaleEffect(0.8)
+            .frame(width: 420, height: 200)
+    }
+
+    private var shortcuts: some View {
+        VStack(spacing: 14) {
+            form {
+                Text("Shortcuts").font(.headline)
+                formRow(HotkeyAction.copyLatest.title) { keys("ctrl+opt+cmd+l") }
+                formRow(HotkeyAction.runLatest.title) { keys(nil) }
+                formRow(HotkeyAction.sendClipboard.title) { keys("ctrl+opt+cmd+v") }
+            }
+            .frame(width: 440)
+            .background(.background, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+            notification(title: "Copied: main deployed")
+        }
+    }
+
+    private func keys(_ text: String?) -> some View {
+        Text(text.flatMap { Hotkey($0)?.symbols } ?? "Record Shortcut")
+            .padding(.horizontal, 8).padding(.vertical, 1)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+    }
+
+    /// A macOS notification banner as NtfyBar posts one: the app's name, then the title.
+    private func notification(title: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "bell.fill").font(.title3).foregroundStyle(.white)
+                .frame(width: 32, height: 32).background(Color.accentColor, in: RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 1) {
+                Text("NtfyBar").font(.caption).foregroundStyle(.secondary)
+                Text(title).font(.callout.weight(.semibold))
+            }
+            Spacer()
+        }
+        .padding(10)
+        .frame(width: 320)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.separator))
+    }
+
+    private var plugins: some View {
+        form {
+            HStack {
+                Text("Refresh").padding(.horizontal, 8).padding(.vertical, 1)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                Spacer()
+            }
+            plugin("Reply Buttons", "Popup with up to three buttons; each sends its own reply to a topic you choose.", "Asks for: ui, publish", installed: false)
+            plugin("Time Window", "Condition: the message arrived between two times of day, on the days you pick.", "No extra permissions", installed: false)
+            plugin("Repeat & Burst", "Conditions on a topic's recent history.", "Asks for: history.read", installed: true)
+        }
+        .frame(width: 460)
+        .background(.background, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+    }
+
+    private func plugin(_ name: String, _ about: String, _ asks: String, installed: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .top, spacing: 6) {
+                Text(name).fontWeight(.medium)
+                Text("1.0.0").foregroundStyle(.secondary)
+                Spacer()
+                if installed {
+                    Pill("Installed")
+                } else {
+                    Text("Install…").padding(.horizontal, 8).padding(.vertical, 1)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                }
+            }
+            Text(about).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(asks).font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.top, 4)
+    }
+
+    private var history: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                popUp("All topics")
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    Text("Search titles and messages").foregroundStyle(.tertiary)
+                    Spacer()
+                }
+                .padding(.horizontal, 6).padding(.vertical, 3)
+                .background(.background, in: RoundedRectangle(cornerRadius: 5))
+                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.separator))
+            }
+            .padding(8)
+            Divider()
+            VStack(spacing: 2) {
+                HistoryRow(message: Self.message(Self.home, "h1", minutesAgo: 5, title: "Disk almost full",
+                                                 body: "Volume 1 is at 94%.", priority: 5, tags: ["warning"], read: false), label: "Home")
+                HistoryRow(message: Self.message(Self.builds, "h2", minutesAgo: 50, title: "main deployed",
+                                                 body: "Build #482 passed and went live.", priority: 3, tags: ["white_check_mark"],
+                                                 read: false), label: "Builds")
+                HistoryRow(message: Self.message(Self.alerts, "h3", minutesAgo: 95, title: "Backup finished",
+                                                 body: "1,204 files, no errors.", priority: 2, tags: ["floppy_disk"], read: true), label: "Alerts")
+            }
+            .padding(8)
+        }
+        .frame(width: 470)
+        .background(.background, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+    }
+
+    // MARK: form parts
+
+    private func form<Content: View>(spacing: CGFloat = 7, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: spacing, content: content).padding(12)
+    }
+
+    private func formRow<Value: View>(_ label: String, @ViewBuilder _ value: () -> Value) -> some View {
+        HStack {
+            Text(label)
+            Spacer()
+            value()
+        }
+    }
+
+    private func popUp(_ title: String) -> some View {
+        HStack(spacing: 4) {
+            Text(title)
+            Image(systemName: "chevron.up.chevron.down").font(.caption2)
+        }
+        .padding(.horizontal, 8).padding(.vertical, 1)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+    }
+}

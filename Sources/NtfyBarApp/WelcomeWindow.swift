@@ -6,6 +6,7 @@ import SwiftUI
 @MainActor
 enum WelcomeWindow {
     private static var window: NSWindow?
+    static var isShowing: Bool { window?.isVisible == true }  // the guide waits for it
 
     static func showOnce() {
         guard !UserDefaults.standard.bool(forKey: "didShowWelcome") else { return }
