@@ -37,6 +37,11 @@ let package = Package(
         .testTarget(
             name: "NtfyBarCoreTests",
             dependencies: ["NtfyBarCore"]
+        ),
+        // The Guide and What's New (GuideKit) tests: they need the app target's GuideContent.
+        .testTarget(
+            name: "NtfyBarAppTests",
+            dependencies: ["NtfyBarApp"]
         )
     ]
 )

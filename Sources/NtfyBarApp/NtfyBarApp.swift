@@ -58,6 +58,8 @@ struct MenuBarLabel: View {
 struct MenuContent: View {
     let model: AppModel
     let engine: Engine
+    /// GuideKit's seen-version key: closing What's New changes it, so the "New" title refreshes (statics aren't tracked).
+    @AppStorage("guide.newsSeenVersion") private var guideNewsSeen: String?
 
     var body: some View {
         if model.support.showing {  // the receipt card is mouse-only; same three answers here
@@ -108,6 +110,19 @@ struct MenuContent: View {
         Divider()
 
         Button("About NtfyBar") { AboutWindow.show() }
+        if #available(macOS 15, *) {  // hold ⌥: every What's New page, unreleased ones too, for review
+            Button("NtfyBar Guide") { GuideWindow.showTour() }
+                .modifierKeyAlternate(.option) {
+                    Button("Show All What's New Pages") { GuideWindow.showAllNews() }
+                }
+        } else {
+            Button("NtfyBar Guide") { GuideWindow.showTour() }
+        }
+        if GuideLauncher.hasNews {
+            let _ = guideNewsSeen  // read here so SwiftUI tracks it
+            // shortcut: "New" in the title, as a SwiftUI menu badge isn't verified to render here; try .badge if it matters.
+            Button(GuideLauncher.hasPendingNews ? "What's New in NtfyBar · New" : "What's New in NtfyBar") { GuideWindow.showNews() }
+        }
         if #available(macOS 15, *) {  // hold ⌥: preview the support card without recording an ask
             Button("Support on Ko-fi ☕") { NSWorkspace.shared.open(NtfyBarApp.koFiURL) }
                 .modifierKeyAlternate(.option) {

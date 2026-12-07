@@ -63,6 +63,9 @@ final class GlobalHotkeys {
         }
     }
 
+    /// A shortcut recorder is listening (the guide waits for it).
+    var isRecording: Bool { suspended > 0 }
+
     /// While a recorder listens: a registered combo would fire instead of being recorded. Counted, so a second
     /// recorder stopping doesn't turn them back on while the first still listens.
     func setSuspended(_ on: Bool) {

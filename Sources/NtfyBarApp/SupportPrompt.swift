@@ -68,7 +68,7 @@ final class SupportPrompt {
         // in the last 10 min, messages still arriving, a call (mic in use), nobody at the desk, or nobody settled
         // (typed in the last 2 s, a menu open, a mouse button down). Skipped, not queued: the next handled
         // notification tries again.
-        guard !showing, PopupPanel.count == 0,
+        guard !showing, PopupPanel.count == 0, !GuideWindow.isShowing, !GuideLauncher.quietForSupport(now: now),
               !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }),
               !engine.recent.contains(where: { $0.priority >= 4 && $0.receivedAt > now.addingTimeInterval(-600) }),
               engine.recent.filter({ $0.receivedAt > now.addingTimeInterval(-180) }).count <= 1,
@@ -86,6 +86,7 @@ final class SupportPrompt {
         guard !showing else { return }
         showing = true
         SupportPanel.show(delivered: engine.supportPrompt.delivered, actions: engine.supportPrompt.actions,
+                          since: engine.supportPrompt.installDate,
                           onAnswer: { [weak self] answer in self?.answer(answer, record: record) },
                           onClosed: { [weak self] in self?.showing = false })
     }
@@ -147,7 +148,7 @@ enum SupportPanel {
     /// Transparent room around the card: shadow on top/right, coffee burst on left/bottom.
     static let insets = EdgeInsets(top: 12, leading: 48, bottom: 48, trailing: 12)
 
-    static func show(delivered: Int, actions: Int,
+    static func show(delivered: Int, actions: Int, since: Date? = nil,
                      onAnswer: @escaping (SupportPromptState.Answer) -> Void,
                      onClosed: @escaping () -> Void) {
         guard panel == nil else { return }
@@ -164,7 +165,7 @@ enum SupportPanel {
         p.isOpaque = false
         p.hidesOnDeactivate = false
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        let host = NSHostingView(rootView: SupportPromptView(delivered: delivered, actions: actions))
+        let host = NSHostingView(rootView: SupportPromptView(delivered: delivered, actions: actions, since: since))
         p.contentView = host
         let size = host.fittingSize
         let visible = screen.visibleFrame  // card lands 12pt in from the top-right corner (= the insets)
@@ -183,7 +184,7 @@ enum SupportPanel {
             if panel === p { interrupt() }
         }
         AccessibilityNotification.Announcement(
-            "NtfyBar: \(delivered.formatted()) notifications delivered to your Mac. Tip a coffee on Ko-fi? Options are in the NtfyBar menu."
+            "NtfyBar: \(delivered.formatted()) notifications delivered to your Mac\(SupportPromptView.sinceText(since).map { " since \($0)" } ?? ""). Tip a coffee on Ko-fi? Options are in the NtfyBar menu."
         ).post()
     }
 
@@ -255,7 +256,16 @@ enum SupportPanel {
 struct SupportPromptView: View {
     let delivered: Int
     let actions: Int
+    /// Counting starts at the update that added the card: the title says since when (house rule: literally true).
+    var since: Date? = nil
     var settled = false  // start fully printed, no entry animation (screenshot renders)
+
+    /// "30 Nov", or "30 Nov 2026" when not this year.
+    static func sinceText(_ date: Date?, now: Date = Date()) -> String? {
+        guard let date else { return nil }
+        let sameYear = Calendar.current.isDate(date, equalTo: now, toGranularity: .year)
+        return date.formatted(sameYear ? .dateTime.day().month(.abbreviated) : .dateTime.day().month(.abbreviated).year())
+    }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
@@ -272,7 +282,10 @@ struct SupportPromptView: View {
 
     private static let width: CGFloat = 340
     private static let radius: CGFloat = 18
-    private var title: String { "\(delivered.formatted()) notifications.\nStraight to your Mac. 🎯" }  // 2 even lines; one line wraps the 🎯 alone
+    private var title: String {
+        let since = Self.sinceText(self.since).map { " since \($0)" } ?? ""
+        return "\(delivered.formatted()) notifications\(since).\nStraight to your Mac. 🎯"
+    }  // 2 even lines; one line wraps the 🎯 alone
 
     var body: some View {
         card

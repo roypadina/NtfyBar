@@ -59,6 +59,10 @@ struct AboutView: View {
 
             Link("Report an issue", destination: URL(string: "https://github.com/roypadina/NtfyBar/issues")!)
                 .font(.callout)
+            Button("NtfyBar Guide") { GuideWindow.showTour() }
+                .buttonStyle(.link)
+                .font(.callout)
+                .help("A short tour of topics, popups, shortcuts, rules and History")
 
             Divider()
 

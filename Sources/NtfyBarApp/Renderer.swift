@@ -51,6 +51,29 @@ enum Renderer {
         return write(view, to: url)
     }
 
+    /// `--render-guide <dir>`: every tour and news page as `tour-<id>.png`, `tour-<id>-dark.png`, `news-<id>…`. The pictures
+    /// carry their own made-up data; the throwaway config dir keeps anything else off the real one. Shows no window.
+    static func renderGuide(to dir: URL) -> Bool {
+        setenv("NTFYBAR_CONFIG_DIR", FileManager.default.temporaryDirectory.appendingPathComponent("ntfybar-render-\(UUID().uuidString)").path, 1)
+        _ = NSApplication.shared
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        func pages(_ list: [GuidePage], _ prefix: String, labels: [GuidePageLabel]? = nil) -> Bool {
+            list.indices.allSatisfy { i in
+                [false, true].allSatisfy { dark in
+                    let model = GuideModel(pages: list, labels: labels, isNews: prefix == "news")
+                    model.page = i
+                    NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                    let view = GuideView(model: model, close: {}).background(windowBackground)
+                    return write(AnyView(view), to: dir.appendingPathComponent("\(prefix)-\(list[i].id)\(dark ? "-dark" : "").png"))
+                }
+            }
+        }
+        let ok = pages(GuideApp.tour, "tour")
+            && pages(GuideApp.news, "news", labels: GuideApp.news.map { GuidePageLabel(badge: GuideSchedule.badge($0, seen: "0").text) })
+        if ok { print("wrote \(dir.path)") }
+        return ok
+    }
+
     /// A real window paints this behind the tab strip and non-form areas; offscreen they'd be transparent.
     private static let windowBackground = Color(nsColor: .windowBackgroundColor)
 

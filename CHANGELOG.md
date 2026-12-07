@@ -6,6 +6,15 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-07
+
+### Added
+- The NtfyBar Guide: a short paged tour of the menu, topics, a topic's plan, popups, shortcuts, rules and plugins, and History. It opens once on a fresh install, after the Welcome window; open it any time from the bell's menu, About or Settings › General. Skip closes it on any page.
+- What's New after updates: when an update brings new features, a short What's New window shows them, once. A launch at login opens nothing; the bell's menu marks "What's New in NtfyBar" as New until you open it. Turn it off in Settings › General › Show What's New after updates.
+
+### Changed
+- The Ko-fi card's receipt says since when it counts ("12,345 notifications since 30 Nov."), and the card waits while the Guide is open and for up to a day after the Guide or What's New opened by itself.
+
 ## [1.9.0] - 2026-12-06
 
 ### Added

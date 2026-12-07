@@ -6,7 +6,7 @@ import Foundation
 @main
 enum Entry {
     static let usage = """
-        usage: NtfyBar [--render-settings <png> | --render-popup <png> | --render-history <png> | --render-publish <png>]
+        usage: NtfyBar [--render-settings <png> | --render-popup <png> | --render-history <png> | --render-publish <png> | --render-guide [<dir>]]
         """
 
     static func main() {
@@ -17,6 +17,9 @@ enum Entry {
             case "--render-settings", "--render-popup", "--render-history", "--render-publish":
                 guard let path else { fail("missing output path for \(flag)") }
                 exit(MainActor.assumeIsolated { Renderer.run(flag, to: URL(fileURLWithPath: path)) } ? 0 : 1)
+            case "--render-guide":  // every Guide and What's New page, light and dark; default $RENDER_GUIDE or $TMPDIR/guide-renders/NtfyBar
+                let dir = path ?? ProcessInfo.processInfo.environment["RENDER_GUIDE"] ?? NSTemporaryDirectory() + "guide-renders/NtfyBar"
+                exit(MainActor.assumeIsolated { Renderer.renderGuide(to: URL(fileURLWithPath: dir, isDirectory: true)) } ? 0 : 1)
             case "--help":
                 print(usage)
                 exit(0)

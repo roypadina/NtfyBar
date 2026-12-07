@@ -210,10 +210,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag { SettingsOpener.open() }
+        if !AppModel.shared.isTestMode { GuideLauncher.userOpenedApp() }  // opens what a login launch held back
         return false  // true lets SwiftUI also open its Settings scene, empty (PullPing 0.1.2 gotcha)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let quietLaunch = GuideLauncher.launchedAtLogin  // guide: read while launching (Open at Login = SMAppService)
+        // Ran before: Welcome was shown (since 1.5.0) or topics were added (older installs). Read before Welcome writes it.
+        let existingInstall = UserDefaults.standard.bool(forKey: "didShowWelcome")
+            || MainActor.assumeIsolated { !AppModel.shared.engine.config.topics.isEmpty }
         NSApplication.shared.setActivationPolicy(.accessory)
         ensureEditMenu()
         // Sparkle asks on the second launch before any check; never in test runs or a bare `swift run`.
@@ -223,7 +228,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                          reason: "Live ntfy subscriptions")
         MainActor.assumeIsolated {
             AppModel.shared.start()
-            if !AppModel.shared.isTestMode { WelcomeWindow.showOnce() }
+            if !AppModel.shared.isTestMode {
+                WelcomeWindow.showOnce()
+                GuideLauncher.start(existingInstall: existingInstall, quietLaunch: quietLaunch)  // waits for Welcome
+            }
         }
     }
 
