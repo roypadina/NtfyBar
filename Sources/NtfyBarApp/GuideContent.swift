@@ -24,34 +24,34 @@ enum GuideApp {
     }
 
     /// A release with Added/Changed entries that deliberately gets no What's New page: set to that version.
-    static let reviewedFor = "1.9.0"
+    static let reviewedFor = "1.10.0"
 
     static let tour: [GuidePage] = [
-        GuidePage(tour: "menu-bar", introduced: "NEXT",
+        GuidePage(tour: "menu-bar", introduced: "1.10.0",
                   title: "NtfyBar lives in the menu bar",
                   text: "Click the bell to see your recent messages and open Publish…, History… or Settings… from its menu. The number next to the bell counts unread messages. NtfyBar Guide in the same menu opens this guide again.",
                   picture: "The menu bar bell with two unread messages and its menu open.", art: .menuBar),
-        GuidePage(tour: "topics", introduced: "NEXT",
+        GuidePage(tour: "topics", introduced: "1.10.0",
                   title: "Add the topics you follow",
                   text: "In Settings › Topics, click + and give the topic a label, its server and its name, the same one your phone or scripts use. Random makes a name that is hard to guess.",
                   picture: "Settings, Topics: a Builds topic with its label, server and topic name.", art: .topics),
-        GuidePage(tour: "plan", introduced: "NEXT",
+        GuidePage(tour: "plan", introduced: "1.10.0",
                   title: "Choose what each message does",
                   text: "Under When a message arrives, Show picks a macOS notification, NtfyBar's popup, both or nothing, then how long the popup stays and its sound. Handle important messages differently gives priority 4 and 5 their own plan.",
                   picture: "A topic's plan: notification and popup for 20 seconds, important messages stay with a sound.", art: .plan),
-        GuidePage(tour: "popup", introduced: "NEXT",
+        GuidePage(tour: "popup", introduced: "1.10.0",
                   title: "Popups you can act on",
                   text: "A popup floats above your windows without taking the focus and carries the message's own buttons; Stays keeps it until you dismiss it. Click into it, then press Return for the highlighted button, ⌘C to copy or Esc to dismiss.",
                   picture: "An urgent popup from the Home topic with Open dashboard, Copy and Dismiss buttons.", art: .popup),
-        GuidePage(tour: "shortcuts", introduced: "NEXT",
+        GuidePage(tour: "shortcuts", introduced: "1.10.0",
                   title: "Shortcuts that work in any app",
                   text: "In Settings › Topics › Shortcuts, a topic can have Copy latest message, Run command on latest message and Send clipboard to this topic. Click Record Shortcut, then press the keys.",
                   picture: "A topic's three shortcuts and the notification after Copy latest message.", art: .shortcuts),
-        GuidePage(tour: "rules-plugins", introduced: "NEXT",
+        GuidePage(tour: "rules-plugins", introduced: "1.10.0",
                   title: "Rules and plugins do more",
                   text: "Settings › Rules holds exceptions: when a message matches, also or instead copy, open a link or run a command. Settings › Plugins › Available lists plugins from the marketplace after you click Refresh.",
                   picture: "Settings, Plugins, Available: one plugin to install and one bundled with NtfyBar.", art: .plugins),
-        GuidePage(tour: "history", introduced: "NEXT",
+        GuidePage(tour: "history", introduced: "1.10.0",
                   title: "Your messages are in History",
                   text: "History… in the menu lists your messages, newest first. Pick a topic or search titles and messages, and double-click a message to see its popup again.",
                   picture: "The History window with three messages from the Home, Builds and Alerts topics.", art: .history)
@@ -60,7 +60,7 @@ enum GuideApp {
     /// What's New pages, one per feature worth showing after an update. The adoption release starts with the
     /// standard page that points existing users at the tour.
     static let news: [GuidePage] = [
-        GuidePage(news: "guide", introduced: "NEXT",
+        GuidePage(news: "guide", introduced: "1.10.0",
                   title: "New: the NtfyBar Guide",
                   text: "A short guide walks through topics, popups, shortcuts, rules and History. Open it any time from NtfyBar Guide in the bell's menu, in About or in Settings › General.",
                   picture: "The first page of the NtfyBar Guide.", art: .menuBar, guide: "menu-bar")
