@@ -40,8 +40,8 @@ enum GuideApp {
                   text: "Under When a message arrives, Show picks a macOS notification, NtfyBar's popup, both or nothing, then how long the popup stays and its sound. Handle important messages differently gives priority 4 and 5 their own plan.",
                   picture: "A topic's plan: notification and popup for 20 seconds, important messages stay with a sound.", art: .plan),
         GuidePage(tour: "popup", introduced: "NEXT",
-                  title: "Popups wait until you act",
-                  text: "A popup floats above your windows without taking the focus and carries the message's own buttons. Click into it, then press Return for the highlighted button, ⌘C to copy or Esc to dismiss.",
+                  title: "Popups you can act on",
+                  text: "A popup floats above your windows without taking the focus and carries the message's own buttons; Stays keeps it until you dismiss it. Click into it, then press Return for the highlighted button, ⌘C to copy or Esc to dismiss.",
                   picture: "An urgent popup from the Home topic with Open dashboard, Copy and Dismiss buttons.", art: .popup),
         GuidePage(tour: "shortcuts", introduced: "NEXT",
                   title: "Shortcuts that work in any app",
@@ -50,10 +50,10 @@ enum GuideApp {
         GuidePage(tour: "rules-plugins", introduced: "NEXT",
                   title: "Rules and plugins do more",
                   text: "Settings › Rules holds exceptions: when a message matches, also or instead copy, open a link or run a command. Settings › Plugins › Available lists plugins from the marketplace after you click Refresh.",
-                  picture: "Settings, Plugins, Available: three plugins with their Install buttons.", art: .plugins),
+                  picture: "Settings, Plugins, Available: one plugin to install and one bundled with NtfyBar.", art: .plugins),
         GuidePage(tour: "history", introduced: "NEXT",
-                  title: "Every message is in History",
-                  text: "History… in the menu keeps every message, newest first. Pick a topic or search titles and messages, and double-click a message to see its popup again.",
+                  title: "Your messages are in History",
+                  text: "History… in the menu lists your messages, newest first. Pick a topic or search titles and messages, and double-click a message to see its popup again.",
                   picture: "The History window with three messages from the Home, Builds and Alerts topics.", art: .history)
     ]
 
@@ -121,10 +121,11 @@ struct GuidePicture: View {
                 menuRow("Connected · 3 topics", dim: true)
                 menuRow("Recent", submenu: true)
                 menuRow("Publish…")
-                menuRow("Mark All Read")
                 menuRow("History…")
                 Divider().padding(.vertical, 3)
+                menuRow("Check for Updates…")
                 menuRow("Settings…", key: "⌘,")
+                Divider().padding(.vertical, 3)
                 menuRow("About NtfyBar")
                 menuRow("NtfyBar Guide", highlighted: true)
             }
@@ -147,7 +148,7 @@ struct GuidePicture: View {
             if submenu { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary) }
         }
         .font(.system(size: 13))
-        .padding(.horizontal, 8).frame(height: 21)
+        .padding(.horizontal, 8).frame(height: 20)
         .background(highlighted ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 4))
     }
 
@@ -176,7 +177,7 @@ struct GuidePicture: View {
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
                     }
                 }
-                formRow("Enabled") { Image(systemName: "checkmark.square.fill").foregroundStyle(.tint) }
+                formRow("Enabled") { switchOn }
             }
         }
         .frame(width: 480, height: 220)
@@ -190,7 +191,7 @@ struct GuidePicture: View {
             formRow("Show") { popUp("Notification and popup") }
             formRow("Close the popup after") { popUp("20 s") }
             formRow("Sound") { popUp("None") }
-            formRow("Handle important messages differently") { Image(systemName: "checkmark.square.fill").foregroundStyle(.tint) }
+            formRow("Handle important messages differently") { switchOn }
             Text("Important messages").font(.headline).padding(.top, 6)
             formRow("Priority") { popUp("High and urgent (4–5)") }
             formRow("Show") { popUp("NtfyBar's popup") }
@@ -260,23 +261,22 @@ struct GuidePicture: View {
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
                 Spacer()
             }
-            plugin("Reply Buttons", "Popup with up to three buttons; each sends its own reply to a topic you choose.", "Asks for: ui, publish", installed: false)
-            plugin("Time Window", "Condition: the message arrived between two times of day, on the days you pick.", "No extra permissions", installed: false)
-            plugin("Repeat & Burst", "Conditions on a topic's recent history.", "Asks for: history.read", installed: true)
+            plugin("Reply Buttons", "Popup with up to three buttons; each sends its own reply to a topic you choose.", "Asks for: ui, publish")
+            plugin("Repeat & Burst", "Conditions on a topic's recent history.", "Asks for: history.read", bundled: true)
         }
         .frame(width: 460)
         .background(.background, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
     }
 
-    private func plugin(_ name: String, _ about: String, _ asks: String, installed: Bool) -> some View {
+    private func plugin(_ name: String, _ about: String, _ asks: String, bundled: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .top, spacing: 6) {
                 Text(name).fontWeight(.medium)
                 Text("1.0.0").foregroundStyle(.secondary)
                 Spacer()
-                if installed {
-                    Pill("Installed")
+                if bundled {
+                    Text("Bundled with NtfyBar").font(.caption).foregroundStyle(.secondary)
                 } else {
                     Text("Install…").padding(.horizontal, 8).padding(.vertical, 1)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
@@ -284,8 +284,9 @@ struct GuidePicture: View {
             }
             Text(about).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             Text(asks).font(.caption).foregroundStyle(.secondary)
+            Text("From the official marketplace").font(.caption).foregroundStyle(.secondary)
         }
-        .padding(.top, 4)
+        .padding(.top, 2)
     }
 
     private var history: some View {
@@ -331,6 +332,11 @@ struct GuidePicture: View {
             Spacer()
             value()
         }
+    }
+
+    /// The grouped form's switch, on (inert: the picture takes no clicks).
+    private var switchOn: some View {
+        Toggle("", isOn: .constant(true)).toggleStyle(.switch).labelsHidden().controlSize(.mini)
     }
 
     private func popUp(_ title: String) -> some View {

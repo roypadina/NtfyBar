@@ -210,7 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag { SettingsOpener.open() }
-        GuideLauncher.userOpenedApp()  // opens what a login launch held back
+        if !AppModel.shared.isTestMode { GuideLauncher.userOpenedApp() }  // opens what a login launch held back
         return false  // true lets SwiftUI also open its Settings scene, empty (PullPing 0.1.2 gotcha)
     }
 
