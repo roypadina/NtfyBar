@@ -15,8 +15,10 @@ final class PopupStyleTests: XCTestCase {
     }
 
     func test_stackOffsets() {
-        XCTAssertEqual(PopupPanel.stackOffsets([152, 152, 152, 152], gap: 10, room: 520), [0, 162, 324, 324])
-        XCTAssertEqual(PopupPanel.stackOffsets([152, 152], gap: 10, room: 100), [0, 0])
+        XCTAssertEqual(PopupPanel.stackOffsets([152, 152, 152, 152], gap: 10, room: 520), [0, 162, 324, nil])
+        XCTAssertEqual(PopupPanel.stackOffsets([152, 152], gap: 10, room: 100), [0, nil], "the first always shows")
+        XCTAssertEqual(PopupPanel.stackOffsets([152, 400, 40], gap: 10, room: 520), [0, nil, nil], "order kept: no skipping ahead")
+        XCTAssertEqual(PopupPanel.stackOffsets([48, 48], fit: [48, 500], gap: 10, room: 520), [0, nil], "room for the open card")
     }
 
     func test_stackFrames_columnsAndInset() {
@@ -30,6 +32,38 @@ final class PopupStyleTests: XCTestCase {
         XCTAssertEqual(f[3].maxX, visible.maxX - 12)
         XCTAssertEqual(f[2].midX, visible.midX)
         XCTAssertEqual(f[2].width, AlertStyle.width + 56)
+    }
+
+    /// Every open/closed combination of a mixed stack: the drawn cards never overlap and stay inside the visible frame,
+    /// and opening a popup never moves it or anything above it.
+    func test_stackNeverCoversWhenAPopupOpens() {
+        let styles: [AlertStyle] = [.island, .capsule, .hairline, .capsule, .island, .thread]
+        let open: [CGFloat] = [180, 160, 150, 220, 200, 420]
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        for position in PopupSettings.Position.allCases {
+            for mask in 0..<(1 << styles.count) {
+                let items = styles.indices.map { i in
+                    PopupPanel.StackItem(position: position, style: styles[i],
+                                         visualHeight: mask & (1 << i) != 0 || styles[i].collapsed == nil ? open[i] : styles[i].collapsed!.height,
+                                         cardHeight: open[i])
+                }
+                let layout = PopupPanel.stackFrames(items, visible: screen, menuBarBottom: screen.maxY)
+                let drawn = zip(items, layout).filter { $0.1.shown }.map { item, l in
+                    CGRect(x: l.frame.minX + item.style.inset, y: l.frame.maxY - item.visualHeight, width: AlertStyle.width, height: item.visualHeight)
+                }
+                for (a, r) in drawn.enumerated() {
+                    XCTAssertTrue(screen.contains(r), "mask \(mask): card \(a) leaves the screen")
+                    for b in drawn.indices where b > a { XCTAssertFalse(r.intersects(drawn[b]), "mask \(mask): \(a) covers \(b)") }
+                }
+                // Opening popup i moves nothing at or above i.
+                for i in styles.indices where mask & (1 << i) == 0 && styles[i].collapsed != nil {
+                    var opened = items
+                    opened[i].visualHeight = open[i]
+                    let after = PopupPanel.stackFrames(opened, visible: screen, menuBarBottom: screen.maxY)
+                    for j in 0...i where layout[j].shown { XCTAssertEqual(after[j].frame, layout[j].frame, "mask \(mask): opening \(i) moved \(j)") }
+                }
+            }
+        }
     }
 
     func test_stackFrames_onlyTheFirstIslandHugsTheMenuBar() {
@@ -49,7 +83,8 @@ final class PopupStyleTests: XCTestCase {
         island.cardHeight = 200
         XCTAssertEqual(island.visualHeight, 40)
         island.hovering = true
-        XCTAssertEqual(island.visualHeight, 40, "hover opens over the popup below, it doesn't push the stack")
+        XCTAssertEqual(island.visualHeight, 200, "a hover-opened popup pushes the ones below down")
+        island.hovering = false
         island.isKey = true
         XCTAssertEqual(island.visualHeight, 200)
         island.isKey = false

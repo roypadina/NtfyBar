@@ -15,6 +15,7 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - By default, min, low and default messages join the Thread; high and urgent ones pop up on their own as a Hairline card.
+- A popup that opens when you point at it pushes the popups below it down instead of covering them. When the stack fills the screen, further popups wait, hidden, until there is room; their timeout waits too.
 - Popups have a new look, with text contrast of at least 4.5:1, and honour Increase Contrast, Reduce Transparency and Reduce Motion.
 
 ### Removed

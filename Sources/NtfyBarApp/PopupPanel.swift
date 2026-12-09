@@ -55,11 +55,17 @@ final class PopupFeed: ObservableObject {
     /// Open without the pointer, so the stack reserves the full height.
     var pinnedOpen: Bool { isKey || items.contains { $0.failed != nil } }
 
-    /// Height the stack reserves: closed unless pinned open (a hover-opened popup overlaps the one below and is raised).
+    /// Hovered, clicked into, failed or flashing: a compact popup shows its full card.
+    var isOpen: Bool { style.collapsed == nil || hovering || pinnedOpen || lead.flashed != nil }
+
+    /// Height the stack reserves: what is drawn. An opening popup pushes the ones below it down, never covers them.
     var visualHeight: CGFloat {
-        guard let collapsed = style.collapsed, !pinnedOpen else { return cardHeight }
+        guard let collapsed = style.collapsed, !isOpen else { return cardHeight }
         return collapsed.height
     }
+
+    /// False while the stack has no room for it (it waits, hidden, and its timeout pauses).
+    var shown = true
 
     /// A message's own change (Copied ✓, plugin reply) redraws the panel.
     private func watch() {
@@ -142,11 +148,13 @@ enum PopupPanel {
         // High and urgent cards go above the Thread in the stack, so it never pushes them down or covers them.
         let at = style == .thread ? active.count : active.firstIndex { $0.feed.style == .thread } ?? active.count
         active.insert(Entry(key: key, panel: panel, feed: feed), at: at)
-        let final = frames(on: screen)[at]
+        let layout = frames(on: screen)[at]
+        let final = layout.frame
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         panel.alphaValue = 0
         panel.setFrame(reduce ? final : final.offsetBy(dx: 0, dy: 14), display: false)
-        panel.orderFrontRegardless()
+        feed.shown = layout.shown
+        if layout.shown { panel.orderFrontRegardless() }  // no room: it waits hidden until the stack shrinks
         if style == .thread { keepCardsOnTop() }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = reduce ? 0.12 : 0.28
@@ -164,7 +172,7 @@ enum PopupPanel {
 
     /// Cards (every style but Thread) stay in front of the Thread.
     private static func keepCardsOnTop() {
-        for e in active where e.feed.style != .thread { e.panel.orderFrontRegardless() }
+        for e in active where e.feed.style != .thread && e.feed.shown { e.panel.orderFrontRegardless() }
     }
 
     /// The panel never takes VoiceOver focus (non-activating, app never active): speak it (A11Y-6).
@@ -238,7 +246,7 @@ enum PopupPanel {
             while left > 0 {
                 try? await Task.sleep(for: .milliseconds(250))
                 if Task.isCancelled { return }
-                if !feed.hovering { left -= 0.25 }
+                if !feed.hovering && feed.shown { left -= 0.25 }
             }
             if let i = active.firstIndex(where: { $0.feed === feed }) { remove(at: i) }
         }
@@ -280,11 +288,23 @@ enum PopupPanel {
         guard let screen = screenUnderMouse() else { return }
         for entry in active { measure(entry.panel, entry.feed) }
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let rects = frames(on: screen)
+        let layout = frames(on: screen)
+        var reshown = false
+        for (entry, l) in zip(active, layout) where entry.feed.shown != l.shown {
+            entry.feed.shown = l.shown
+            if l.shown {
+                entry.panel.setFrame(l.frame, display: false)
+                entry.panel.orderFrontRegardless()
+                reshown = true
+            } else {
+                entry.panel.orderOut(nil)  // back when there is room; closed for good only by remove(at:)
+            }
+        }
+        if reshown { keepCardsOnTop() }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = reduce ? 0 : 0.2
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            for (entry, rect) in zip(active, rects) { entry.panel.animator().setFrame(rect, display: true) }
+            for (entry, l) in zip(active, layout) where l.shown { entry.panel.animator().setFrame(l.frame, display: true) }
         }
     }
 
@@ -294,13 +314,19 @@ enum PopupPanel {
     }
 
     /// Lays out every open popup and marks which Islands hug the menu bar.
-    private static func frames(on screen: NSScreen) -> [NSRect] {
+    private static func frames(on screen: NSScreen) -> [Placement] {
         let items = active.map { StackItem(position: $0.feed.lead.content.position, style: $0.feed.style,
                                            visualHeight: $0.feed.visualHeight, cardHeight: $0.feed.cardHeight) }
         let menuBarBottom = min(screen.visibleFrame.maxY, screen.frame.maxY - screen.safeAreaInsets.top)
         let layout = stackFrames(items, visible: screen.visibleFrame, menuBarBottom: menuBarBottom)
         for (entry, l) in zip(active, layout) where entry.feed.attached != l.attached { entry.feed.attached = l.attached }
-        return layout.map(\.frame)
+        return layout
+    }
+
+    struct Placement {
+        var frame: CGRect
+        var attached = false  // Island only: hugs the menu bar
+        var shown = true      // false: no room left in the column
     }
 
     struct StackItem {
@@ -311,35 +337,39 @@ enum PopupPanel {
         var panelSize: CGSize { CGSize(width: AlertStyle.width + 2 * style.inset, height: cardHeight + style.inset) }
     }
 
-    /// Top-down stack per position column, each popup `gap` below the visible height of the one above. Only the first
-    /// popup of a column, if an Island, hugs the menu bar (and notch); a later Island is drawn detached.
-    static func stackFrames(_ items: [StackItem], visible: CGRect, menuBarBottom: CGFloat) -> [(frame: CGRect, attached: Bool)] {
-        var result = Array(repeating: (frame: CGRect.zero, attached: false), count: items.count)
+    /// Top-down stack per position column, each popup `gap` below the drawn height of the one above, so an opening
+    /// popup pushes the ones below it down and never moves itself. Only the first popup of a column, if an Island, hugs
+    /// the menu bar (and notch); a later Island is drawn detached. Popups past the bottom of the visible frame wait hidden.
+    static func stackFrames(_ items: [StackItem], visible: CGRect, menuBarBottom: CGFloat) -> [Placement] {
+        var result = Array(repeating: Placement(frame: .zero), count: items.count)
         for position in PopupSettings.Position.allCases {
             let column = items.indices.filter { items[$0].position == position }
             guard let first = column.first else { continue }
             let attached = items[first].style == .island
             let top = attached ? menuBarBottom : visible.maxY - margin
-            let offsets = stackOffsets(column.map { items[$0].visualHeight }, gap: gap, room: top - visible.minY)
+            let offsets = stackOffsets(column.map { items[$0].visualHeight }, fit: column.map { items[$0].cardHeight },
+                                       gap: gap, room: top - visible.minY)
             for (i, offset) in zip(column, offsets) {
                 let item = items[i]
                 let size = item.panelSize
                 let x = position == .topRight ? visible.maxX - margin - AlertStyle.width - item.style.inset : visible.midX - size.width / 2
-                result[i] = (CGRect(x: x, y: top - offset - size.height, width: size.width, height: size.height), attached && i == first)
+                result[i] = Placement(frame: CGRect(x: x, y: top - (offset ?? 0) - size.height, width: size.width, height: size.height),
+                                      attached: attached && i == first, shown: offset != nil)
             }
         }
         return result
     }
 
-    /// Distance from the stack top for each popup. Clamps to the last fully-visible slot — beyond that, extra popups
-    /// overlap the last slot instead of falling off the bottom of the screen.
-    static func stackOffsets(_ heights: [CGFloat], gap: CGFloat, room: CGFloat) -> [CGFloat] {
+    /// Distance from the stack top for each popup; nil once the column runs out of room (that popup and every later one
+    /// wait hidden). A popup shows only if its open card (`fit`) fits, so opening it never pushes it off screen or hides
+    /// it under the pointer. The first popup always shows.
+    static func stackOffsets(_ heights: [CGFloat], fit: [CGFloat]? = nil, gap: CGFloat, room: CGFloat) -> [CGFloat?] {
         var next: CGFloat = 0
-        var lastFit: CGFloat = 0
-        return heights.map { height in
-            if next == 0 || next + height + gap <= room { lastFit = next }
-            next += height + gap
-            return lastFit
+        var full = false
+        return heights.indices.map { i in
+            if full || (next > 0 && next + (fit?[i] ?? heights[i]) > room) { full = true; return nil }
+            defer { next += heights[i] + gap }
+            return next
         }
     }
 }
@@ -394,7 +424,7 @@ struct PopupView: View {
         .padding(.horizontal, style.inset).padding(.bottom, style.inset)
         .frame(maxHeight: .infinity, alignment: .top)
         .animation(reduceMotion ? nil : .spring(duration: 0.3), value: open)
-        .onChange(of: feed.pinnedOpen) { relayout() }
+        .onChange(of: feed.isOpen) { relayout() }  // opening pushes the popups below down; closing pulls them back
         .onChange(of: feed.items.count) { DispatchQueue.main.async { relayout() } }
     }
 
@@ -485,7 +515,7 @@ struct PopupView: View {
                         state.expanded.toggle()
                         DispatchQueue.main.async { relayout() }
                     }
-                    .buttonStyle(.link).font(theme.metaFont)
+                    .buttonStyle(.link).font(theme.metaFont).tint(theme.link)
                 }
             }
         case let .keyValue(rows):
