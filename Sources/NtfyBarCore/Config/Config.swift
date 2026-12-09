@@ -484,13 +484,15 @@ public struct Config: Codable, Equatable, Sendable {
     /// Notifications paused until this date; `Date.distantFuture` = until resumed.
     public var pausedUntil: Date? = nil
     public var publish = PublishSettings()
+    /// Popup style per case; only the user's choices, a missing case uses its default.
+    public var alertStyles: [PopupUrgency: AlertStyle] = [:]
     /// 2 = topics store plans (1.4). A file without the key is 1, which triggers the one-time migration.
     public var schemaVersion = 2
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case servers, topics, plugins, quietHours, launchAtLogin, didRegisterLoginItem, pausedUntil, publish, schemaVersion
+        case servers, topics, plugins, quietHours, launchAtLogin, didRegisterLoginItem, pausedUntil, publish, alertStyles, schemaVersion
     }
 
     public init(from decoder: Decoder) throws {
@@ -504,11 +506,19 @@ public struct Config: Codable, Equatable, Sendable {
         didRegisterLoginItem = c.value(.didRegisterLoginItem, false)
         pausedUntil = c.value(.pausedUntil, nil)
         publish = c.value(.publish, PublishSettings())
+        // Per entry: an unknown case or style (e.g. "classic") drops only that entry, so it falls back to its default.
+        // shortcut: a non-string value inside the object drops the whole map; per-value decode if that ever matters.
+        let styles = (try? c.decodeIfPresent([String: String].self, forKey: .alertStyles)) ?? nil
+        alertStyles = Dictionary(uniqueKeysWithValues: (styles ?? [:]).compactMap { key, value in
+            PopupUrgency(rawValue: key).flatMap { u in AlertStyle(rawValue: value).map { (u, $0) } }
+        })
         schemaVersion = c.value(.schemaVersion, 1)
     }
 
     public func server(_ id: UUID) -> ServerConfig? { servers.first { $0.id == id } }
     public func topic(_ id: UUID) -> TopicConfig? { topics.first { $0.id == id } }
+
+    public func alertStyle(for urgency: PopupUrgency) -> AlertStyle { alertStyles[urgency] ?? urgency.defaultStyle }
 
     public func isPaused(at now: Date) -> Bool { pausedUntil.map { $0 > now } ?? false }
 }
