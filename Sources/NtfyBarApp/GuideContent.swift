@@ -39,10 +39,14 @@ enum GuideApp {
                   title: "Choose what each message does",
                   text: "Under When a message arrives, Show picks a macOS notification, NtfyBar's popup, both or nothing, then how long the popup stays and its sound. Handle important messages differently gives priority 4 and 5 their own plan.",
                   picture: "A topic's plan: notification and popup for 20 seconds, important messages stay with a sound.", art: .plan),
-        GuidePage(tour: "popup", introduced: "1.10.0",
+        GuidePage(tour: "popup", introduced: "1.10.0", updated: "NEXT", changed: "Popups no longer have keyboard shortcuts; use their buttons.",
                   title: "Popups you can act on",
-                  text: "A popup floats above your windows without taking the focus and carries the message's own buttons; Stays keeps it until you dismiss it. Click into it, then press Return for the highlighted button, ⌘C to copy or Esc to dismiss.",
+                  text: "A popup floats above your windows without taking the focus and carries the message's own buttons; Stays keeps it until you dismiss it. Point at a small popup or click it to open it.",
                   picture: "An urgent popup from the Home topic with Open dashboard, Copy and Dismiss buttons.", art: .popup),
+        GuidePage(tour: "popup-style", introduced: "NEXT",
+                  title: "Choose how popups look",
+                  text: "Low-priority popups are a small Island, default ones a Capsule, high and urgent ones a full Hairline card. Settings › General › Popup style changes each, with Preview and Restore Defaults.",
+                  picture: "Each priority with its default style, next to the Popup style settings.", art: .styleCases),
         GuidePage(tour: "shortcuts", introduced: "1.10.0",
                   title: "Shortcuts that work in any app",
                   text: "In Settings › Topics › Shortcuts, a topic can have Copy latest message, Run command on latest message and Send clipboard to this topic. Click Record Shortcut, then press the keys.",
@@ -63,12 +67,20 @@ enum GuideApp {
         GuidePage(news: "guide", introduced: "1.10.0",
                   title: "New: the NtfyBar Guide",
                   text: "A short guide walks through topics, popups, shortcuts, rules and History. Open it any time from NtfyBar Guide in the bell's menu, in About or in Settings › General.",
-                  picture: "The first page of the NtfyBar Guide.", art: .menuBar, guide: "menu-bar")
+                  picture: "The first page of the NtfyBar Guide.", art: .menuBar, guide: "menu-bar"),
+        GuidePage(news: "alert-styles", introduced: "NEXT",
+                  title: "New alert styles",
+                  text: "Popups now come in three styles: Hairline is a flat card, Capsule a one-line pill and Island a dark tab under the menu bar. Capsule and Island stay small until you point at or click them.",
+                  picture: "Three popups as they first appear: an Island, a Capsule and a Hairline card.", art: .styles, guide: "popup-style"),
+        GuidePage(news: "style-per-case", introduced: "NEXT",
+                  title: "A style for each case",
+                  text: "Each priority has its own style: low is an Island, default a Capsule, high and urgent a Hairline. Change any of them in Settings › General › Popup style, with Preview and Restore Defaults.",
+                  picture: "Each priority with its default style, next to the Popup style settings.", art: .styleCases, guide: "popup-style")
     ]
 }
 
 /// One picture per page; a What's New page adds its case here and its view in `GuidePicture`.
-enum GuideArt: CaseIterable { case menuBar, topics, plan, popup, shortcuts, plugins, history }
+enum GuideArt: CaseIterable { case menuBar, topics, plan, popup, shortcuts, plugins, history, styles, styleCases }
 
 /// One page's picture: NtfyBar's own views (popup, History row, sidebar row, pill) with made-up, fixed data, or a
 /// drawn copy of a menu or form with the app's real labels. Never the user's config, inert, fits 512 × 250.
@@ -84,6 +96,8 @@ struct GuidePicture: View {
         case .shortcuts: shortcuts
         case .plugins: plugins
         case .history: history
+        case .styles: styles
+        case .styleCases: styleCases
         }
     }
 
@@ -202,6 +216,67 @@ struct GuidePicture: View {
         .frame(width: 440)
         .background(.background, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+    }
+
+    /// A real popup with a made-up message, as it first appears (compact styles closed) or open; transparent inset
+    /// cropped, scaled, inert.
+    static func popup(_ u: PopupUrgency, style: AlertStyle? = nil, open: Bool = false, scale: CGFloat) -> some View {
+        let style = style ?? u.defaultStyle
+        let state = PopupState(PopupFixtures.content(u), style: style)
+        state.attached = true
+        let view = PopupView(state: state, perform: { _ in }, relayout: {}, forceOpen: open)
+        let height = open || style.collapsed == nil
+            ? NSHostingView(rootView: view).fittingSize.height - style.inset  // the card, laid out open, without its inset
+            : style.collapsed!.height
+        return view
+            .padding(.horizontal, -style.inset).padding(.bottom, -style.inset)
+            .frame(width: AlertStyle.width, height: height, alignment: .top)
+            .scaleEffect(scale, anchor: .topLeading)
+            .frame(width: AlertStyle.width * scale, height: height * scale, alignment: .topLeading)
+            .allowsHitTesting(false)
+    }
+
+    /// What's New hero: one popup in each style as it first appears, with its name and one short line.
+    private var styles: some View {
+        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 18) {
+            ForEach([(AlertStyle.island, PopupUrgency.low, "A dark tab under the menu bar"),
+                     (.capsule, .normal, "A one-line pill that opens"),
+                     (.hairline, .urgent, "A flat card, always open")], id: \.0) { style, u, line in
+                GridRow(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(PopupStyleSection.name(style)).font(.callout.weight(.semibold))
+                        Text(line).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(width: 118, alignment: .leading)
+                    Self.popup(u, style: style, scale: 0.68)
+                }
+            }
+        }
+    }
+
+    /// The default ladder (each case as it first appears) beside the real Popup style settings section.
+    private var styleCases: some View {
+        HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 7) {
+                ForEach(PopupUrgency.allCases, id: \.self) { u in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("\(PopupStyleSection.label(u)) · \(PopupStyleSection.name(u.defaultStyle))")
+                            .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                        Self.popup(u, scale: 0.42)
+                    }
+                }
+            }
+            Form { PopupStyleSection(styles: .constant([:])) }  // the footer falls below the crop
+                .formStyle(.grouped)
+                .scrollDisabled(true)
+                .scrollContentBackground(.hidden)  // the section sits on the picture's own stage
+                .frame(width: 400, height: 262, alignment: .top)
+                .clipped()
+                .scaleEffect(0.66, anchor: .topLeading)
+                .frame(width: 400 * 0.66, height: 262 * 0.66, alignment: .topLeading)
+                .allowsHitTesting(false)
+        }
+        .frame(maxWidth: 512)
     }
 
     private var popup: some View {

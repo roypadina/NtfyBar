@@ -17,7 +17,7 @@ final class PopupRenderTests: XCTestCase {
     }
 
     @discardableResult
-    static func png<V: View>(_ view: V, size: CGSize? = nil, name: String, dark: Bool, dir: URL) throws -> (NSBitmapImageRep, CGSize) {
+    static func png<V: View>(_ view: V, size: CGSize? = nil, name: String, dark: Bool, dir: URL, settle: TimeInterval = 0.05) throws -> (NSBitmapImageRep, CGSize) {
         let host = NSHostingView(rootView: view)
         let size = size ?? host.fittingSize
         host.frame = CGRect(origin: .zero, size: size)
@@ -25,7 +25,7 @@ final class PopupRenderTests: XCTestCase {
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.contentView = host  // never ordered front: nothing appears on screen
         host.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))  // let onAppear/state settle
+        RunLoop.main.run(until: Date().addingTimeInterval(settle))  // let onAppear/state and transitions settle
         host.layoutSubtreeIfNeeded()
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
                                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
@@ -213,6 +213,35 @@ final class PopupRenderTests: XCTestCase {
             x = open (on hover or click). Material renders flat offscreen; animations are not captured.
             Guide and What's New pages: <a href="guide.html">guide.html</a>.
             """, body: html).write(to: dir.appendingPathComponent("index.html"), atomically: true, encoding: .utf8)
+    }
+
+    /// H. Every Guide and What's New page, light and dark (the new and changed pages first): `RENDER_STYLES=1 …`
+    /// → build/popup-styles/tour-<id>[-dark].png, news-<id>[-dark].png + guide.html.
+    func testRenderGuide() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["RENDER_STYLES"] == "1", "dev-only")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        var sections: [(changed: Bool, html: String)] = []
+        func pages(_ list: [GuidePage], _ prefix: String, labels: [GuidePageLabel]? = nil) throws {
+            for i in list.indices {
+                var cells: [String] = []
+                for dark in [false, true] {
+                    let model = GuideModel(pages: list, labels: labels, isNews: prefix == "news")
+                    model.page = i
+                    let name = "\(prefix)-\(list[i].id)\(dark ? "-dark" : "")"
+                    try Self.png(GuideView(model: model, close: {}).background(Color(nsColor: .windowBackgroundColor)),
+                                 size: CGSize(width: 560, height: 520), name: name, dark: dark, dir: dir, settle: 0.6)
+                    cells.append(figure(name, dark: dark, width: 560))
+                }
+                let changed = list[i].introduced == "NEXT" || list[i].updated == "NEXT"
+                sections.append((changed, "<h3>\(prefix) · \(list[i].id)\(changed ? " (NEXT)" : "")</h3><div class=\"row\">\(cells.joined())</div>"))
+            }
+        }
+        try pages(GuideApp.news, "news", labels: GuideApp.news.map { GuidePageLabel(badge: GuideSchedule.badge($0, seen: "0").text) })
+        try pages(GuideApp.tour, "tour")
+        let body = ["<h2>New and changed pages</h2>"] + sections.filter(\.changed).map(\.html)
+            + ["<h2>Every other page</h2>"] + sections.filter { !$0.changed }.map(\.html)
+        try page(title: "NtfyBar Guide and What's New", intro: "Real offscreen renders at the Guide window's size. Popup styles: <a href=\"index.html\">index.html</a>.",
+                 body: body).write(to: dir.appendingPathComponent("guide.html"), atomically: true, encoding: .utf8)
     }
 
     func page(title: String, intro: String, body: [String]) -> String {
