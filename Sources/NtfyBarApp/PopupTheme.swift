@@ -17,7 +17,7 @@ struct PopupTheme: Identifiable {
 
     // Surfaces
     /// Glass = `surfaceTint` over `material`; `opaqueSurface` replaces both under Increase Contrast or Reduce Transparency.
-    var material: Material
+    var material: SwiftUI.Material  // qualified: a host may have its own Material type
     var surfaceTint: Color
     var opaqueSurface: Color
     /// Island's always-dark tab, its text and its Increase Contrast edge.
@@ -41,6 +41,7 @@ struct PopupTheme: Identifiable {
     var warning: Color
     var critical: Color
     var onSignal: Color        // text on a signal fill
+    var link: Color            // links in the body and the attachment
 
     // Type (11 pt floor)
     var titleFont: Font            // Hairline title
@@ -107,6 +108,7 @@ struct PopupTheme: Identifiable {
         critical: dyn(light: rgb(0.77, 0.12, 0.09), dark: rgb(1.00, 0.35, 0.31),       // #C41E17 / #FF5A4E
                       hcLight: rgb(0.62, 0.08, 0.06), hcDark: rgb(1.00, 0.54, 0.50)),  // #9E1410 / #FF8A80
         onSignal: dyn(light: .white, dark: rgb(0.05, 0.07, 0.13)),                     // white / ink
+        link: dyn(light: rgb(0.00, 0.345, 0.816), dark: rgb(0.42, 0.69, 1.00)),        // #0058D0 / #6CB0FF
         titleFont: .system(size: 15, weight: .medium),
         openTitleFont: .system(size: 15, weight: .semibold),
         compactTitleFont: .system(size: 13, weight: .semibold),
@@ -134,6 +136,7 @@ struct PopupTheme: Identifiable {
         t.contrastStroke = r(contrastStroke); t.softFill = r(softFill)
         t.shadow = r(shadow); t.islandShadow = r(islandShadow)
         t.info = r(info); t.success = r(success); t.warning = r(warning); t.critical = r(critical); t.onSignal = r(onSignal)
+        t.link = r(link)
         return t
     }
 }

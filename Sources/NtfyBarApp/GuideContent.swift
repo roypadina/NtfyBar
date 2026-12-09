@@ -39,11 +39,11 @@ enum GuideApp {
                   title: "Choose what each message does",
                   text: "Under When a message arrives, Show picks a macOS notification, NtfyBar's popup, both or nothing, then how long the popup stays and its sound. Handle important messages differently gives priority 4 and 5 their own plan.",
                   picture: "A topic's plan: notification and popup for 20 seconds, important messages stay with a sound.", art: .plan),
-        GuidePage(tour: "popup", introduced: "1.10.0", updated: "NEXT", changed: "Popups no longer have keyboard shortcuts; use their buttons.",
+        GuidePage(tour: "popup", introduced: "1.10.0", updated: "1.11.0", changed: "Popups no longer have keyboard shortcuts; use their buttons.",
                   title: "Popups you can act on",
                   text: "A popup floats above your windows without taking the focus and carries the message's own buttons; Stays keeps it until you dismiss it. Point at a small popup or click it to open it.",
                   picture: "An urgent popup from the Home topic with Open dashboard, Copy and Dismiss buttons.", art: .popup),
-        GuidePage(tour: "popup-style", introduced: "NEXT",
+        GuidePage(tour: "popup-style", introduced: "1.11.0",
                   title: "Choose how popups look",
                   text: "Min, low and default messages gather in one Thread of chat bubbles, grouped by topic; high and urgent ones pop up alone as a Hairline card. Settings › General › Popup style changes each priority.",
                   picture: "An urgent Hairline card above a Thread with two topics, next to the Popup style settings.", art: .styleCases),
@@ -68,11 +68,11 @@ enum GuideApp {
                   title: "New: the NtfyBar Guide",
                   text: "A short guide walks through topics, popups, shortcuts, rules and History. Open it any time from NtfyBar Guide in the bell's menu, in About or in Settings › General.",
                   picture: "The first page of the NtfyBar Guide.", art: .menuBar, guide: "menu-bar"),
-        GuidePage(news: "alert-styles", introduced: "NEXT",
+        GuidePage(news: "alert-styles", introduced: "1.11.0",
                   title: "New alert styles",
-                  text: "Popups now come in four styles. Thread gathers messages in one panel of chat bubbles, grouped by topic; Hairline is a flat card; Capsule and Island stay small until you point at or click them.",
+                  text: "Popups now come in four styles. Thread gathers messages in one panel of chat bubbles, grouped by topic. Hairline is a flat card; Capsule and Island stay small until you point at or click them.",
                   picture: "A Thread with two topics beside an Island, a Capsule and a Hairline card.", art: .styles, guide: "popup-style"),
-        GuidePage(news: "style-per-case", introduced: "NEXT",
+        GuidePage(news: "style-per-case", introduced: "1.11.0",
                   title: "A style for each case",
                   text: "Min, low and default messages share one Thread; high and urgent ones still pop up alone. Change any priority in Settings › General › Popup style, with Preview and Restore Defaults.",
                   picture: "An urgent Hairline card above a Thread with two topics, next to the Popup style settings.", art: .styleCases, guide: "popup-style")
@@ -267,10 +267,10 @@ struct GuidePicture: View {
     private var styleCases: some View {
         HStack(alignment: .top, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
-                caption("High and urgent · Hairline, each on its own")
-                Self.popup(.urgent, scale: 0.32)
+                caption("High and urgent · Hairline, alone")
+                Self.popup(.urgent, scale: 0.3)
                 caption("Min, low and default · one Thread").padding(.top, 5)
-                Self.popup(PopupFixtures.thread(), style: .thread, scale: 0.32)
+                Self.popup(PopupFixtures.thread(), style: .thread, scale: 0.3)
             }
             Form { PopupStyleSection(styles: .constant([:])) }  // the footer falls below the crop
                 .formStyle(.grouped)
@@ -282,6 +282,7 @@ struct GuidePicture: View {
                 .frame(width: 400 * 0.66, height: 262 * 0.66, alignment: .topLeading)
                 .allowsHitTesting(false)
         }
+        .padding(.leading, 12)  // off the picture's edge
         .frame(maxWidth: 512)
     }
 

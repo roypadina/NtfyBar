@@ -128,7 +128,10 @@ enum PopupPanel {
         }
         let feed = PopupFeed([PopupState(content, style: style)])
         let panel = makePanel(level: content.level, style: style)
-        feed.raise = { [weak panel] in panel?.orderFrontRegardless() }
+        feed.raise = { [weak panel] in
+            panel?.orderFrontRegardless()
+            if style == .thread { keepCardsOnTop() }
+        }
         feed.observers = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map { name in
             NotificationCenter.default.addObserver(forName: name, object: panel, queue: .main) { [weak feed] note in
                 MainActor.assumeIsolated { feed?.isKey = note.name == NSWindow.didBecomeKeyNotification }
@@ -136,20 +139,32 @@ enum PopupPanel {
         }
         panel.contentView = NSHostingView(rootView: PopupView(feed: feed, perform: perform, relayout: { relayout() }))
         measure(panel, feed)
-        active.append(Entry(key: key, panel: panel, feed: feed))
-        let final = frames(on: screen)[active.count - 1]
+        // High and urgent cards go above the Thread in the stack, so it never pushes them down or covers them.
+        let at = style == .thread ? active.count : active.firstIndex { $0.feed.style == .thread } ?? active.count
+        active.insert(Entry(key: key, panel: panel, feed: feed), at: at)
+        let final = frames(on: screen)[at]
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         panel.alphaValue = 0
         panel.setFrame(reduce ? final : final.offsetBy(dx: 0, dy: 14), display: false)
         panel.orderFrontRegardless()
+        if style == .thread { keepCardsOnTop() }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = reduce ? 0.12 : 0.28
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
             panel.animator().alphaValue = 1
             panel.animator().setFrame(final, display: true)
         }
-        restartTimer(at: active.count - 1)
+        restartTimer(at: at)
+        if at < active.count - 1 { relayout() }  // the Thread below moves down
         if announce { speak(content) }
+    }
+
+    /// A panel's timeout: 0 (stays) if any message stays, else the longest.
+    static func timeout(_ seconds: [Int]) -> Int { seconds.contains(0) ? 0 : seconds.max() ?? 0 }
+
+    /// Cards (every style but Thread) stay in front of the Thread.
+    private static func keepCardsOnTop() {
+        for e in active where e.feed.style != .thread { e.panel.orderFrontRegardless() }
     }
 
     /// The panel never takes VoiceOver focus (non-activating, app never active): speak it (A11Y-6).
@@ -160,6 +175,7 @@ enum PopupPanel {
 
     private static func front(_ i: Int) {
         active[i].panel.orderFrontRegardless()
+        if active[i].feed.style == .thread { keepCardsOnTop() }
         restartTimer(at: i)
         relayout()
     }
@@ -182,6 +198,7 @@ enum PopupPanel {
         let feed = active[i].feed
         guard feed.items.count > 1 else { remove(at: i); return }
         feed.items.removeAll { $0 === state }
+        restartTimer(at: i)
         relayout()
     }
 
@@ -209,11 +226,12 @@ enum PopupPanel {
         return panel
     }
 
-    /// Counts down only while the pointer is outside the popup; 0 = stays. A Thread restarts on each new message.
+    /// Counts down only while the pointer is outside the popup; 0 = stays. A Thread restarts on each change and uses its
+    /// longest timeout; one message that stays keeps the whole Thread.
     private static func restartTimer(at i: Int) {
         active[i].timer?.cancel()
         let feed = active[i].feed
-        let seconds = feed.lead.content.timeoutSec
+        let seconds = timeout(feed.items.map(\.content.timeoutSec))
         guard seconds > 0 else { active[i].timer = nil; return }
         active[i].timer = Task { @MainActor in
             var left = Double(seconds)
@@ -435,7 +453,7 @@ struct PopupView: View {
             }
             if let attachment = c.attachment {
                 if let url = attachment.url {
-                    Link(destination: url) { Label(attachment.label, systemImage: "paperclip") }.font(theme.metaFont)
+                    Link(destination: url) { Label(attachment.label, systemImage: "paperclip") }.font(theme.metaFont).tint(theme.link)
                 } else {
                     Label(attachment.label, systemImage: "paperclip").font(theme.metaFont).foregroundStyle(theme.secondaryInk)
                 }
@@ -458,6 +476,7 @@ struct PopupView: View {
                 }
                 .font(theme.bodyFont)
                 .foregroundStyle(theme.ink)
+                .tint(theme.link)  // markdown links
                 .lineLimit(state.expanded ? nil : 8)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)

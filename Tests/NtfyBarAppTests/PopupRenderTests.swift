@@ -196,7 +196,7 @@ final class PopupRenderTests: XCTestCase {
                     st.cardHeight = NSHostingView(rootView: PopupView(feed: st, perform: { _, _ in }, relayout: {})).fittingSize.height - s.inset
                     return st
                 }
-                let canvas = CGRect(x: 0, y: 0, width: 1100, height: 560)
+                let canvas = CGRect(x: 0, y: 0, width: 1100, height: 900)
                 let items = states.map { PopupPanel.StackItem(position: $0.lead.content.position, style: $0.style, visualHeight: $0.visualHeight,
                                                               cardHeight: $0.cardHeight) }
                 let layout = PopupPanel.stackFrames(items, visible: canvas, menuBarBottom: canvas.maxY)

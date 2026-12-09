@@ -71,6 +71,13 @@ final class PopupStyleTests: XCTestCase {
         XCTAssertEqual(groups.map(\.indices), [[4, 1], [3], [2, 0]])
     }
 
+    /// A message that stays keeps the whole Thread; otherwise the longest timeout wins.
+    func test_threadTimeout() {
+        XCTAssertEqual(PopupPanel.timeout([20]), 20)
+        XCTAssertEqual(PopupPanel.timeout([0, 20]), 0)
+        XCTAssertEqual(PopupPanel.timeout([20, 60, 5]), 60)
+    }
+
     /// Thread grows with its feed up to `threadMaxHeight`, then scrolls.
     func test_threadHeight() {
         func height(_ n: Int) -> CGFloat {
@@ -192,7 +199,7 @@ final class PopupStyleTests: XCTestCase {
                 let surfaces = dark ? [("opaque", opaque), ("ink", hex(0x0D1221))] : [("opaque", opaque)]
                 for (where_, bg) in surfaces {
                     let bubble = rgb(theme.softFill.opacity(0.06), over: bg, appearance)
-                    for (name, text) in [("ink", theme.ink), ("secondaryInk", theme.secondaryInk)] + hues {
+                    for (name, text) in [("ink", theme.ink), ("secondaryInk", theme.secondaryInk), ("link", theme.link)] + hues {
                         for (on, b) in [(where_, bg), ("bubble on \(where_)", bubble)] {
                             XCTAssertGreaterThanOrEqual(ratio(rgb(text, over: b, appearance), b), 4.5,
                                                         "\(theme.name) \(name) on \(on), \(appearance.rawValue)")
@@ -208,7 +215,7 @@ final class PopupStyleTests: XCTestCase {
             // Island: always dark.
             for appearance in [NSAppearance.Name.darkAqua, .accessibilityHighContrastDarkAqua] {
                 let fill = rgb(theme.islandFill, over: hex(0x000000), appearance)
-                for (name, text) in [("islandInk", theme.islandInk), ("secondaryInk", theme.secondaryInk)] + hues {
+                for (name, text) in [("islandInk", theme.islandInk), ("secondaryInk", theme.secondaryInk), ("link", theme.link)] + hues {
                     XCTAssertGreaterThanOrEqual(ratio(rgb(text, over: fill, appearance), fill), 4.5,
                                                 "\(theme.name) \(name) on Island, \(appearance.rawValue)")
                 }
