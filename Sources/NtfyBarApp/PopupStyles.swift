@@ -243,9 +243,9 @@ struct PopupCardView<Details: View>: View {
 
     // MARK: Thread
 
-    /// One panel for every Thread message, grouped by `group` under a topic header, as chat bubbles: newest first inside
-    /// a group, the group with the newest message last. Past `threadMaxHeight` the feed scrolls, pinned to the bottom
-    /// (the newest group); × (dismiss everything) stays put at the top right.
+    /// One panel for every Thread message, grouped by `group` under a topic header, as chat bubbles, newest first all
+    /// the way through. Past `threadMaxHeight` the feed scrolls, pinned to the top (the newest); × (dismiss everything)
+    /// stays put at the top right.
     private var thread: some View {
         let shape = RoundedRectangle(cornerRadius: theme.hairlineRadius, style: .continuous)
         let feed = VStack(alignment: .leading, spacing: 0) {
@@ -269,7 +269,7 @@ struct PopupCardView<Details: View>: View {
         .padding(.top, 4).padding(.bottom, 10)
         return ViewThatFits(in: .vertical) {
             feed
-            ScrollView { feed }.defaultScrollAnchor(.bottom)
+            ScrollView { feed }.defaultScrollAnchor(.top)
         }
         .frame(width: PopupShape.width, alignment: .topLeading)
         .frame(maxHeight: PopupShape.threadMaxHeight, alignment: .top)
@@ -292,13 +292,13 @@ struct PopupCardView<Details: View>: View {
 
     private var threadGroups: [ThreadGroup] { Self.threadGroups(cards) }
 
-    /// Cards by `group`, newest first inside a group (as in the spec); groups ordered by their newest card, newest last.
+    /// Cards by `group`, newest first: the group with the newest card on top, and newest first inside each group.
     static func threadGroups(_ cards: [PopupCard]) -> [ThreadGroup] {
         var groups: [ThreadGroup] = []
         for (i, c) in cards.enumerated() {
             if let g = groups.firstIndex(where: { $0.id == c.group }) { groups[g].indices.append(i) } else { groups.append(ThreadGroup(id: c.group, indices: [i])) }
         }
-        return groups.sorted { $0.indices.last! < $1.indices.last! }.map { ThreadGroup(id: $0.id, indices: $0.indices.reversed()) }
+        return groups.sorted { $0.indices.last! > $1.indices.last! }.map { ThreadGroup(id: $0.id, indices: $0.indices.reversed()) }
     }
 
     private func bubble(_ i: Int, _ c: PopupCard) -> some View {
