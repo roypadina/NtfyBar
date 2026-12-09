@@ -208,18 +208,19 @@ final class PopupRenderTests: XCTestCase {
         }
         html.append("<h2>G. Settings › General › Popup style</h2><div class=\"row\">\(cells.joined())</div>")
 
+        let guide = try guidePages()
+        html.insert(contentsOf: ["<h2>What's New and Guide: new and changed pages (NEXT)</h2>"] + guide.changed, at: 0)
+        html += ["<h2>H. Every other Guide page</h2>"] + guide.rest
         try page(title: "NtfyBar popup styles", intro: """
             Default ladder: low → Island, default → Capsule, high and urgent → Hairline. c = as it first appears (closed),
             x = open (on hover or click). Material renders flat offscreen; animations are not captured.
-            Guide and What's New pages: <a href="guide.html">guide.html</a>.
+            Guide pages are real GuideView renders at the window's size.
             """, body: html).write(to: dir.appendingPathComponent("index.html"), atomically: true, encoding: .utf8)
     }
 
-    /// H. Every Guide and What's New page, light and dark (the new and changed pages first): `RENDER_STYLES=1 …`
-    /// → build/popup-styles/tour-<id>[-dark].png, news-<id>[-dark].png + guide.html.
-    func testRenderGuide() throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["RENDER_STYLES"] == "1", "dev-only")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    /// H. Every Guide and What's New page, light and dark → tour-<id>[-dark].png, news-<id>[-dark].png.
+    /// Returns the HTML: new and changed pages, then every other page.
+    private func guidePages() throws -> (changed: [String], rest: [String]) {
         var sections: [(changed: Bool, html: String)] = []
         func pages(_ list: [GuidePage], _ prefix: String, labels: [GuidePageLabel]? = nil) throws {
             for i in list.indices {
@@ -238,10 +239,7 @@ final class PopupRenderTests: XCTestCase {
         }
         try pages(GuideApp.news, "news", labels: GuideApp.news.map { GuidePageLabel(badge: GuideSchedule.badge($0, seen: "0").text) })
         try pages(GuideApp.tour, "tour")
-        let body = ["<h2>New and changed pages</h2>"] + sections.filter(\.changed).map(\.html)
-            + ["<h2>Every other page</h2>"] + sections.filter { !$0.changed }.map(\.html)
-        try page(title: "NtfyBar Guide and What's New", intro: "Real offscreen renders at the Guide window's size. Popup styles: <a href=\"index.html\">index.html</a>.",
-                 body: body).write(to: dir.appendingPathComponent("guide.html"), atomically: true, encoding: .utf8)
+        return (sections.filter(\.changed).map(\.html), sections.filter { !$0.changed }.map(\.html))
     }
 
     func page(title: String, intro: String, body: [String]) -> String {
