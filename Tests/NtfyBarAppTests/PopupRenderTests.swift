@@ -182,7 +182,8 @@ final class PopupRenderTests: XCTestCase {
         cells = []
         let compact: [([PopupContent], AlertStyle)] = [([PopupFixtures.content(.low)], .island), ([PopupFixtures.content(.normal)], .capsule),
                                                       ([PopupFixtures.content(.urgent)], .hairline), ([PopupFixtures.content(.low)], .island)]
-        let ladder: [([PopupContent], AlertStyle)] = [([PopupFixtures.content(.urgent)], .hairline), (PopupFixtures.thread(), .thread)]
+        let ladder: [([PopupContent], AlertStyle)] = [([PopupFixtures.content(.urgent)], .hairline), ([PopupFixtures.content(.high)], .hairline),
+                                                     (PopupFixtures.thread(), .thread)]
         for (stackName, stack) in [("ladder", ladder), ("compact", compact)] {
         for position in PopupSettings.Position.allCases {
             for dark in [false, true] {
@@ -216,7 +217,7 @@ final class PopupRenderTests: XCTestCase {
             }
         }
         }
-        html.append("<h2>E. Stacks: the default (urgent Hairline above a Thread), then Island, Capsule, Hairline, Island</h2><div class=\"row\">\(cells.joined())</div>")
+        html.append("<h2>E. Stacks: the default (urgent and high Hairlines above the Thread), then Island, Capsule, Hairline, Island</h2><div class=\"row\">\(cells.joined())</div>")
 
         // F. The Increase Contrast / Reduce Transparency look.
         cells = []

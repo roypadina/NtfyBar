@@ -21,11 +21,11 @@ public enum PopupUrgency: String, Codable, Sendable, CaseIterable, CodingKeyRepr
         }
     }
 
-    /// The default ladder: everything below urgent joins its topic's Thread; urgent pops up on its own as a full card.
+    /// The default ladder: min, low and default join the Thread; high and urgent pop up on their own as a full card.
     public var defaultStyle: AlertStyle {
         switch self {
-        case .low, .normal, .high: .thread
-        case .urgent: .hairline
+        case .low, .normal: .thread
+        case .high, .urgent: .hairline
         }
     }
 }

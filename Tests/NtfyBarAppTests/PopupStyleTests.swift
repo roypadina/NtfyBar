@@ -58,7 +58,17 @@ final class PopupStyleTests: XCTestCase {
         let thread = PopupFeed(PopupFixtures.thread().map { PopupState($0, style: .thread) })
         thread.cardHeight = 180
         XCTAssertEqual(thread.visualHeight, 180)
-        XCTAssertEqual(thread.lead.content.title, "Disk 2 temperature high", "newest last")
+        XCTAssertEqual(thread.lead.content.title, "Parcel at the front door", "newest last")
+    }
+
+    /// One Thread panel, grouped by topic: oldest first in a group, the group with the newest message last.
+    func test_threadGroups() {
+        func card(_ group: String) -> PopupCard {
+            PopupCard(id: UUID().uuidString, title: "", meta: group, group: group, stateSymbol: "bell", level: .info, actions: [])
+        }
+        let groups = PopupCardView<EmptyView>.threadGroups(["a", "b", "a", "c", "b"].map(card))
+        XCTAssertEqual(groups.map(\.id), ["a", "c", "b"])
+        XCTAssertEqual(groups.map(\.indices), [[0, 2], [3], [1, 4]])
     }
 
     /// Thread grows with its feed up to `threadMaxHeight`, then scrolls.
@@ -82,7 +92,8 @@ final class PopupStyleTests: XCTestCase {
         state.content = PopupFixtures.content(.urgent)
         XCTAssertEqual(state.style, .island)
         XCTAssertEqual(PopupState(PopupFixtures.content(.urgent)).style, .hairline, "no style given: the case's default")
-        XCTAssertEqual(PopupState(PopupFixtures.content(.high)).style, .thread)
+        XCTAssertEqual(PopupState(PopupFixtures.content(.high)).style, .hairline)
+        XCTAssertEqual(PopupState(PopupFixtures.content(.normal)).style, .thread)
     }
 
     /// The compact styles are always laid out open, so the measured height is the open height (no clipping on hover).

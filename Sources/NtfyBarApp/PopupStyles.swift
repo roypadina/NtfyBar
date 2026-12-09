@@ -42,6 +42,7 @@ struct PopupCard: Identifiable {
     var id: String
     var title: String
     var meta: String           // source line, e.g. the topic
+    var group = ""             // Thread groups cards by this (e.g. a topic id) under a `meta` header
     var trailing: String?      // a time, a countdown or a badge
     var stateWord: String?
     var stateSymbol: String
@@ -52,8 +53,7 @@ struct PopupCard: Identifiable {
     var primary: Action? { actions.first { $0.prominent } ?? actions.first { $0.isDismiss } }
 }
 
-/// One popup in `shape`. Hairline, Capsule and Island show the newest card; Thread shows every card as a bubble, oldest
-/// first. Capsule and Island are always laid out open and show only their top row until `open`, so the measured height
+/// One popup in `shape`. Hairline, Capsule and Island show the newest card; Thread shows every card as a bubble, grouped. Capsule and Island are always laid out open and show only their top row until `open`, so the measured height
 /// never changes. `details` draws a card's body (text, rows, tags, attachment) in the level's signal colour.
 struct PopupCardView<Details: View>: View {
     let shape: PopupShape
@@ -243,36 +243,62 @@ struct PopupCardView<Details: View>: View {
 
     // MARK: Thread
 
-    /// One panel per source: a header with the topic and ×, then every message as a chat bubble, newest at the bottom.
-    /// Past `threadMaxHeight` the feed scrolls, pinned to the newest.
+    /// One panel for every Thread message, grouped by `group` under a topic header, as chat bubbles. Newest at the
+    /// bottom: messages within a group, and groups by their newest message. Past `threadMaxHeight` the feed scrolls,
+    /// pinned to the newest; × (dismiss everything) stays put at the top right.
     private var thread: some View {
         let shape = RoundedRectangle(cornerRadius: theme.hairlineRadius, style: .continuous)
-        let feed = VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(cards.enumerated()), id: \.element.id) { i, c in bubble(i, c) }
+        let feed = VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(threadGroups.enumerated()), id: \.element.id) { n, group in
+                VStack(alignment: .leading, spacing: 6) {
+                    if n > 0 { Rectangle().fill(theme.stroke).frame(height: theme.strokeWidth).padding(.bottom, 4) }
+                    HStack(spacing: 7) {
+                        Image(systemName: "tray").font(theme.stateFont).foregroundStyle(theme.secondaryInk)
+                        Text(cards[group.indices[0]].meta).font(theme.topicFont).foregroundStyle(theme.ink).lineLimit(1)
+                        Text("· \(group.indices.count) message\(group.indices.count == 1 ? "" : "s")")
+                            .font(theme.stateFont).foregroundStyle(theme.secondaryInk)
+                    }
+                    .padding(.leading, 15).padding(.trailing, 44)
+                    .frame(height: 28)
+                    .accessibilityAddTraits(.isHeader)
+                    ForEach(group.indices, id: \.self) { i in bubble(i, cards[i]) }
+                }
+                .padding(.top, n > 0 ? 10 : 0)
+            }
         }
-        .padding(.bottom, 10)
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 7) {
-                Image(systemName: "tray").font(theme.stateFont).foregroundStyle(theme.secondaryInk)
-                Text(card.meta).font(theme.topicFont).foregroundStyle(theme.ink).lineLimit(1)
-                Text("· \(cards.count) message\(cards.count == 1 ? "" : "s")").font(theme.stateFont).foregroundStyle(theme.secondaryInk)
-                Spacer(minLength: 0)
-                Button(action: onClose) { Image(systemName: "xmark") }
-                    .buttonStyle(PopupButtonStyle(level: card.level, plain: true))
-                    .help("Dismiss all")
-                    .accessibilityLabel(cards.count == 1 ? "Dismiss" : "Dismiss All")
-            }
-            .padding(.leading, 15).padding(.trailing, 8).padding(.top, 6).padding(.bottom, 2)
-            ViewThatFits(in: .vertical) {
-                feed
-                ScrollView { feed }.defaultScrollAnchor(.bottom)
-            }
+        .padding(.top, 4).padding(.bottom, 10)
+        return ViewThatFits(in: .vertical) {
+            feed
+            ScrollView { feed }.defaultScrollAnchor(.bottom)
         }
         .frame(width: PopupShape.width, alignment: .topLeading)
         .frame(maxHeight: PopupShape.threadMaxHeight, alignment: .top)
+        .overlay(alignment: .topTrailing) {
+            Button(action: onClose) { Image(systemName: "xmark") }
+                .buttonStyle(PopupButtonStyle(level: card.level, plain: true))
+                .help("Dismiss all")
+                .accessibilityLabel(cards.count == 1 ? "Dismiss" : "Dismiss All")
+                .padding(.top, 4).padding(.trailing, 8)
+        }
         .background(surface(shape, edge: theme.stroke))
         .clipShape(shape)
         .modifier(HoverOpen(shape: shape, onChange: onHover))
+    }
+
+    struct ThreadGroup: Identifiable {
+        let id: String
+        var indices: [Int]
+    }
+
+    private var threadGroups: [ThreadGroup] { Self.threadGroups(cards) }
+
+    /// Cards by `group`, oldest first inside a group; groups ordered by their newest card (the newest group last).
+    static func threadGroups(_ cards: [PopupCard]) -> [ThreadGroup] {
+        var groups: [ThreadGroup] = []
+        for (i, c) in cards.enumerated() {
+            if let g = groups.firstIndex(where: { $0.id == c.group }) { groups[g].indices.append(i) } else { groups.append(ThreadGroup(id: c.group, indices: [i])) }
+        }
+        return groups.sorted { $0.indices.last! < $1.indices.last! }
     }
 
     private func bubble(_ i: Int, _ c: PopupCard) -> some View {

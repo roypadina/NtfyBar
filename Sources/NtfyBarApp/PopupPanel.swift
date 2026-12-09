@@ -69,7 +69,7 @@ final class PopupFeed: ObservableObject {
 
 /// Floating, non-activating popups (MeetAlert AlertPanel mechanics): shown with orderFrontRegardless (never steals
 /// focus), stacked under the menu bar on the mouse's screen, reflowed on dismiss, closed with
-/// `contentView = nil; close()` (orderOut leaks hosting views). A Thread-style message joins its topic's open Thread.
+/// `contentView = nil; close()` (orderOut leaks hosting views). A Thread-style message joins the open Thread panel.
 @MainActor
 enum PopupPanel {
     typealias Perform = (PopupContent.Button, PopupState) -> Void
@@ -110,7 +110,8 @@ enum PopupPanel {
             front(i)
             return
         }
-        let key = style == .thread ? "thread:\(content.topicId?.uuidString ?? content.header)" : content.key
+        // One Thread panel for every topic (the preview gets its own).
+        let key = style == .thread && content.key != previewKey ? "thread" : content.key
         if style == .thread, let i = active.firstIndex(where: { $0.key == key }) {
             active[i].feed.items.append(PopupState(content, style: style))
             front(i)
@@ -381,7 +382,7 @@ struct PopupView: View {
 
     private var accessibilityLabel: String {
         let c = feed.lead.content
-        if style == .thread { return "\(c.header), \(feed.items.count) message\(feed.items.count == 1 ? "" : "s")" }
+        if style == .thread { return "Thread, \(feed.items.count) message\(feed.items.count == 1 ? "" : "s")" }
         return "\(c.priority.map { "\(PopupContent.priorityInfo($0).word), " } ?? "")\(c.header): \(c.title)"
     }
 
@@ -399,7 +400,7 @@ struct PopupView: View {
     private func card(_ state: PopupState) -> PopupCard {
         let c = state.content
         return PopupCard(
-            id: c.key, title: c.title, meta: c.header,
+            id: c.key, title: c.title, meta: c.header, group: c.topicId?.uuidString ?? c.header,
             trailing: c.date?.formatted(date: .omitted, time: .shortened),
             // State is symbol + word, never colour alone. Plugin popups and the flood notice have no priority word.
             stateWord: c.priority.map { PopupContent.priorityInfo($0).word },
@@ -507,12 +508,12 @@ enum PopupFixtures {
 
     static func message(_ label: String, title: String, body: String, priority: Int, click: String? = nil,
                         actions: [NtfyAction]? = nil, tags: [String]? = nil, attachment: NtfyAttachment? = nil,
-                        markdown: Bool = false, minutesAgo: Int = 0) -> PopupContent {
+                        markdown: Bool = false, minutesAgo: Int = 0, topic: Int = 1) -> PopupContent {
         let time = date - Double(minutesAgo * 60)
         let n = NtfyMessage(id: "fixture-\(priority)-\(title.count)", time: Int64(time), topic: "ntfybar-fixture", title: title,
                             message: body, priority: priority, tags: tags, click: click, actions: actions,
                             attachment: attachment, contentType: markdown ? "text/markdown" : nil)
-        let m = Message(topicId: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, ntfy: n,
+        let m = Message(topicId: UUID(uuidString: String(format: "00000000-0000-0000-0000-%012d", topic))!, ntfy: n,
                         receivedAt: Date(timeIntervalSince1970: time), isCatchUp: false, raw: "{}")
         return PopupContent.forMessage(PopupRequest(message: m, label: label, settings: PopupSettings()))
     }
@@ -533,15 +534,16 @@ enum PopupFixtures {
         }
     }
 
-    /// A chatty topic for Thread pictures: low, default with markdown + attachment, then high with actions (oldest first).
+    /// Two chatty topics for Thread pictures (oldest first): a backup that starts and finishes with a log, then a parcel.
     static func thread() -> [PopupContent] {
         [message("nas-backup", title: "Nightly backup started", body: "Hyper Backup task **Photos** started on the NAS.",
-                 priority: 2, markdown: true, minutesAgo: 14),
+                 priority: 2, markdown: true, minutesAgo: 16, topic: 3),
          message("nas-backup", title: "Backup finished", body: "Task **Photos**: 412 GB in 3 h 12 min, `0 errors`.", priority: 3,
                  attachment: NtfyAttachment(name: "backup-2026-12-09.log", url: "https://example.com/backup.log", size: 14_336),
-                 markdown: true, minutesAgo: 2),
-         message("nas-backup", title: "Disk 2 temperature high", body: "58 °C on Disk 2, above the **55 °C** threshold.", priority: 4,
-                 actions: [NtfyAction(action: "view", label: "Open dashboard", url: "https://example.com/storage")],
-                 markdown: true)]
+                 markdown: true, minutesAgo: 4, topic: 3),
+         message("home", title: "Parcel at the front door", body: "The camera saw a courier at **2:53**.", priority: 3,
+                 actions: [NtfyAction(action: "view", label: "Open camera", url: "https://example.com/camera")],
+                 attachment: NtfyAttachment(name: "door-0253.jpg", url: "https://example.com/door-0253.jpg", size: 225_280),
+                 markdown: true, topic: 4)]
     }
 }

@@ -45,8 +45,8 @@ enum GuideApp {
                   picture: "An urgent popup from the Home topic with Open dashboard, Copy and Dismiss buttons.", art: .popup),
         GuidePage(tour: "popup-style", introduced: "NEXT",
                   title: "Choose how popups look",
-                  text: "Messages below urgent join their topic's Thread, one panel of chat bubbles; urgent ones pop up alone as a Hairline card. Settings › General › Popup style changes each priority, with Preview and Restore Defaults.",
-                  picture: "A topic's Thread with three messages and an urgent Hairline card, next to the Popup style settings.", art: .styleCases),
+                  text: "Min, low and default messages gather in one Thread of chat bubbles, grouped by topic; high and urgent ones pop up alone as a Hairline card. Settings › General › Popup style changes each priority.",
+                  picture: "An urgent Hairline card above a Thread with two topics, next to the Popup style settings.", art: .styleCases),
         GuidePage(tour: "shortcuts", introduced: "1.10.0",
                   title: "Shortcuts that work in any app",
                   text: "In Settings › Topics › Shortcuts, a topic can have Copy latest message, Run command on latest message and Send clipboard to this topic. Click Record Shortcut, then press the keys.",
@@ -70,12 +70,12 @@ enum GuideApp {
                   picture: "The first page of the NtfyBar Guide.", art: .menuBar, guide: "menu-bar"),
         GuidePage(news: "alert-styles", introduced: "NEXT",
                   title: "New alert styles",
-                  text: "Popups now come in four styles. Thread gathers a topic's messages in one panel of chat bubbles, Hairline is a flat card, and Capsule and Island stay small until you point at or click them.",
-                  picture: "A Thread with three messages beside an Island, a Capsule and a Hairline card.", art: .styles, guide: "popup-style"),
+                  text: "Popups now come in four styles. Thread gathers messages in one panel of chat bubbles, grouped by topic; Hairline is a flat card; Capsule and Island stay small until you point at or click them.",
+                  picture: "A Thread with two topics beside an Island, a Capsule and a Hairline card.", art: .styles, guide: "popup-style"),
         GuidePage(news: "style-per-case", introduced: "NEXT",
                   title: "A style for each case",
-                  text: "Low, default and high messages share their topic's Thread; urgent ones still pop up alone. Change any priority in Settings › General › Popup style, with Preview and Restore Defaults.",
-                  picture: "A topic's Thread with three messages and an urgent Hairline card, next to the Popup style settings.", art: .styleCases, guide: "popup-style")
+                  text: "Min, low and default messages share one Thread; high and urgent ones still pop up alone. Change any priority in Settings › General › Popup style, with Preview and Restore Defaults.",
+                  picture: "An urgent Hairline card above a Thread with two topics, next to the Popup style settings.", art: .styleCases, guide: "popup-style")
     ]
 }
 
@@ -248,7 +248,7 @@ struct GuidePicture: View {
     private var styles: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                caption("Thread · a topic's messages as chat bubbles")
+                caption("Thread · chat bubbles, grouped by topic")
                 Self.popup(PopupFixtures.thread(), style: .thread, scale: 0.44)
             }
             VStack(alignment: .leading, spacing: 9) {
@@ -263,14 +263,14 @@ struct GuidePicture: View {
         }
     }
 
-    /// The default ladder (the three lower cases share one Thread, urgent alone) beside the real Popup style settings.
+    /// The default ladder (high and urgent alone, the lower cases in one Thread) beside the real Popup style settings.
     private var styleCases: some View {
         HStack(alignment: .top, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
-                caption("Urgent · Hairline, on its own")
-                Self.popup(.urgent, scale: 0.34)
-                caption("Low, default and high · their topic's Thread").padding(.top, 5)
-                Self.popup(PopupFixtures.thread(), style: .thread, scale: 0.34)
+                caption("High and urgent · Hairline, each on its own")
+                Self.popup(.urgent, scale: 0.32)
+                caption("Min, low and default · one Thread").padding(.top, 5)
+                Self.popup(PopupFixtures.thread(), style: .thread, scale: 0.32)
             }
             Form { PopupStyleSection(styles: .constant([:])) }  // the footer falls below the crop
                 .formStyle(.grouped)
