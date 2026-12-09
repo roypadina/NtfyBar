@@ -45,7 +45,7 @@ final class PopupStyleTests: XCTestCase {
 
     func test_visualHeight() {
         let content = PopupFixtures.content(.low)
-        let island = PopupState(content, style: .island)
+        let island = PopupFeed([PopupState(content, style: .island)])
         island.cardHeight = 200
         XCTAssertEqual(island.visualHeight, 40)
         island.hovering = true
@@ -53,11 +53,28 @@ final class PopupStyleTests: XCTestCase {
         island.isKey = true
         XCTAssertEqual(island.visualHeight, 200)
         island.isKey = false
-        island.failed = "copy"
+        island.items[0].failed = "copy"
         XCTAssertEqual(island.visualHeight, 200)
-        let hairline = PopupState(content, style: .hairline)
-        hairline.cardHeight = 180
-        XCTAssertEqual(hairline.visualHeight, 180)
+        let thread = PopupFeed(PopupFixtures.thread().map { PopupState($0, style: .thread) })
+        thread.cardHeight = 180
+        XCTAssertEqual(thread.visualHeight, 180)
+        XCTAssertEqual(thread.lead.content.title, "Disk 2 temperature high", "newest last")
+    }
+
+    /// Thread grows with its feed up to `threadMaxHeight`, then scrolls.
+    func test_threadHeight() {
+        func height(_ n: Int) -> CGFloat {
+            let all = PopupFixtures.thread()
+            let feed = PopupFeed((0..<n).map { i in
+                var c = all[i % all.count]
+                c.key = "k\(i)"
+                return PopupState(c, style: .thread)
+            })
+            return NSHostingView(rootView: PopupView(feed: feed, perform: { _, _ in }, relayout: {})).fittingSize.height
+        }
+        XCTAssertGreaterThan(height(3), height(1) + 100)
+        XCTAssertLessThanOrEqual(height(3), AlertStyle.threadMaxHeight)
+        XCTAssertEqual(height(20), AlertStyle.threadMaxHeight, accuracy: 1)
     }
 
     func test_styleIsFixedForThePopup() {
@@ -65,6 +82,7 @@ final class PopupStyleTests: XCTestCase {
         state.content = PopupFixtures.content(.urgent)
         XCTAssertEqual(state.style, .island)
         XCTAssertEqual(PopupState(PopupFixtures.content(.urgent)).style, .hairline, "no style given: the case's default")
+        XCTAssertEqual(PopupState(PopupFixtures.content(.high)).style, .thread)
     }
 
     /// The compact styles are always laid out open, so the measured height is the open height (no clipping on hover).
@@ -73,7 +91,7 @@ final class PopupStyleTests: XCTestCase {
             for u in PopupUrgency.allCases {
                 func height(_ open: Bool) -> CGFloat {
                     let host = NSHostingView(rootView: PopupView(state: PopupState(PopupFixtures.content(u), style: style),
-                                                                 perform: { _ in }, relayout: {}, forceOpen: open))
+                                                                 forceOpen: open))
                     return host.fittingSize.height
                 }
                 XCTAssertEqual(height(false), height(true), "\(style) \(u)")
@@ -94,24 +112,49 @@ final class PopupStyleTests: XCTestCase {
         XCTAssertTrue(VisibleShape(size: nil, radius: 24).path(in: card).contains(CGPoint(x: 100, y: 200)), "open: the whole card")
     }
 
-    func test_noPanelShortcuts() throws {
-        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    private var appSources: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/NtfyBarApp")
+    }
+
+    func test_noPanelShortcuts() throws {
         for file in ["PopupPanel.swift", "PopupStyles.swift"] {
-            let text = try String(contentsOf: dir.appendingPathComponent(file), encoding: .utf8)
+            let text = try String(contentsOf: appSources.appendingPathComponent(file), encoding: .utf8)
             XCTAssertFalse(text.contains(".keyboardShortcut("), "\(file) has a keyboard shortcut")
         }
     }
 
-    // MARK: contrast (WCAG 2), light measured on #ECECEC (the opaque Increase Contrast fill)
+    /// The kit files stay app-neutral (copyable into a shared kit), and shapes take every colour and font from the theme.
+    func test_kitIsAppNeutral() throws {
+        for file in ["PopupTheme.swift", "PopupStyles.swift"] {
+            let text = try String(contentsOf: appSources.appendingPathComponent(file), encoding: .utf8)
+            for app in ["NtfyBarCore", "PopupContent", "PopupState", "PopupFeed", "AlertStyle", "PopupUrgency"] {
+                XCTAssertFalse(text.contains(app), "\(file) uses the app's \(app)")
+            }
+            XCTAssertNil(text.range(of: #"(?<!Popup)Theme\."#, options: .regularExpression), "\(file) uses the app's Theme")
+        }
+        let shapes = try String(contentsOf: appSources.appendingPathComponent("PopupStyles.swift"), encoding: .utf8)
+        // A literal colour or font: `Color(…)`, `.black`, `(.primary)`, `.system(size:…)`, `Font.…`, `NSColor`.
+        for pattern in [#"Color\("#, #"(?<![\w.])\.(black|white|primary|secondary|red|gray)\b"#, #"\.system\("#, #"\bFont\."#, "NSColor"] {
+            XCTAssertNil(shapes.range(of: pattern, options: .regularExpression), "PopupStyles.swift hard-codes \(pattern); use a PopupTheme token")
+        }
+    }
 
-    private func rgb(_ color: Color, _ appearance: NSAppearance.Name) -> (Double, Double, Double) {
-        var out = (0.0, 0.0, 0.0)
+    // MARK: contrast (WCAG 2): every text token of every theme, on every surface it sits on
+
+    private func rgba(_ color: Color, _ appearance: NSAppearance.Name) -> (Double, Double, Double, Double) {
+        var out = (0.0, 0.0, 0.0, 0.0)
         NSAppearance(named: appearance)!.performAsCurrentDrawingAppearance {
             let c = NSColor(color).usingColorSpace(.sRGB)!
-            out = (c.redComponent, c.greenComponent, c.blueComponent)
+            out = (c.redComponent, c.greenComponent, c.blueComponent, c.alphaComponent)
         }
         return out
+    }
+
+    /// `color` composited over an opaque `background`.
+    private func rgb(_ color: Color, over background: (Double, Double, Double), _ appearance: NSAppearance.Name) -> (Double, Double, Double) {
+        let c = rgba(color, appearance)
+        return (c.0 * c.3 + background.0 * (1 - c.3), c.1 * c.3 + background.1 * (1 - c.3), c.2 * c.3 + background.2 * (1 - c.3))
     }
 
     private func hex(_ h: UInt32) -> (Double, Double, Double) {
@@ -127,17 +170,42 @@ final class PopupStyleTests: XCTestCase {
         return (max(x, y) + 0.05) / (min(x, y) + 0.05)
     }
 
+    /// Light glass is measured on the opaque surface (#ECECEC, darker than white-tinted glass), dark glass on the ink
+    /// (#0D1221) and on the opaque surface; Island on its own fill, always dark.
     func test_contrast() {
-        let hues: [(String, Color)] = [("info", Theme.info), ("success", Theme.success), ("warning", Theme.warning), ("critical", Theme.critical)]
-        for (name, hue) in hues {
-            for light in [NSAppearance.Name.aqua, .accessibilityHighContrastAqua] {
-                XCTAssertGreaterThanOrEqual(ratio(rgb(hue, light), hex(0xECECEC)), 4.5, "\(name) \(light.rawValue) on #ECECEC")
-                XCTAssertGreaterThanOrEqual(ratio(rgb(Theme.onSignal, light), rgb(hue, light)), 4.5, "onSignal on \(name) \(light.rawValue)")
+        for theme in PopupTheme.all {
+            let hues = PopupLevel.allCases.map { ($0.rawValue, theme.signal($0)) }
+            for appearance in [NSAppearance.Name.aqua, .accessibilityHighContrastAqua, .darkAqua, .accessibilityHighContrastDarkAqua] {
+                let dark = appearance == .darkAqua || appearance == .accessibilityHighContrastDarkAqua
+                let opaque = rgb(theme.opaqueSurface, over: hex(0x000000), appearance)
+                let surfaces = dark ? [("opaque", opaque), ("ink", hex(0x0D1221))] : [("opaque", opaque)]
+                for (where_, bg) in surfaces {
+                    let bubble = rgb(theme.softFill.opacity(0.06), over: bg, appearance)
+                    for (name, text) in [("ink", theme.ink), ("secondaryInk", theme.secondaryInk)] + hues {
+                        for (on, b) in [(where_, bg), ("bubble on \(where_)", bubble)] {
+                            XCTAssertGreaterThanOrEqual(ratio(rgb(text, over: b, appearance), b), 4.5,
+                                                        "\(theme.name) \(name) on \(on), \(appearance.rawValue)")
+                        }
+                    }
+                }
+                for (name, hue) in hues {
+                    let fill = rgb(hue, over: opaque, appearance)
+                    XCTAssertGreaterThanOrEqual(ratio(rgb(theme.onSignal, over: fill, appearance), fill), 4.5,
+                                                "\(theme.name) onSignal on \(name), \(appearance.rawValue)")
+                }
             }
-            for dark in [NSAppearance.Name.darkAqua, .accessibilityHighContrastDarkAqua] {
-                XCTAssertGreaterThanOrEqual(ratio(rgb(hue, dark), hex(0x0D1221)), 4.5, "\(name) \(dark.rawValue) on ink")
-                XCTAssertGreaterThanOrEqual(ratio(rgb(hue, dark), hex(0x000000)), 4.5, "\(name) \(dark.rawValue) on Island black")
-                XCTAssertGreaterThanOrEqual(ratio(rgb(Theme.onSignal, dark), rgb(hue, dark)), 4.5, "onSignal on \(name) \(dark.rawValue)")
+            // Island: always dark.
+            for appearance in [NSAppearance.Name.darkAqua, .accessibilityHighContrastDarkAqua] {
+                let fill = rgb(theme.islandFill, over: hex(0x000000), appearance)
+                for (name, text) in [("islandInk", theme.islandInk), ("secondaryInk", theme.secondaryInk)] + hues {
+                    XCTAssertGreaterThanOrEqual(ratio(rgb(text, over: fill, appearance), fill), 4.5,
+                                                "\(theme.name) \(name) on Island, \(appearance.rawValue)")
+                }
+                for (name, hue) in hues {
+                    let f = rgb(hue, over: fill, appearance)
+                    XCTAssertGreaterThanOrEqual(ratio(rgb(theme.onSignal, over: f, appearance), f), 4.5,
+                                                "\(theme.name) onSignal on \(name) in Island, \(appearance.rawValue)")
+                }
             }
         }
     }

@@ -1,18 +1,23 @@
 import AppKit
-import NtfyBarCore
 import SwiftUI
 
-/// Per-style geometry (MeetAlert AlertPanel). Capsule and Island keep a fixed, always-open panel frame plus a
-/// transparent inset for the SwiftUI shadow; the visible shape changes inside it. The window server passes clicks
-/// through fully transparent pixels, so the empty area never blocks what is below. Never set `ignoresMouseEvents`:
-/// setting it, even to false, turns that per-pixel pass-through off.
-extension AlertStyle {
+// Popup kit, part 2 of 2 (with PopupTheme.swift): the SHAPES. App-neutral on purpose: no app types and no colour or
+// font of its own; everything visual is a `PopupTheme` token from the environment. The host supplies `PopupShape`, a
+// CaseIterable enum with these cases (a typealias to the style enum its config stores).
+// A new shape = one enum case + its geometry below + one view + its line in `PopupCardView.body`.
+
+/// Per-shape geometry. Capsule and Island keep a fixed, always-open panel frame plus a transparent inset for their
+/// shadow; the visible shape changes inside it. The window server passes clicks through fully transparent pixels, so the
+/// empty area never blocks what is below. Never set `ignoresMouseEvents` on the panel: even `false` turns that off.
+extension PopupShape {
     static let width: CGFloat = 520
+    /// Thread's feed scrolls past this.
+    static let threadMaxHeight: CGFloat = 560
 
     /// Visible size while closed; nil = always open.
     var collapsed: CGSize? {
         switch self {
-        case .hairline: nil
+        case .hairline, .thread: nil
         case .capsule: CGSize(width: Self.width, height: 48)
         case .island: CGSize(width: 420, height: 40)  // wide enough for the title (Roy)
         }
@@ -21,100 +26,159 @@ extension AlertStyle {
     var inset: CGFloat { collapsed == nil ? 0 : 28 }  // sides and bottom; the top edge stays put
 }
 
-/// The three popup looks (Settings › General › Popup style, one per priority case). Same content, colours and buttons
-/// in each; only the shape and type change. Capsule and Island lay out open at all times and show only their top row
-/// until pointed at or clicked, so the measured height never changes and hover is never the only way in.
-extension PopupView {
+/// What a popup says, in app-neutral terms. The host maps its own model to this.
+struct PopupCard: Identifiable {
+    struct Action: Identifiable {
+        var id: String
+        var label: String
+        var systemImage: String? = nil
+        var prominent = false    // the one filled button
+        var isDismiss = false    // last, on the right; Thread's × replaces it
+        var help = ""
+        var accessibilityLabel: String? = nil
+        var perform: () -> Void
+    }
+
+    var id: String
+    var title: String
+    var meta: String           // source line, e.g. the topic
+    var trailing: String?      // a time, a countdown or a badge
+    var stateWord: String?
+    var stateSymbol: String
+    var level: PopupLevel
+    var actions: [Action]
+
+    /// The filled button, kept in Capsule's top row.
+    var primary: Action? { actions.first { $0.prominent } ?? actions.first { $0.isDismiss } }
+}
+
+/// One popup in `shape`. Hairline, Capsule and Island show the newest card; Thread shows every card as a bubble, oldest
+/// first. Capsule and Island are always laid out open and show only their top row until `open`, so the measured height
+/// never changes. `details` draws a card's body (text, rows, tags, attachment) in the level's signal colour.
+struct PopupCardView<Details: View>: View {
+    let shape: PopupShape
+    let cards: [PopupCard]
+    var open = true
+    var attached = false       // Island only: hugs the menu bar (flat top)
+    var forceOpaque = false
+    /// Pointer entered or left the drawn shape (leaving is reported 0.3 s late, so passing the edge doesn't flicker).
+    var onHover: (Bool) -> Void = { _ in }
+    /// Thread's × (dismiss every message).
+    var onClose: () -> Void = {}
+    @ViewBuilder var details: (_ index: Int, _ signal: Color) -> Details
+
+    @Environment(\.popupTheme) private var theme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.self) private var environment
+
+    private var isOpen: Bool { shape.collapsed == nil || open }
+    private var opaque: Bool { forceOpaque || contrast == .increased || reduceTransparency }
+    private var newest: Int { cards.count - 1 }
+    private var card: PopupCard { cards[newest] }
+
+    var body: some View {
+        if cards.isEmpty {
+            EmptyView()
+        } else {
+            switch shape {
+            case .hairline: hairline
+            case .capsule: capsule
+            case .island: island
+            case .thread: thread
+            }
+        }
+    }
+
     // MARK: Hairline
 
-    var hairlineCard: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+    private var hairline: some View {
+        let shape = RoundedRectangle(cornerRadius: theme.hairlineRadius, style: .continuous)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                stateLabel(size: 12, weight: .medium).foregroundStyle(signal)
-                Text(c.header).font(Theme.meta).foregroundStyle(.secondary).lineLimit(1)
+                stateLabel(theme.stateFont).foregroundStyle(theme.signal(card.level))
+                Text(card.meta).font(theme.metaFont).foregroundStyle(theme.secondaryInk).lineLimit(1)
                 Spacer(minLength: 0)
-                time
+                trailing(card)
             }
-            Text(c.title).font(.system(size: 15, weight: .medium)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-            details(plain: true)
+            Text(card.title).font(theme.titleFont).foregroundStyle(theme.ink).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            details(newest, theme.signal(card.level))
+            actionRow(card, plain: true).padding(.leading, -8).padding(.top, 2)
         }
         .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 10)
-        .frame(width: AlertStyle.width, alignment: .topLeading)
-        .background(surface(shape, edge: Color.secondary.opacity(0.35)))
+        .frame(width: PopupShape.width, alignment: .topLeading)
+        .background(surface(shape, edge: theme.stroke))
         .clipShape(shape)
-        .modifier(HoverOpen(state: state, shape: shape))
+        .modifier(HoverOpen(shape: shape, onChange: onHover))
     }
 
     // MARK: Capsule
 
-    var capsuleCard: some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        let size = AlertStyle.capsule.collapsed!
+    private var capsule: some View {
+        let size = PopupShape.capsule.collapsed!
+        let visible = VisibleShape(size: isOpen ? nil : size, radius: theme.capsuleRadius)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 HStack(spacing: 7) {
-                    Text(Image(systemName: stateIcon)).font(.system(size: 15, weight: .semibold))
-                    if let word = stateWord {
-                        Text(word.uppercased()).font(.system(size: 11, weight: .semibold, design: .rounded)).tracking(0.9)
-                    }
+                    Text(Image(systemName: card.stateSymbol)).font(theme.capsuleSymbolFont)
+                    if let word = card.stateWord { Text(word.uppercased()).font(theme.wordFont).tracking(0.9) }
                 }
-                .foregroundStyle(signal)
+                .foregroundStyle(theme.signal(card.level))
                 .fixedSize()
                 // Open, a long title gets a second line; the row keeps its height, so the measured size never changes.
-                Text(c.title).font(.system(size: 13, weight: .semibold)).lineLimit(open ? 2 : 1)
+                Text(card.title).font(theme.compactTitleFont).foregroundStyle(theme.ink).lineLimit(isOpen ? 2 : 1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 topButtons
             }
             .frame(height: size.height)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
-                    Text(c.header).lineLimit(1)
+                    Text(card.meta).font(theme.metaFont).foregroundStyle(theme.secondaryInk).lineLimit(1)
                     Spacer(minLength: 0)
-                    time
+                    trailing(card)
                 }
-                .font(Theme.meta).foregroundStyle(.secondary)
-                details(skipPrimary: true)
+                details(newest, theme.signal(card.level))
+                actionRow(card, skipPrimary: true).padding(.top, 2)
             }
             .padding(.bottom, 12)
-            .opacity(open ? 1 : 0)
-            .allowsHitTesting(open)
-            .accessibilityHidden(!open)
+            .opacity(isOpen ? 1 : 0)
+            .allowsHitTesting(isOpen)
+            .accessibilityHidden(!isOpen)
         }
         .padding(.leading, 16).padding(.trailing, 10)
-        .frame(width: AlertStyle.width, alignment: .topLeading)
+        .frame(width: PopupShape.width, alignment: .topLeading)
         .background(alignment: .top) {
-            surface(shape, edge: Color.primary.opacity(0.12))  // neutral hairline, never the signal hue
-                .frame(height: open ? nil : size.height)
+            surface(RoundedRectangle(cornerRadius: theme.capsuleRadius, style: .continuous), edge: theme.compactStroke)
+                .frame(height: isOpen ? nil : size.height)
         }
         // Clip to what is drawn (the material's layer is rectangular), then shadow that.
-        .clipShape(VisibleShape(size: open ? nil : size, radius: 24))
-        .shadow(color: .black.opacity(0.3), radius: 14, y: 8)
-        .modifier(HoverOpen(state: state, shape: VisibleShape(size: open ? nil : size, radius: 24)))
+        .clipShape(visible)
+        .shadow(color: theme.shadow, radius: 14, y: 8)
+        .modifier(HoverOpen(shape: visible, onChange: onHover))
     }
 
-    /// Capsule top row, both states: the one filled button stays put when the pill opens, so the pointer never loses
-    /// it; "…" holds every other button while closed and keeps its slot (hidden) when open, where the full row takes over.
+    /// Capsule top row, both states: the filled button stays put when the pill opens, so the pointer never loses it;
+    /// "…" holds every other action while closed and keeps its slot (hidden) when open, where the full row takes over.
     private var topButtons: some View {
-        let primary = primaryButton
-        let rest = c.buttons.filter { $0.id != primary?.id }
+        let primary = card.primary
+        let rest = card.actions.filter { $0.id != primary?.id }
         return HStack(spacing: 6) {
-            if let primary { button(primary) }
+            if let primary { actionButton(primary, level: card.level) }
             if !rest.isEmpty {
                 Menu {
-                    ForEach(rest) { b in Button(b.label) { perform(b) } }
+                    ForEach(rest) { a in Button(a.label, action: a.perform) }
                 } label: {
                     Image(systemName: "ellipsis")
                 }
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
-                .buttonStyle(PopupButtonStyle(signal: signal))
+                .buttonStyle(PopupButtonStyle(level: card.level))
                 .fixedSize()
                 .accessibilityLabel("More Actions")
                 .help("More actions")
-                .opacity(open ? 0 : 1)
-                .disabled(open)
-                .accessibilityHidden(open)
+                .opacity(isOpen ? 0 : 1)
+                .disabled(isOpen)
+                .accessibilityHidden(isOpen)
             }
         }
         .fixedSize()
@@ -122,73 +186,246 @@ extension PopupView {
 
     // MARK: Island
 
-    var islandCard: some View {
-        let size = AlertStyle.island.collapsed!
-        let radius: CGFloat = open ? 22 : 20
-        let top: CGFloat = state.attached ? 0 : radius
-        let shape = UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: radius,
-                                           bottomTrailingRadius: radius, topTrailingRadius: top, style: .continuous)
+    private var island: some View {
+        let size = PopupShape.island.collapsed!
         // Theme colours tint with the window's appearance, not the view's dark override: resolve them as dark.
         var dark = environment
         dark.colorScheme = .dark
-        let signal = Color(self.signal.resolve(in: dark))
-        let onSignal = Color(Theme.onSignal.resolve(in: dark))
-        let sidePad = open ? 22 : 18 + (AlertStyle.width - size.width) / 2
+        let t = theme.resolved(in: dark)
+        let radius = isOpen ? t.islandOpenRadius : t.islandRadius
+        let top: CGFloat = attached ? 0 : radius
+        let shape = UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: radius,
+                                           bottomTrailingRadius: radius, topTrailingRadius: top, style: .continuous)
+        let sidePad = isOpen ? 22 : 18 + (PopupShape.width - size.width) / 2
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 // Inside Text: a bare Image tints with the window's appearance, not the dark override.
-                Text(Image(systemName: stateIcon)).font(.system(size: 14, weight: .semibold)).foregroundStyle(signal)
-                if let word = stateWord {
-                    Text(word).font(.system(size: 13, weight: .semibold)).foregroundStyle(signal).fixedSize()
+                Text(Image(systemName: card.stateSymbol)).font(t.islandSymbolFont).foregroundStyle(t.signal(card.level))
+                if let word = card.stateWord {
+                    Text(word).font(t.compactTitleFont).foregroundStyle(t.signal(card.level)).fixedSize()
                 }
-                if open {  // open, the title has its own line below
-                    Text(c.header).font(Theme.meta).foregroundStyle(.secondary).lineLimit(1)
+                if isOpen {  // open, the title has its own line below
+                    Text(card.meta).font(t.metaFont).foregroundStyle(t.secondaryInk).lineLimit(1)
                 } else {
-                    Text(c.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                    Text(card.title).font(t.compactTitleFont).foregroundStyle(t.islandInk).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                time
+                trailing(card)
             }
             .frame(height: 22)
             .padding(.horizontal, sidePad)
             VStack(alignment: .leading, spacing: 8) {
-                Text(c.title).font(.system(size: 15, weight: .semibold)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                details(onSignal: onSignal, signal: signal)
+                Text(card.title).font(t.openTitleFont).foregroundStyle(t.islandInk).lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                details(newest, t.signal(card.level))
+                actionRow(card).padding(.top, 2)
             }
             .padding(.horizontal, 22).padding(.top, 8).padding(.bottom, 16)
-            .opacity(open ? 1 : 0)
-            .allowsHitTesting(open)
-            .accessibilityHidden(!open)
+            .opacity(isOpen ? 1 : 0)
+            .allowsHitTesting(isOpen)
+            .accessibilityHidden(!isOpen)
         }
         .padding(.top, 9)
-        .frame(width: AlertStyle.width, alignment: .topLeading)
+        .frame(width: PopupShape.width, alignment: .topLeading)
+        .environment(\.popupTheme, t)
         .background(alignment: .top) {
-            shape.fill(Color.black)
-                .overlay { if opaque { shape.strokeBorder(Color.white, lineWidth: 2) } }
-                .frame(width: open ? nil : size.width, height: open ? nil : size.height)
+            shape.fill(t.islandFill)
+                .overlay { if opaque { shape.strokeBorder(t.islandInk, lineWidth: 2) } }
+                .frame(width: isOpen ? nil : size.width, height: isOpen ? nil : size.height)
         }
         // Nothing paints outside the drawn shape (clicks pass through there), then shadow that.
-        .mask(alignment: .top) { shape.frame(width: open ? nil : size.width, height: open ? nil : size.height) }
-        .shadow(color: .black.opacity(0.45), radius: 14, y: 8)
+        .mask(alignment: .top) { shape.frame(width: isOpen ? nil : size.width, height: isOpen ? nil : size.height) }
+        .shadow(color: t.islandShadow, radius: 14, y: 8)
         // Always dark, set in the view (not panel.appearance) so offscreen renders match too.
         .environment(\.colorScheme, .dark)
-        .modifier(HoverOpen(state: state, shape: VisibleShape(size: open ? nil : size, radius: radius)))
+        .modifier(HoverOpen(shape: VisibleShape(size: isOpen ? nil : size, radius: radius), onChange: onHover))
+    }
+
+    // MARK: Thread
+
+    /// One panel per source: a header with the topic and ×, then every message as a chat bubble, newest at the bottom.
+    /// Past `threadMaxHeight` the feed scrolls, pinned to the newest.
+    private var thread: some View {
+        let shape = RoundedRectangle(cornerRadius: theme.hairlineRadius, style: .continuous)
+        let feed = VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(cards.enumerated()), id: \.element.id) { i, c in bubble(i, c) }
+        }
+        .padding(.bottom, 10)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 7) {
+                Image(systemName: "tray").font(theme.stateFont).foregroundStyle(theme.secondaryInk)
+                Text(card.meta).font(theme.topicFont).foregroundStyle(theme.ink).lineLimit(1)
+                Text("· \(cards.count) message\(cards.count == 1 ? "" : "s")").font(theme.stateFont).foregroundStyle(theme.secondaryInk)
+                Spacer(minLength: 0)
+                Button(action: onClose) { Image(systemName: "xmark") }
+                    .buttonStyle(PopupButtonStyle(level: card.level, plain: true))
+                    .help("Dismiss all")
+                    .accessibilityLabel(cards.count == 1 ? "Dismiss" : "Dismiss All")
+            }
+            .padding(.leading, 15).padding(.trailing, 8).padding(.top, 6).padding(.bottom, 2)
+            ViewThatFits(in: .vertical) {
+                feed
+                ScrollView { feed }.defaultScrollAnchor(.bottom)
+            }
+        }
+        .frame(width: PopupShape.width, alignment: .topLeading)
+        .frame(maxHeight: PopupShape.threadMaxHeight, alignment: .top)
+        .background(surface(shape, edge: theme.stroke))
+        .clipShape(shape)
+        .modifier(HoverOpen(shape: shape, onChange: onHover))
+    }
+
+    private func bubble(_ i: Int, _ c: PopupCard) -> some View {
+        let rest = c.actions.contains { !$0.isDismiss }
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 5) {
+                if let word = c.stateWord {
+                    Text(Image(systemName: c.stateSymbol)).foregroundStyle(theme.signal(c.level))
+                    Text(word).foregroundStyle(theme.ink)
+                }
+                if let time = c.trailing { Text(time).foregroundStyle(theme.secondaryInk) }
+            }
+            .font(theme.smallFont)
+            Text(c.title).font(theme.compactTitleFont).foregroundStyle(theme.ink).fixedSize(horizontal: false, vertical: true)
+            details(i, theme.signal(c.level))
+            if rest { actionRow(c, compact: true, skipDismiss: true).padding(.top, 4) }
+        }
+        .padding(.horizontal, 11).padding(.top, 8).padding(.bottom, 9)
+        .frame(maxWidth: 440, alignment: .leading)
+        .background(UnevenRoundedRectangle(topLeadingRadius: 4, bottomLeadingRadius: theme.bubbleRadius,
+                                           bottomTrailingRadius: theme.bubbleRadius, topTrailingRadius: theme.bubbleRadius,
+                                           style: .continuous).fill(theme.softFill.opacity(0.06)))
+        .padding(.leading, 15).padding(.trailing, 14)
+        .accessibilityElement(children: .contain)
     }
 
     // MARK: Shared
 
-    /// Glass surface (Theme.ink over material); opaque with a 2 pt edge under Increase Contrast or Reduce Transparency.
-    func surface<S: InsettableShape>(_ shape: S, edge: Color) -> some View {
+    @ViewBuilder
+    private func stateLabel(_ font: Font) -> some View {
+        if let word = card.stateWord {
+            Label(word, systemImage: card.stateSymbol).font(font)
+        } else {
+            Image(systemName: card.stateSymbol).font(font)
+        }
+    }
+
+    @ViewBuilder
+    private func trailing(_ c: PopupCard) -> some View {
+        if let text = c.trailing { TrailingText(text: text) }
+    }
+
+    /// Glass surface (tint over material); opaque with a 2 pt edge under Increase Contrast or Reduce Transparency.
+    private func surface<S: InsettableShape>(_ shape: S, edge: Color) -> some View {
         ZStack {
             if opaque {
-                shape.fill(Color(nsColor: .windowBackgroundColor))
+                shape.fill(theme.opaqueSurface)
             } else {
-                shape.fill(.regularMaterial)
-                shape.fill(Theme.ink)
+                shape.fill(theme.material)
+                shape.fill(theme.surfaceTint)
             }
         }
         .clipShape(shape)  // the material's backing view is rectangular: keep it out of the rounded corners
-        .overlay(shape.strokeBorder(opaque ? AnyShapeStyle(.primary) : AnyShapeStyle(edge), lineWidth: opaque ? 2 : Theme.strokeWidth))
+        .overlay(shape.strokeBorder(opaque ? theme.contrastStroke : edge, lineWidth: opaque ? 2 : theme.strokeWidth))
+    }
+
+    /// The full button row: the filled button first, the rest folding into "More" as the width requires, dismiss on the
+    /// right. `skipPrimary`: Capsule keeps its filled button in the top row. `skipDismiss`: Thread's × replaces it.
+    private func actionRow(_ c: PopupCard, plain: Bool = false, compact: Bool = false, skipPrimary: Bool = false,
+                           skipDismiss: Bool = false) -> some View {
+        let primary = skipPrimary ? c.primary : nil
+        let all = c.actions.filter { $0.id != primary?.id }
+        let dismiss = skipDismiss ? nil : all.first { $0.isDismiss }
+        let others = all.filter { !$0.isDismiss }
+        let first = others.filter(\.prominent)
+        let rest = others.filter { !$0.prominent }
+        func row(_ shown: [PopupCard.Action], _ overflow: [PopupCard.Action]) -> some View {
+            HStack(spacing: 8) {
+                ForEach(shown) { a in actionButton(a, level: c.level, plain: plain, compact: compact).fixedSize() }
+                if !overflow.isEmpty {
+                    Menu("More") {
+                        ForEach(overflow) { a in Button(a.label, action: a.perform) }
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(PopupButtonStyle(level: c.level, plain: plain, compact: compact))
+                    .fixedSize()
+                }
+                Spacer(minLength: 0)
+                if let dismiss { actionButton(dismiss, level: c.level, plain: plain, compact: compact).fixedSize() }
+            }
+        }
+        return ViewThatFits(in: .horizontal) {
+            row(first + rest, [])
+            row(first + rest.prefix(1), Array(rest.dropFirst(1)))
+            row(first, rest)
+            row([], others)
+        }
+    }
+
+    private func actionButton(_ a: PopupCard.Action, level: PopupLevel, plain: Bool = false, compact: Bool = false) -> some View {
+        Button(action: a.perform) {
+            if let image = a.systemImage { Label(a.label, systemImage: image) } else { Text(a.label) }
+        }
+        .buttonStyle(PopupButtonStyle(level: level, prominent: a.prominent, plain: plain, compact: compact))
+        .help(a.help)
+        .accessibilityLabel(a.accessibilityLabel ?? a.label)
+    }
+}
+
+/// Trailing time / countdown / badge, in the theme's small type.
+private struct TrailingText: View {
+    let text: String
+    @Environment(\.popupTheme) private var theme
+
+    var body: some View {
+        Text(text).font(theme.smallFont).foregroundStyle(theme.secondaryInk)
+    }
+}
+
+/// One button look for every shape (MeetAlert SignalButtonStyle). `prominent` fills with the level's hue (exactly one
+/// per popup); the rest have a soft fill and no outline (Roy), an outline only under Increase Contrast. `plain`
+/// (Hairline, Thread's ×): flat text buttons, the filled one a rounded rectangle. Custom on purpose: the app is never
+/// active and the panel is not key until clicked, so system `.borderedProminent` buttons would render grey.
+struct PopupButtonStyle: ButtonStyle {
+    var level: PopupLevel
+    var prominent = false
+    var plain = false
+    var compact = false  // Thread bubbles: smaller type and height
+
+    func makeBody(configuration: Configuration) -> some View {
+        StyledBody(cfg: configuration, level: level, prominent: prominent, plain: plain, compact: compact)
+    }
+
+    private struct StyledBody: View {
+        let cfg: Configuration
+        let level: PopupLevel
+        let prominent: Bool
+        let plain: Bool
+        let compact: Bool
+        @State private var hover = false
+        @Environment(\.popupTheme) private var theme
+        @Environment(\.colorSchemeContrast) private var contrast
+
+        var body: some View {
+            let shape = plain ? AnyShape(RoundedRectangle(cornerRadius: theme.plainButtonRadius, style: .continuous)) : AnyShape(Capsule())
+            let soft = plain ? (hover ? 0.08 : 0) : (hover ? 0.14 : 0.08)
+            cfg.label
+                .font(compact ? theme.compactButtonFont : plain ? (prominent ? theme.plainProminentButtonFont : theme.plainButtonFont) : theme.buttonFont)
+                .lineLimit(1)
+                .padding(.horizontal, compact ? 10 : plain ? (prominent ? 12 : 8) : 14)
+                .frame(height: compact ? 26 : plain ? 28 : 32)
+                // .destructive keeps an ink label: the critical hue on the soft fill is under 4.5:1.
+                .foregroundStyle(prominent ? theme.onSignal : theme.ink)
+                .background(shape.fill(prominent ? theme.signal(level) : theme.softFill.opacity(soft)))
+                // No outline (Roy): soft fill only; an edge under Increase Contrast so it still reads as a button.
+                .overlay(shape.stroke(contrast == .increased && !prominent ? theme.contrastStroke : .clear, lineWidth: 1.5))
+                // Hover never brightens the filled button: white on a lighter fill fell to ~4.1:1.
+                .opacity(prominent && hover ? 0.92 : 1)
+                .scaleEffect(cfg.isPressed ? 0.97 : 1)
+                .animation(.easeOut(duration: 0.12), value: hover)
+                .contentShape(shape)
+                .onHover { hover = $0 }
+        }
     }
 }
 
@@ -204,14 +441,15 @@ struct VisibleShape: Shape {
     }
 }
 
-/// Hover opens a compact popup, brings it to the front of the stack and pauses its timeout; it ends 0.3 s after the
-/// pointer leaves, so a pass across the edge doesn't flicker it. Only the drawn shape counts: the card is laid out open,
-/// so its frame also covers the empty area below a closed popup, where the next popup in the stack sits.
+/// Reports the pointer entering and leaving the drawn shape; leaving 0.3 s late, so a pass across the edge doesn't
+/// flicker. Only the shape counts: a compact card is laid out open, so its frame also covers the empty area below it,
+/// where the next popup in a stack sits.
 struct HoverOpen<S: Shape>: ViewModifier {
-    let state: PopupState
     let shape: S
+    let onChange: (Bool) -> Void
     @State private var size: CGSize = .zero
     @State private var inside = false
+    @State private var generation = 0
 
     func body(content: Content) -> some View {
         content
@@ -230,49 +468,15 @@ struct HoverOpen<S: Shape>: ViewModifier {
     private func set(_ now: Bool) {
         guard now != inside else { return }
         inside = now
-        state.hoverGeneration += 1
+        generation += 1
         if now {
-            state.hovering = true
-            state.raise()
+            onChange(true)
         } else {
-            let mine = state.hoverGeneration
+            let mine = generation
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(300))
-                if state.hoverGeneration == mine { state.hovering = false }
+                if generation == mine { onChange(false) }
             }
-        }
-    }
-}
-
-/// Made-up messages, one per case, for Settings › Preview, the Guide pictures and the review renders. Fixed date,
-/// example.com only, built through the real `PopupContent.forMessage`.
-enum PopupFixtures {
-    static let date: TimeInterval = 1_796_000_000
-
-    static func message(_ label: String, title: String, body: String, priority: Int, click: String? = nil,
-                        actions: [NtfyAction]? = nil, tags: [String]? = nil, attachment: NtfyAttachment? = nil,
-                        markdown: Bool = false) -> PopupContent {
-        let n = NtfyMessage(id: "fixture-\(priority)-\(title.count)", time: Int64(date), topic: "ntfybar-fixture", title: title,
-                            message: body, priority: priority, tags: tags, click: click, actions: actions,
-                            attachment: attachment, contentType: markdown ? "text/markdown" : nil)
-        let m = Message(topicId: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, ntfy: n,
-                        receivedAt: Date(timeIntervalSince1970: date), isCatchUp: false, raw: "{}")
-        return PopupContent.forMessage(PopupRequest(message: m, label: label, settings: PopupSettings()))
-    }
-
-    static func content(_ u: PopupUrgency) -> PopupContent {
-        switch u {
-        case .low:
-            message("Backups", title: "Backup finished", body: "1,204 files, 3.1 GB, no errors.", priority: 2)
-        case .normal:
-            message("CI builds", title: "main deployed", body: "Build #482 passed and went live in 3 m 12 s.", priority: 3,
-                    click: "https://example.com/builds/482")
-        case .high:
-            message("Home", title: "Door sensor offline", body: "The front door sensor hasn't reported for 15 minutes.", priority: 4)
-        case .urgent:
-            message("Home server", title: "Disk almost full", body: "Volume 1 is at **94%**. The nightly snapshot may fail.", priority: 5,
-                    actions: [NtfyAction(action: "view", label: "Open dashboard", url: "https://example.com/storage")],
-                    tags: ["warning"], markdown: true)
         }
     }
 }

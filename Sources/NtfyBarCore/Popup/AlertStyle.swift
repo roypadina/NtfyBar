@@ -2,7 +2,7 @@ import Foundation
 
 /// How a popup looks. Shared vocabulary with MeetAlert; chosen per `PopupUrgency` in Settings › General › Popup style.
 public enum AlertStyle: String, Codable, Sendable, CaseIterable {
-    case hairline, capsule, island
+    case hairline, capsule, island, thread
 }
 
 /// Which case a popup falls in, each with its own style. The ntfy priority decides; popups without one
@@ -21,12 +21,11 @@ public enum PopupUrgency: String, Codable, Sendable, CaseIterable, CodingKeyRepr
         }
     }
 
-    /// The default ladder: quiet priorities stay small, important ones get the full card.
+    /// The default ladder: everything below urgent joins its topic's Thread; urgent pops up on its own as a full card.
     public var defaultStyle: AlertStyle {
         switch self {
-        case .low: .island
-        case .normal: .capsule
-        case .high, .urgent: .hairline
+        case .low, .normal, .high: .thread
+        case .urgent: .hairline
         }
     }
 }

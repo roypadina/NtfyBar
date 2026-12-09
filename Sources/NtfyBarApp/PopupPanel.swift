@@ -1,6 +1,10 @@
 import AppKit
+import Combine
 import NtfyBarCore
 import SwiftUI
+
+/// The popup kit's shape enum (PopupStyles.swift) is the one stored in the config.
+typealias PopupShape = AlertStyle
 
 /// A borderless nonactivating NSPanel can never become key by default. Overriding canBecomeKey lets a click make it
 /// key WITHOUT calling makeKey ourselves — no focus stealing. Key holds a compact popup open. The popup has no
@@ -9,6 +13,7 @@ private final class KeyablePanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
+/// One message in a popup: Hairline, Capsule and Island panels hold one, a Thread panel one per bubble. Buttons act on it.
 @MainActor
 final class PopupState: ObservableObject {
     @Published var content: PopupContent
@@ -16,35 +21,55 @@ final class PopupState: ObservableObject {
     // shortcut: a Settings change applies to the next popup, not to open ones.
     let style: AlertStyle
     @Published var expanded = false  // "Show more" on a long body
-    @Published var hovering = false  // pointer over the visible card (0.3 s exit delay); the timeout pauses on it
-    @Published var isKey = false     // clicked into: holds a compact popup open
-    @Published var attached = false  // Island only: hugs the menu bar (first in its column)
     @Published var flashed: String?  // button id that just succeeded (Copied ✓ / Done ✓)
     @Published var failed: String?
-    /// Open card height, set by the panel after measuring.
-    var cardHeight: CGFloat = 0
-    var hoverGeneration = 0
-    var raise: () -> Void = {}
-    var observers: [NSObjectProtocol] = []
 
     init(_ content: PopupContent, style: AlertStyle? = nil) {
         self.content = content
         self.style = style ?? content.urgency.defaultStyle
     }
+}
+
+/// One panel: its messages (oldest first) and the panel-wide state.
+@MainActor
+final class PopupFeed: ObservableObject {
+    let style: AlertStyle
+    @Published var items: [PopupState] { didSet { watch() } }
+    @Published var hovering = false  // pointer over the drawn shape (0.3 s exit delay); the timeout pauses on it
+    @Published var isKey = false     // clicked into: holds a compact popup open
+    @Published var attached = false  // Island only: hugs the menu bar (first in its column)
+    /// Open card height, set by the panel after measuring.
+    var cardHeight: CGFloat = 0
+    var raise: () -> Void = {}
+    var observers: [NSObjectProtocol] = []
+    private var watching: [AnyCancellable] = []
+
+    init(_ items: [PopupState]) {
+        self.style = items[0].style
+        self.items = items
+        watch()
+    }
+
+    var lead: PopupState { items[items.count - 1] }
 
     /// Open without the pointer, so the stack reserves the full height.
-    var pinnedOpen: Bool { isKey || failed != nil }
+    var pinnedOpen: Bool { isKey || items.contains { $0.failed != nil } }
 
     /// Height the stack reserves: closed unless pinned open (a hover-opened popup overlaps the one below and is raised).
     var visualHeight: CGFloat {
         guard let collapsed = style.collapsed, !pinnedOpen else { return cardHeight }
         return collapsed.height
     }
+
+    /// A message's own change (Copied ✓, plugin reply) redraws the panel.
+    private func watch() {
+        watching = items.map { $0.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() } }
+    }
 }
 
 /// Floating, non-activating popups (MeetAlert AlertPanel mechanics): shown with orderFrontRegardless (never steals
 /// focus), stacked under the menu bar on the mouse's screen, reflowed on dismiss, closed with
-/// `contentView = nil; close()` (orderOut leaks hosting views).
+/// `contentView = nil; close()` (orderOut leaks hosting views). A Thread-style message joins its topic's open Thread.
 @MainActor
 enum PopupPanel {
     typealias Perform = (PopupContent.Button, PopupState) -> Void
@@ -52,7 +77,7 @@ enum PopupPanel {
     private struct Entry {
         let key: String
         let panel: NSPanel
-        let state: PopupState
+        let feed: PopupFeed
         var timer: Task<Void, Never>?
     }
 
@@ -63,7 +88,7 @@ enum PopupPanel {
     private(set) static var lastPreview: PopupUrgency = .normal
 
     static var count: Int { active.count }
-    static var isPreviewShowing: Bool { active.contains { $0.key == previewKey } }
+    static var isPreviewShowing: Bool { find(key: previewKey) != nil }
 
     /// Settings › Popup style: a made-up popup for `urgency` whose buttons only close it. Nothing opens, copies or sends;
     /// no sound, no announcement, no timeout.
@@ -80,11 +105,16 @@ enum PopupPanel {
 
     static func show(_ content: PopupContent, style: AlertStyle, announce: Bool = true, perform: @escaping Perform) {
         SupportPanel.interrupt()  // a Ko-fi card still open counts as "Ask me in 2 weeks"
-        if let i = active.firstIndex(where: { $0.key == content.key }) {
-            active[i].state.content = content  // e.g. flood counter, plugin reply; the style stays
-            active[i].panel.orderFrontRegardless()
-            restartTimer(at: i)
-            relayout()
+        if let (i, state) = find(key: content.key) {
+            state.content = content  // e.g. flood counter, plugin reply; the style stays
+            front(i)
+            return
+        }
+        let key = style == .thread ? "thread:\(content.topicId?.uuidString ?? content.header)" : content.key
+        if style == .thread, let i = active.firstIndex(where: { $0.key == key }) {
+            active[i].feed.items.append(PopupState(content, style: style))
+            front(i)
+            if announce { speak(content) }
             return
         }
         // No screen (waking from sleep, displays not attached yet): retry instead of losing it.
@@ -95,18 +125,17 @@ enum PopupPanel {
             }
             return
         }
-        let state = PopupState(content, style: style)
+        let feed = PopupFeed([PopupState(content, style: style)])
         let panel = makePanel(level: content.level, style: style)
-        state.raise = { [weak panel] in panel?.orderFrontRegardless() }
-        state.observers = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map { name in
-            NotificationCenter.default.addObserver(forName: name, object: panel, queue: .main) { [weak state] note in
-                MainActor.assumeIsolated { state?.isKey = note.name == NSWindow.didBecomeKeyNotification }
+        feed.raise = { [weak panel] in panel?.orderFrontRegardless() }
+        feed.observers = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: panel, queue: .main) { [weak feed] note in
+                MainActor.assumeIsolated { feed?.isKey = note.name == NSWindow.didBecomeKeyNotification }
             }
         }
-        panel.contentView = NSHostingView(rootView: PopupView(state: state, perform: { perform($0, state) },
-                                                              relayout: { relayout() }))
-        measure(panel, state)
-        active.append(Entry(key: content.key, panel: panel, state: state))
+        panel.contentView = NSHostingView(rootView: PopupView(feed: feed, perform: perform, relayout: { relayout() }))
+        measure(panel, feed)
+        active.append(Entry(key: key, panel: panel, feed: feed))
         let final = frames(on: screen)[active.count - 1]
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         panel.alphaValue = 0
@@ -119,21 +148,40 @@ enum PopupPanel {
             panel.animator().setFrame(final, display: true)
         }
         restartTimer(at: active.count - 1)
-        // The panel never takes VoiceOver focus (non-activating, app never active): speak it (A11Y-6).
-        if announce {
-            let word = content.priority.map { PopupContent.priorityInfo($0).word + ": " } ?? ""
-            AccessibilityNotification.Announcement("\(word)\(content.header): \(content.title)").post()
+        if announce { speak(content) }
+    }
+
+    /// The panel never takes VoiceOver focus (non-activating, app never active): speak it (A11Y-6).
+    private static func speak(_ content: PopupContent) {
+        let word = content.priority.map { PopupContent.priorityInfo($0).word + ": " } ?? ""
+        AccessibilityNotification.Announcement("\(word)\(content.header): \(content.title)").post()
+    }
+
+    private static func front(_ i: Int) {
+        active[i].panel.orderFrontRegardless()
+        restartTimer(at: i)
+        relayout()
+    }
+
+    private static func find(key: String) -> (Int, PopupState)? {
+        for (i, entry) in active.enumerated() {
+            if let state = entry.feed.items.first(where: { $0.content.key == key }) { return (i, state) }
         }
+        return nil
     }
 
     static func dismiss(key: String) {
-        guard let i = active.firstIndex(where: { $0.key == key }) else { return }
-        remove(at: i)
+        guard let (_, state) = find(key: key) else { return }
+        dismiss(state)
     }
 
+    /// One message: a Thread with others left keeps its panel and drops the bubble.
     static func dismiss(_ state: PopupState) {
-        guard let i = active.firstIndex(where: { $0.state === state }) else { return }
-        remove(at: i)
+        guard let i = active.firstIndex(where: { $0.feed.items.contains { $0 === state } }) else { return }
+        let feed = active[i].feed
+        guard feed.items.count > 1 else { remove(at: i); return }
+        feed.items.removeAll { $0 === state }
+        relayout()
     }
 
     static func dismissAll() {
@@ -160,27 +208,27 @@ enum PopupPanel {
         return panel
     }
 
-    /// Counts down only while the pointer is outside the popup; 0 = stays.
+    /// Counts down only while the pointer is outside the popup; 0 = stays. A Thread restarts on each new message.
     private static func restartTimer(at i: Int) {
         active[i].timer?.cancel()
-        let state = active[i].state
-        let seconds = state.content.timeoutSec
+        let feed = active[i].feed
+        let seconds = feed.lead.content.timeoutSec
         guard seconds > 0 else { active[i].timer = nil; return }
         active[i].timer = Task { @MainActor in
             var left = Double(seconds)
             while left > 0 {
                 try? await Task.sleep(for: .milliseconds(250))
                 if Task.isCancelled { return }
-                if !state.hovering { left -= 0.25 }
+                if !feed.hovering { left -= 0.25 }
             }
-            dismiss(state)
+            if let i = active.firstIndex(where: { $0.feed === feed }) { remove(at: i) }
         }
     }
 
     private static func remove(at i: Int, animated: Bool = true) {
         let entry = active.remove(at: i)
         entry.timer?.cancel()
-        entry.state.observers.forEach(NotificationCenter.default.removeObserver)
+        entry.feed.observers.forEach(NotificationCenter.default.removeObserver)
         let panel = entry.panel
         let finish = {
             // close, not orderOut: a hidden panel keeps rendering forever (MeetAlert CPU leak)
@@ -200,18 +248,18 @@ enum PopupPanel {
     }
 
     /// The card is always laid out open (compact styles only hide part of it), so this is the open height.
-    private static func measure(_ panel: NSPanel, _ state: PopupState) {
+    private static func measure(_ panel: NSPanel, _ feed: PopupFeed) {
         guard let view = panel.contentView else { return }
         view.layoutSubtreeIfNeeded()
         let maxHeight = (screenUnderMouse()?.visibleFrame.height ?? 800) * 0.8
-        state.cardHeight = min(max(view.fittingSize.height - state.style.inset, 40), maxHeight)
+        feed.cardHeight = min(max(view.fittingSize.height - feed.style.inset, 40), maxHeight)
     }
 
     // shortcut: reflow moves every open popup onto the mouse's current screen — right for the
     // common case (one screen of popups); per-popup screens if multi-display stacks matter.
     static func relayout() {
         guard let screen = screenUnderMouse() else { return }
-        for entry in active { measure(entry.panel, entry.state) }
+        for entry in active { measure(entry.panel, entry.feed) }
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let rects = frames(on: screen)
         NSAnimationContext.runAnimationGroup { ctx in
@@ -228,11 +276,11 @@ enum PopupPanel {
 
     /// Lays out every open popup and marks which Islands hug the menu bar.
     private static func frames(on screen: NSScreen) -> [NSRect] {
-        let items = active.map { StackItem(position: $0.state.content.position, style: $0.state.style,
-                                           visualHeight: $0.state.visualHeight, cardHeight: $0.state.cardHeight) }
+        let items = active.map { StackItem(position: $0.feed.lead.content.position, style: $0.feed.style,
+                                           visualHeight: $0.feed.visualHeight, cardHeight: $0.feed.cardHeight) }
         let menuBarBottom = min(screen.visibleFrame.maxY, screen.frame.maxY - screen.safeAreaInsets.top)
         let layout = stackFrames(items, visible: screen.visibleFrame, menuBarBottom: menuBarBottom)
-        for (entry, l) in zip(active, layout) where entry.state.attached != l.attached { entry.state.attached = l.attached }
+        for (entry, l) in zip(active, layout) where entry.feed.attached != l.attached { entry.feed.attached = l.attached }
         return layout.map(\.frame)
     }
 
@@ -277,36 +325,45 @@ enum PopupPanel {
     }
 }
 
+/// NtfyBar's side of the kit: maps each `PopupContent` to a `PopupCard` and draws its body (blocks, tags, attachment).
 struct PopupView: View {
-    @ObservedObject var state: PopupState
-    let perform: (PopupContent.Button) -> Void
+    @ObservedObject var feed: PopupFeed
+    let perform: PopupPanel.Perform
     let relayout: () -> Void
     var forceOpen = false    // renders and Guide pictures: draw Capsule/Island open without hover or focus
     var forceOpaque = false  // renders of the Increase Contrast look
 
-    @Environment(\.colorSchemeContrast) var contrast
-    @Environment(\.accessibilityReduceTransparency) var reduceTransparency
-    @Environment(\.accessibilityReduceMotion) var reduceMotion
-    @Environment(\.self) var environment  // Island resolves its hues as dark
+    @Environment(\.popupTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var c: PopupContent { state.content }
-    var signal: Color { Theme.color(c.accent) }
-    var open: Bool { state.style.collapsed == nil || forceOpen || state.hovering || state.pinnedOpen || state.flashed != nil }
-    var opaque: Bool { forceOpaque || contrast == .increased || reduceTransparency }
+    init(feed: PopupFeed, perform: @escaping PopupPanel.Perform, relayout: @escaping () -> Void,
+         forceOpen: Bool = false, forceOpaque: Bool = false) {
+        self.feed = feed
+        self.perform = perform
+        self.relayout = relayout
+        self.forceOpen = forceOpen
+        self.forceOpaque = forceOpaque
+    }
 
-    /// State is symbol + word, never colour alone. Plugin popups and the flood notice have no priority word.
-    var stateWord: String? { c.priority.map { PopupContent.priorityInfo($0).word } }
-    var stateIcon: String { c.priority.map { PopupContent.priorityInfo($0).icon } ?? c.icon }
-    /// The one filled button: Open, a plugin's prominent one, else Dismiss.
-    var primaryButton: PopupContent.Button? { c.buttons.first { $0.style == .prominent } ?? c.buttons.first { $0.action == .dismiss } }
+    /// One message on its own (renders, Guide, demo).
+    init(state: PopupState, perform: @escaping PopupPanel.Perform = { _, _ in }, relayout: @escaping () -> Void = {},
+         forceOpen: Bool = false, forceOpaque: Bool = false) {
+        self.init(feed: PopupFeed([state]), perform: perform, relayout: relayout, forceOpen: forceOpen, forceOpaque: forceOpaque)
+    }
+
+    private var style: AlertStyle { feed.style }
+    private var open: Bool {
+        style.collapsed == nil || forceOpen || feed.hovering || feed.pinnedOpen || feed.lead.flashed != nil
+    }
 
     var body: some View {
-        Group {
-            switch state.style {
-            case .hairline: hairlineCard
-            case .capsule: capsuleCard
-            case .island: islandCard
-            }
+        PopupCardView(shape: style, cards: feed.items.map(card), open: open, attached: feed.attached, forceOpaque: forceOpaque,
+                      onHover: { inside in
+                          feed.hovering = inside
+                          if inside { feed.raise() }
+                      },
+                      onClose: closeAll) { i, signal in
+            if feed.items.indices.contains(i) { details(feed.items[i], signal: signal) }
         }
         // Every link in the body goes through the same gate as every other open.
         .environment(\.openURL, OpenURLAction { url in
@@ -314,58 +371,79 @@ struct PopupView: View {
             return .handled
         })
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(stateWord.map { "\($0), " } ?? "")\(c.header): \(c.title)")
-        .padding(.horizontal, state.style.inset).padding(.bottom, state.style.inset)
+        .accessibilityLabel(accessibilityLabel)
+        .padding(.horizontal, style.inset).padding(.bottom, style.inset)
         .frame(maxHeight: .infinity, alignment: .top)
         .animation(reduceMotion ? nil : .spring(duration: 0.3), value: open)
-        .onChange(of: state.pinnedOpen) { relayout() }
+        .onChange(of: feed.pinnedOpen) { relayout() }
+        .onChange(of: feed.items.count) { DispatchQueue.main.async { relayout() } }
     }
 
-    @ViewBuilder
-    func stateLabel(size: CGFloat, weight: Font.Weight) -> some View {
-        if let word = stateWord {
-            Label(word, systemImage: stateIcon).font(.system(size: size, weight: weight))
-        } else {
-            Image(systemName: stateIcon).font(.system(size: size, weight: weight))
+    private var accessibilityLabel: String {
+        let c = feed.lead.content
+        if style == .thread { return "\(c.header), \(feed.items.count) message\(feed.items.count == 1 ? "" : "s")" }
+        return "\(c.priority.map { "\(PopupContent.priorityInfo($0).word), " } ?? "")\(c.header): \(c.title)"
+    }
+
+    /// Thread's ×: every message's own Dismiss (marks it read), else just closes it.
+    private func closeAll() {
+        for state in feed.items {
+            if let dismiss = state.content.buttons.first(where: { $0.action == .dismiss }) {
+                perform(dismiss, state)
+            } else {
+                PopupPanel.dismiss(state)
+            }
         }
     }
 
-    @ViewBuilder
-    var time: some View {
-        if let date = c.date {
-            Text(date.formatted(date: .omitted, time: .shortened)).font(.system(size: 11)).foregroundStyle(.secondary)
-        }
+    private func card(_ state: PopupState) -> PopupCard {
+        let c = state.content
+        return PopupCard(
+            id: c.key, title: c.title, meta: c.header,
+            trailing: c.date?.formatted(date: .omitted, time: .shortened),
+            // State is symbol + word, never colour alone. Plugin popups and the flood notice have no priority word.
+            stateWord: c.priority.map { PopupContent.priorityInfo($0).word },
+            stateSymbol: c.priority.map { PopupContent.priorityInfo($0).icon } ?? c.icon,
+            level: c.accent.level,
+            actions: c.buttons.map { b in
+                // Sender-defined buttons carry a glyph (↗ opens a link, ⇄ sends a request) and show their host on hover.
+                let glyph: String? = b.senderHost == nil ? nil : { if case .http = b.action { "arrow.left.arrow.right" } else { "arrow.up.right" } }()
+                return PopupCard.Action(
+                    id: b.id,
+                    label: state.flashed == b.id ? (b.id == "copy" ? "Copied ✓" : "Done ✓") : state.failed == b.id ? "Failed ✗" : b.label,
+                    systemImage: glyph, prominent: b.style == .prominent, isDismiss: b.action == .dismiss,
+                    help: b.senderHost.map { "From the message: \($0)" } ?? "",
+                    accessibilityLabel: b.senderHost.map { "\(b.label), link to \($0)" } ?? b.label,
+                    perform: { perform(b, state) })
+            })
     }
 
-    /// Blocks, tags, attachment and the button row: the part every style shows when open.
-    func details(plain: Bool = false, skipPrimary: Bool = false, onSignal: Color = Theme.onSignal, signal: Color? = nil) -> some View {
-        let signal = signal ?? self.signal
+    /// Blocks, tags and attachment: the body every style shows when open.
+    private func details(_ state: PopupState, signal: Color) -> some View {
+        let c = state.content
         return VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(c.blocks.enumerated()), id: \.offset) { _, block in blockView(block, signal: signal) }
+            ForEach(Array(c.blocks.enumerated()), id: \.offset) { _, block in blockView(block, state: state, signal: signal) }
             if !c.tags.isEmpty {
                 HStack(spacing: 4) {
                     ForEach(Array(c.tags.enumerated()), id: \.offset) { _, tag in  // Pill's caption2 is under the popup's 11 pt minimum
-                        Text(tag).font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text(tag).font(theme.smallFont).foregroundStyle(theme.secondaryInk)
                             .padding(.horizontal, 6).padding(.vertical, 1)
-                            .background(Color.secondary.opacity(0.15), in: Capsule())
+                            .background(theme.softFill.opacity(0.08), in: Capsule())
                     }
                 }
             }
             if let attachment = c.attachment {
                 if let url = attachment.url {
-                    Link(destination: url) { Label(attachment.label, systemImage: "paperclip") }.font(Theme.meta)
+                    Link(destination: url) { Label(attachment.label, systemImage: "paperclip") }.font(theme.metaFont)
                 } else {
-                    Label(attachment.label, systemImage: "paperclip").font(Theme.meta).foregroundStyle(.secondary)
+                    Label(attachment.label, systemImage: "paperclip").font(theme.metaFont).foregroundStyle(theme.secondaryInk)
                 }
             }
-            buttons(plain: plain, skipPrimary: skipPrimary, onSignal: onSignal, signal: signal)
-                .padding(.leading, plain ? -8 : 0)
-                .padding(.top, 2)
         }
     }
 
     @ViewBuilder
-    private func blockView(_ block: PopupContent.Block, signal: Color) -> some View {
+    private func blockView(_ block: PopupContent.Block, state: PopupState, signal: Color) -> some View {
         switch block {
         case let .text(text, markdown):
             let long = text.count > 600 || text.split(separator: "\n", omittingEmptySubsequences: false).count > 8
@@ -377,7 +455,8 @@ struct PopupView: View {
                         Text(verbatim: text)
                     }
                 }
-                .font(Theme.body)
+                .font(theme.bodyFont)
+                .foregroundStyle(theme.ink)
                 .lineLimit(state.expanded ? nil : 8)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
@@ -386,123 +465,83 @@ struct PopupView: View {
                         state.expanded.toggle()
                         DispatchQueue.main.async { relayout() }
                     }
-                    .buttonStyle(.link).font(Theme.meta)
+                    .buttonStyle(.link).font(theme.metaFont)
                 }
             }
         case let .keyValue(rows):
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 3) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                     GridRow {
-                        Text(row.key).font(Theme.meta).foregroundStyle(.secondary)
-                        Text(row.value).font(Theme.body).textSelection(.enabled)
+                        Text(row.key).font(theme.metaFont).foregroundStyle(theme.secondaryInk)
+                        Text(row.value).font(theme.bodyFont).foregroundStyle(theme.ink).textSelection(.enabled)
                     }
                 }
             }
         case let .progress(value, label):
             VStack(alignment: .leading, spacing: 3) {
                 ProgressView(value: min(max(value, 0), 1)).tint(signal)
-                if let label { Text(label).font(Theme.meta).foregroundStyle(.secondary) }
+                if let label { Text(label).font(theme.metaFont).foregroundStyle(theme.secondaryInk) }
             }
         case let .badge(text):
-            Text(text).font(Theme.state).padding(.horizontal, 8).padding(.vertical, 3)
+            Text(text).font(theme.badgeFont).foregroundStyle(theme.ink).padding(.horizontal, 8).padding(.vertical, 3)
                 .background(Capsule().fill(signal.opacity(0.18)))
         }
     }
+}
 
-    /// `skipPrimary`: Capsule keeps its filled button in the top row instead.
-    private func buttons(plain: Bool, skipPrimary: Bool, onSignal: Color, signal: Color) -> some View {
-        let primary = skipPrimary ? primaryButton : nil
-        let all = c.buttons.filter { $0.id != primary?.id }
-        let dismiss = all.first { $0.action == .dismiss }
-        let others = all.filter { $0.action != .dismiss }
-        // The filled button always stays visible, first; the rest fold into a menu as the width requires.
-        let first = others.filter { $0.style == .prominent }
-        let rest = others.filter { $0.style != .prominent }
-        func row(_ shown: [PopupContent.Button], _ overflow: [PopupContent.Button]) -> some View {
-            buttonRow(shown: shown, overflow: overflow, dismiss: dismiss, plain: plain, onSignal: onSignal, signal: signal)
+extension PopupContent.Accent {
+    var level: PopupLevel {
+        switch self {
+        case .info: .info
+        case .success: .success
+        case .warning: .warning
+        case .critical: .critical
         }
-        return ViewThatFits(in: .horizontal) {
-            row(first + rest, [])
-            row(first + rest.prefix(1), Array(rest.dropFirst(1)))
-            row(first, rest)
-            row([], others)
-        }
-    }
-
-    private func buttonRow(shown: [PopupContent.Button], overflow: [PopupContent.Button], dismiss: PopupContent.Button?,
-                           plain: Bool, onSignal: Color, signal: Color) -> some View {
-        HStack(spacing: 8) {
-            ForEach(shown) { b in button(b, plain: plain, onSignal: onSignal, signal: signal).fixedSize() }
-            if !overflow.isEmpty {
-                Menu("More") {
-                    ForEach(overflow) { b in Button(b.label) { perform(b) } }
-                }
-                .menuStyle(.button)
-                .buttonStyle(PopupButtonStyle(signal: signal, plain: plain, onSignal: onSignal))
-                .fixedSize()
-            }
-            Spacer(minLength: 0)
-            if let dismiss { button(dismiss, plain: plain, onSignal: onSignal, signal: signal).fixedSize() }
-        }
-    }
-
-    func button(_ b: PopupContent.Button, plain: Bool = false, onSignal: Color = Theme.onSignal, signal: Color? = nil) -> some View {
-        let text = state.flashed == b.id ? (b.id == "copy" ? "Copied ✓" : "Done ✓") : state.failed == b.id ? "Failed ✗" : b.label
-        // Sender-defined buttons carry a glyph (↗ opens a link, ⇄ sends a request) and show their host on hover.
-        let glyph: String? = b.senderHost == nil ? nil : { if case .http = b.action { "arrow.left.arrow.right" } else { "arrow.up.right" } }()
-        let prominent = b.style == .prominent
-        // .destructive keeps a .primary label: the critical hue on the soft fill is under 4.5:1; the label carries it.
-        let fill = signal ?? self.signal
-        return Button { perform(b) } label: {
-            if let glyph { Label(text, systemImage: glyph) } else { Text(text) }
-        }
-        .buttonStyle(PopupButtonStyle(signal: fill, prominent: prominent, plain: plain, onSignal: onSignal))
-        .help(b.senderHost.map { "From the message: \($0)" } ?? "")
-        .accessibilityLabel(b.senderHost.map { "\(b.label), link to \($0)" } ?? b.label)
     }
 }
 
-/// One button look for the whole popup (MeetAlert SignalButtonStyle). `prominent` fills with the accent hue (exactly one
-/// per popup); the rest have a soft fill and no outline. `plain` (Hairline): flat text buttons, the filled one a rounded
-/// rectangle. Custom on purpose: this app is never active and the panel is not key until clicked, so system
-/// `.borderedProminent` buttons would render in their gray inactive look and lose the hue.
-struct PopupButtonStyle: ButtonStyle {
-    var signal: Color
-    var prominent = false
-    var plain = false
-    var onSignal: Color = Theme.onSignal  // Island passes the dark-resolved one
+/// Made-up messages, one per case, for Settings › Preview, the Guide pictures and the review renders. Fixed date,
+/// example.com only, built through the real `PopupContent.forMessage`.
+enum PopupFixtures {
+    static let date: TimeInterval = 1_796_000_000
 
-    func makeBody(configuration: Configuration) -> some View {
-        StyledBody(cfg: configuration, signal: signal, prominent: prominent, plain: plain, onSignal: onSignal)
+    static func message(_ label: String, title: String, body: String, priority: Int, click: String? = nil,
+                        actions: [NtfyAction]? = nil, tags: [String]? = nil, attachment: NtfyAttachment? = nil,
+                        markdown: Bool = false, minutesAgo: Int = 0) -> PopupContent {
+        let time = date - Double(minutesAgo * 60)
+        let n = NtfyMessage(id: "fixture-\(priority)-\(title.count)", time: Int64(time), topic: "ntfybar-fixture", title: title,
+                            message: body, priority: priority, tags: tags, click: click, actions: actions,
+                            attachment: attachment, contentType: markdown ? "text/markdown" : nil)
+        let m = Message(topicId: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, ntfy: n,
+                        receivedAt: Date(timeIntervalSince1970: time), isCatchUp: false, raw: "{}")
+        return PopupContent.forMessage(PopupRequest(message: m, label: label, settings: PopupSettings()))
     }
 
-    private struct StyledBody: View {
-        let cfg: Configuration
-        let signal: Color
-        let prominent: Bool
-        let plain: Bool
-        let onSignal: Color
-        @State private var hover = false
-        @Environment(\.colorSchemeContrast) private var contrast
-
-        var body: some View {
-            let shape = plain ? AnyShape(RoundedRectangle(cornerRadius: 6, style: .continuous)) : AnyShape(Capsule())
-            let soft = plain ? (hover ? 0.08 : 0) : (hover ? 0.14 : 0.08)
-            cfg.label
-                .font(plain ? .system(size: 13, weight: prominent ? .semibold : .medium) : Theme.button)
-                .lineLimit(1)
-                .padding(.horizontal, plain ? (prominent ? 12 : 8) : 14)
-                .frame(height: plain ? 28 : 32)
-                .foregroundStyle(prominent ? AnyShapeStyle(onSignal) : AnyShapeStyle(.primary))
-                .background(shape.fill(prominent ? AnyShapeStyle(signal) : AnyShapeStyle(Color.primary.opacity(soft))))
-                // No outline (Roy): soft fill only; an edge under Increase Contrast so it still reads as a button.
-                .overlay(shape.stroke(contrast == .increased && !prominent ? Color.primary : .clear, lineWidth: 1.5))
-                // Hover never brightens the filled button: white on a lighter fill fell to ~4.1:1.
-                .opacity(prominent && hover ? 0.92 : 1)
-                .scaleEffect(cfg.isPressed ? 0.97 : 1)
-                .animation(.easeOut(duration: 0.12), value: hover)
-                .contentShape(shape)
-                .onHover { hover = $0 }
+    static func content(_ u: PopupUrgency) -> PopupContent {
+        switch u {
+        case .low:
+            message("Backups", title: "Backup finished", body: "1,204 files, 3.1 GB, no errors.", priority: 2)
+        case .normal:
+            message("CI builds", title: "main deployed", body: "Build #482 passed and went live in 3 m 12 s.", priority: 3,
+                    click: "https://example.com/builds/482")
+        case .high:
+            message("Home", title: "Door sensor offline", body: "The front door sensor hasn't reported for 15 minutes.", priority: 4)
+        case .urgent:
+            message("Home server", title: "Disk almost full", body: "Volume 1 is at **94%**. The nightly snapshot may fail.", priority: 5,
+                    actions: [NtfyAction(action: "view", label: "Open dashboard", url: "https://example.com/storage")],
+                    tags: ["warning"], markdown: true)
         }
+    }
+
+    /// A chatty topic for Thread pictures: low, default with markdown + attachment, then high with actions (oldest first).
+    static func thread() -> [PopupContent] {
+        [message("nas-backup", title: "Nightly backup started", body: "Hyper Backup task **Photos** started on the NAS.",
+                 priority: 2, markdown: true, minutesAgo: 14),
+         message("nas-backup", title: "Backup finished", body: "Task **Photos**: 412 GB in 3 h 12 min, `0 errors`.", priority: 3,
+                 attachment: NtfyAttachment(name: "backup-2026-12-09.log", url: "https://example.com/backup.log", size: 14_336),
+                 markdown: true, minutesAgo: 2),
+         message("nas-backup", title: "Disk 2 temperature high", body: "58 °C on Disk 2, above the **55 °C** threshold.", priority: 4,
+                 actions: [NtfyAction(action: "view", label: "Open dashboard", url: "https://example.com/storage")],
+                 markdown: true)]
     }
 }

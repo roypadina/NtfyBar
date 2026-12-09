@@ -225,13 +225,13 @@ struct SafeOpenTests {
 struct AlertStylesConfigTests {
     @Test func defaultToTheLadder() throws {
         let c = try JSONDecoder().decode(Config.self, from: Data("{}".utf8))
-        #expect(PopupUrgency.allCases.map(c.alertStyle(for:)) == [.island, .capsule, .hairline, .hairline])
+        #expect(PopupUrgency.allCases.map(c.alertStyle(for:)) == [.thread, .thread, .thread, .hairline])
     }
 
     @Test func decodeLeniently() throws {
         let json = #"{"alertStyles":{"low":"hairline","default":"classic","bogus":"capsule","urgent":"capsule"}}"#
         let c = try JSONDecoder().decode(Config.self, from: Data(json.utf8))
-        #expect(PopupUrgency.allCases.map(c.alertStyle(for:)) == [.hairline, .capsule, .hairline, .capsule])
+        #expect(PopupUrgency.allCases.map(c.alertStyle(for:)) == [.hairline, .thread, .thread, .capsule])
         #expect(c.alertStyles.count == 2)
     }
 

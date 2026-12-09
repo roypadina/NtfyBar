@@ -76,11 +76,16 @@ final class PopupRenderTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         var html: [String] = []
         func popup(_ content: PopupContent, _ style: AlertStyle, open: Bool, attached: Bool = true, opaque: Bool = false,
-                   setup: (PopupState) -> Void = { _ in }) -> some View {
-            let state = PopupState(content, style: style)
-            state.attached = attached
-            setup(state)
-            return PopupView(state: state, perform: { _ in }, relayout: {}, forceOpen: open, forceOpaque: opaque)
+                   theme: PopupTheme = .nativeGlass, setup: (PopupState) -> Void = { _ in }) -> some View {
+            feed([content], style, open: open, attached: attached, opaque: opaque, theme: theme, setup: setup)
+        }
+        func feed(_ contents: [PopupContent], _ style: AlertStyle, open: Bool, attached: Bool = true, opaque: Bool = false,
+                  theme: PopupTheme = .nativeGlass, setup: (PopupState) -> Void = { _ in }) -> some View {
+            let feed = PopupFeed(contents.map { PopupState($0, style: style) })
+            feed.attached = attached
+            feed.items.forEach(setup)
+            return PopupView(feed: feed, perform: { _, _ in }, relayout: {}, forceOpen: open, forceOpaque: opaque)
+                .environment(\.popupTheme, theme)
         }
         func render(_ view: some View, _ name: String, dark: Bool, caption: String? = nil) throws -> (NSBitmapImageRep, CGSize) {
             let out = try Self.png(view, name: name, dark: dark, dir: dir)
@@ -99,14 +104,15 @@ final class PopupRenderTests: XCTestCase {
         html.append("<h2>A. Default ladder, as each popup first appears</h2><div class=\"row\">\(cells.joined())</div>")
 
         // B. Every style × case; compact styles closed (c) and open (x). Guard: the closed popup paints nothing outside its shape.
-        html.append("<h2>B. Every style × case</h2>")
+        html.append("<h2>B. Every style × case × theme</h2>")
+        for theme in PopupTheme.all {
         for style in AlertStyle.allCases {
             for u in PopupUrgency.allCases {
                 cells = []
                 for form in style.collapsed == nil ? ["x"] : ["c", "x"] {
                     for dark in [false, true] {
-                        let name = "\(style.rawValue)-\(u.rawValue)-\(form)-\(dark ? "dark" : "light")"
-                        let (rep, size) = try render(popup(PopupFixtures.content(u), style, open: form == "x"), name, dark: dark)
+                        let name = "\(theme.id == "nativeGlass" ? "" : theme.id + "-")\(style.rawValue)-\(u.rawValue)-\(form)-\(dark ? "dark" : "light")"
+                        let (rep, size) = try render(popup(PopupFixtures.content(u), style, open: form == "x", theme: theme), name, dark: dark)
                         if form == "c", let collapsed = style.collapsed {
                             let probe = style == .island ? CGPoint(x: style.inset + 10, y: collapsed.height + 50)
                                                          : CGPoint(x: size.width / 2, y: collapsed.height + 50)
@@ -117,9 +123,29 @@ final class PopupRenderTests: XCTestCase {
                         cells.append(figure(name, dark: dark, width: size.width))
                     }
                 }
-                html.append("<h3>\(style.rawValue) · \(u.rawValue)</h3><div class=\"row\">\(cells.joined())</div>")
+                html.append("<h3>\(theme.name) · \(style.rawValue) · \(u.rawValue)</h3><div class=\"row\">\(cells.joined())</div>")
             }
         }
+        }
+
+        // T. Thread: a chatty topic's feed, and a long one that scrolls (pinned to the newest).
+        cells = []
+        for theme in PopupTheme.all {
+            for dark in [false, true] {
+                let long = (0..<9).map { i -> PopupContent in
+                    var c = PopupFixtures.thread()[i % 3]
+                    c.key = "long-\(i)"
+                    return c
+                }
+                for (label, contents) in [("feed", PopupFixtures.thread()), ("scroll", long)] {
+                    let name = "\(theme.id == "nativeGlass" ? "" : theme.id + "-")thread-\(label)-\(dark ? "dark" : "light")"
+                    let (_, size) = try render(feed(contents, .thread, open: true, theme: theme), name, dark: dark)
+                    XCTAssertLessThanOrEqual(size.height, AlertStyle.threadMaxHeight + 1, name)
+                    cells.append(figure(name, dark: dark, width: size.width))
+                }
+            }
+        }
+        html.append("<h2>T. Thread</h2><div class=\"row\">\(cells.joined())</div>")
 
         // C. Hard content, open, in every style.
         html.append("<h2>C. Hard content, open</h2>")
@@ -154,19 +180,23 @@ final class PopupRenderTests: XCTestCase {
 
         // E. A stack placed by the real layout: Island (first, attached), Capsule, Hairline, a second Island (detached).
         cells = []
+        let compact: [([PopupContent], AlertStyle)] = [([PopupFixtures.content(.low)], .island), ([PopupFixtures.content(.normal)], .capsule),
+                                                      ([PopupFixtures.content(.urgent)], .hairline), ([PopupFixtures.content(.low)], .island)]
+        let ladder: [([PopupContent], AlertStyle)] = [([PopupFixtures.content(.urgent)], .hairline), (PopupFixtures.thread(), .thread)]
+        for (stackName, stack) in [("ladder", ladder), ("compact", compact)] {
         for position in PopupSettings.Position.allCases {
             for dark in [false, true] {
-                let contents: [(PopupContent, AlertStyle)] = [(PopupFixtures.content(.low), .island), (PopupFixtures.content(.normal), .capsule),
-                                                              (PopupFixtures.content(.urgent), .hairline), (PopupFixtures.content(.low), .island)]
-                let states = contents.map { c, s -> PopupState in
-                    var c = c
-                    c.position = position
-                    let st = PopupState(c, style: s)
-                    st.cardHeight = NSHostingView(rootView: PopupView(state: st, perform: { _ in }, relayout: {})).fittingSize.height - s.inset
+                let states = stack.map { cs, s -> PopupFeed in
+                    let st = PopupFeed(cs.map { c in
+                        var c = c
+                        c.position = position
+                        return PopupState(c, style: s)
+                    })
+                    st.cardHeight = NSHostingView(rootView: PopupView(feed: st, perform: { _, _ in }, relayout: {})).fittingSize.height - s.inset
                     return st
                 }
                 let canvas = CGRect(x: 0, y: 0, width: 1100, height: 560)
-                let items = states.map { PopupPanel.StackItem(position: $0.content.position, style: $0.style, visualHeight: $0.visualHeight,
+                let items = states.map { PopupPanel.StackItem(position: $0.lead.content.position, style: $0.style, visualHeight: $0.visualHeight,
                                                               cardHeight: $0.cardHeight) }
                 let layout = PopupPanel.stackFrames(items, visible: canvas, menuBarBottom: canvas.maxY)
                 for (st, l) in zip(states, layout) { st.attached = l.attached }
@@ -174,27 +204,31 @@ final class PopupRenderTests: XCTestCase {
                     Rectangle().fill(dark ? Color(white: 0.18) : Color(white: 0.86))
                     Rectangle().fill(Color.black.opacity(0.85)).frame(height: 24)  // the menu bar
                     ForEach(Array(zip(states, layout).enumerated()), id: \.offset) { _, pair in
-                        PopupView(state: pair.0, perform: { _ in }, relayout: {})
+                        PopupView(feed: pair.0, perform: { _, _ in }, relayout: {})
                             .frame(width: pair.1.frame.width, height: pair.1.frame.height)
                             .offset(x: pair.1.frame.minX, y: canvas.maxY - pair.1.frame.maxY + 24)
                     }
                 }
                 .frame(width: canvas.width, height: canvas.height + 24, alignment: .topLeading)
-                let name = "stack-\(position == .topCenter ? "center" : "right")-\(dark ? "dark" : "light")"
+                let name = "stack-\(stackName)-\(position == .topCenter ? "center" : "right")-\(dark ? "dark" : "light")"
                 try Self.png(view, size: CGSize(width: canvas.width, height: canvas.height + 24), name: name, dark: dark, dir: dir)
                 cells.append(figure(name, dark: dark, width: canvas.width))
             }
         }
-        html.append("<h2>E. A stack (Island, Capsule, Hairline, Island), as they first appear</h2><div class=\"row\">\(cells.joined())</div>")
+        }
+        html.append("<h2>E. Stacks: the default (urgent Hairline above a Thread), then Island, Capsule, Hairline, Island</h2><div class=\"row\">\(cells.joined())</div>")
 
         // F. The Increase Contrast / Reduce Transparency look.
         cells = []
+        for theme in PopupTheme.all {
         for style in AlertStyle.allCases {
             for dark in [false, true] {
-                let name = "hc-\(style.rawValue)-\(dark ? "dark" : "light")"
-                let (_, size) = try render(popup(PopupFixtures.content(.urgent), style, open: true, opaque: true), name, dark: dark)
+                let name = "\(theme.id == "nativeGlass" ? "" : theme.id + "-")hc-\(style.rawValue)-\(dark ? "dark" : "light")"
+                let contents = style == .thread ? PopupFixtures.thread() : [PopupFixtures.content(.urgent)]
+                let (_, size) = try render(feed(contents, style, open: true, opaque: true, theme: theme), name, dark: dark)
                 cells.append(figure(name, dark: dark, width: size.width))
             }
+        }
         }
         html.append("<h2>F. Increase Contrast (opaque)</h2><div class=\"row\">\(cells.joined())</div>")
 

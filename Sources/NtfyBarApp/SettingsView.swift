@@ -334,7 +334,7 @@ struct PopupStyleSection: View {
         } header: {
             Text("Popup style")
         } footer: {
-            FormFooter("Hairline is a flat card. Capsule is a one-line pill and Island is a dark tab under the menu bar; both stay small until you point at or click them. Popups without a priority, like a plugin's, follow their colour: warning counts as High, critical as Urgent.")
+            FormFooter("Thread gathers a topic's messages in one panel of chat bubbles. Hairline is a flat card. Capsule is a one-line pill and Island a dark tab under the menu bar; both stay small until you point at or click them. Popups without a priority, like a plugin's, follow their colour: warning counts as High, critical as Urgent.")
         }
     }
 
@@ -352,6 +352,7 @@ struct PopupStyleSection: View {
         case .hairline: "Hairline"
         case .capsule: "Capsule"
         case .island: "Island"
+        case .thread: "Thread"
         }
     }
 }
