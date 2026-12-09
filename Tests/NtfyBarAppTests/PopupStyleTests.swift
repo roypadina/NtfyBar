@@ -61,14 +61,14 @@ final class PopupStyleTests: XCTestCase {
         XCTAssertEqual(thread.lead.content.title, "Parcel at the front door", "newest last")
     }
 
-    /// One Thread panel, grouped by topic: oldest first in a group, the group with the newest message last.
+    /// One Thread panel, grouped by topic: newest first in a group, the group with the newest message last.
     func test_threadGroups() {
         func card(_ group: String) -> PopupCard {
             PopupCard(id: UUID().uuidString, title: "", meta: group, group: group, stateSymbol: "bell", level: .info, actions: [])
         }
         let groups = PopupCardView<EmptyView>.threadGroups(["a", "b", "a", "c", "b"].map(card))
         XCTAssertEqual(groups.map(\.id), ["a", "c", "b"])
-        XCTAssertEqual(groups.map(\.indices), [[0, 2], [3], [1, 4]])
+        XCTAssertEqual(groups.map(\.indices), [[2, 0], [3], [4, 1]])
     }
 
     /// Thread grows with its feed up to `threadMaxHeight`, then scrolls.
