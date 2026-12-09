@@ -182,7 +182,7 @@ enum PopupPanel {
     }
 
     private static func front(_ i: Int) {
-        active[i].panel.orderFrontRegardless()
+        if active[i].feed.shown { active[i].panel.orderFrontRegardless() }  // a hidden one waits for relayout
         if active[i].feed.style == .thread { keepCardsOnTop() }
         restartTimer(at: i)
         relayout()
@@ -297,6 +297,7 @@ enum PopupPanel {
                 entry.panel.orderFrontRegardless()
                 reshown = true
             } else {
+                entry.feed.hovering = false  // the pointer can't leave a hidden panel; its timeout must count again later
                 entry.panel.orderOut(nil)  // back when there is room; closed for good only by remove(at:)
             }
         }
@@ -483,7 +484,7 @@ struct PopupView: View {
             }
             if let attachment = c.attachment {
                 if let url = attachment.url {
-                    Link(destination: url) { Label(attachment.label, systemImage: "paperclip") }.font(theme.metaFont).tint(theme.link)
+                    Link(destination: url) { Label(attachment.label, systemImage: "paperclip").foregroundStyle(theme.link) }.font(theme.metaFont)
                 } else {
                     Label(attachment.label, systemImage: "paperclip").font(theme.metaFont).foregroundStyle(theme.secondaryInk)
                 }
@@ -499,14 +500,13 @@ struct PopupView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Group {
                     if markdown, let md = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
-                        Text(md)
+                        Text(Self.linked(md, theme.link))
                     } else {
                         Text(verbatim: text)
                     }
                 }
                 .font(theme.bodyFont)
                 .foregroundStyle(theme.ink)
-                .tint(theme.link)  // markdown links
                 .lineLimit(state.expanded ? nil : 8)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
@@ -515,7 +515,7 @@ struct PopupView: View {
                         state.expanded.toggle()
                         DispatchQueue.main.async { relayout() }
                     }
-                    .buttonStyle(.link).font(theme.metaFont).tint(theme.link)
+                    .buttonStyle(.plain).font(theme.metaFont).foregroundStyle(theme.link)
                 }
             }
         case let .keyValue(rows):
@@ -536,6 +536,15 @@ struct PopupView: View {
             Text(text).font(theme.badgeFont).foregroundStyle(theme.ink).padding(.horizontal, 8).padding(.vertical, 3)
                 .background(Capsule().fill(signal.opacity(0.18)))
         }
+    }
+}
+
+extension PopupView {
+    /// Links drawn in the theme's link colour (Text ignores .tint for them on macOS).
+    static func linked(_ text: AttributedString, _ color: Color) -> AttributedString {
+        var text = text
+        for run in text.runs where run.link != nil { text[run.range].foregroundColor = color }
+        return text
     }
 }
 

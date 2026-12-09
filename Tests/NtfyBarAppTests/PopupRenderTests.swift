@@ -43,7 +43,7 @@ final class PopupRenderTests: XCTestCase {
     // MARK: fixtures beyond the four cases
 
     private static func worst() -> PopupContent {
-        let body = (1...12).map { "Line \($0): **step \($0)** of the nightly job finished in \($0 * 7) s on host build-\($0)." }.joined(separator: "\n")
+        let body = (1...12).map { "Line \($0): **step \($0)** of the nightly job finished in \($0 * 7) s on host build-\($0)." }.joined(separator: "\n") + "\nRunbook: [restart steps](https://example.com/runbook)."
         return PopupFixtures.message(
             "Production deploys · eu-west", title: "Release 4.18.0 rolled out to every region, but two canary checks need a second look before tomorrow",
             body: body, priority: 5, click: "https://example.com/releases/4.18.0",
