@@ -6,6 +6,21 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-09
+
+### Added
+- Four popup styles. **Thread** gathers messages in one panel of chat bubbles, grouped by topic, newest first, with markdown, attachments and buttons intact; × dismisses them all. **Hairline** is a flat card. **Capsule** is a one-line pill and **Island** a dark tab under the menu bar; both stay small until you point at or click them.
+- Settings › General › Popup style: pick a style for each priority, with Preview and Restore Defaults. Popups without a priority, like a plugin's, follow their colour: warning counts as High, critical as Urgent.
+- VoiceOver announces each new popup.
+
+### Changed
+- By default, min, low and default messages join the Thread; high and urgent ones pop up on their own as a Hairline card.
+- A popup that opens when you point at it pushes the popups below it down instead of covering them. When the stack fills the screen, further popups wait, hidden, until there is room; their timeout waits too.
+- Popups have a new look, with text contrast of at least 4.5:1, and honour Increase Contrast, Reduce Transparency and Reduce Motion.
+
+### Removed
+- The popup's keyboard shortcuts (Return, 1–3, ⌘C, Esc). Use its buttons; the bell's menu still has Dismiss All Popups.
+
 ## [1.10.0] - 2026-12-07
 
 ### Added

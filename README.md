@@ -33,7 +33,7 @@ a copy to the clipboard, a shell command, or rules and plugins.
 
 - **Topics on ntfy.sh or your own server** — several servers, with username/password or access-token sign-in. Live streaming with automatic reconnect; messages sent while your Mac was asleep or offline are fetched and summed up in one notification instead of a flood.
 - **Per topic, one plan by priority:** nothing, a macOS notification, NtfyBar's popup or a plugin card, how long it stays, which sound — plus copy to clipboard, download attachments (and copy the file, e.g. a shared photo; popup buttons Copy file · Download · Open folder), run your own shell command.
-- **Popups that don't get missed** — float above your windows (optionally above full-screen apps) without stealing focus, stack neatly, show priority as colour *and* icon *and* word, render markdown, and carry the message's own action buttons (open a link, send an HTTP request). Urgent ones can stay until you dismiss them (Close the popup after: Stays).
+- **Popups that don't get missed** — four styles, picked per priority (Settings › General › Popup style, with Preview): **Thread** gathers min, low and default messages in one panel of chat bubbles, grouped by topic; **Hairline** cards pop up on their own for high and urgent ones; **Capsule** and **Island** stay small until you point at them. Popups float above your windows (optionally above full-screen apps) without stealing focus, show priority as colour *and* icon *and* word, render markdown, and carry the message's own action buttons (open a link, send an HTTP request). Urgent ones can stay until you dismiss them (Close the popup after: Stays).
 - **Rules** — exceptions to a plan: when a message matches (priority, text, regex, tags, JSON, …) also or instead do something (popup, copy, open a URL, run a command or Shortcut, publish a reply, play a sound). Edit them in Settings or in `rules.json`.
 - **Plugins** — JavaScript conditions, actions and popups in a sandbox with permissions you approve one by one ([marketplace](https://github.com/roypadina/NtfyBar-Plugins)).
 - **Global shortcuts per topic** — copy the topic's newest message from anywhere (e.g. ⌃⌥⇧⌘S for the latest SMS), or run your command on it and copy what it prints (e.g. just the 2FA code).
@@ -138,11 +138,20 @@ Removing a rule or a server, or uninstalling a plugin, asks first.
   text up to 1 MB — how long text arrives from NtfyBar or the ntfy app) is copied and shown as text,
   not as a file. Any other `.txt` stays a file.
 
-### Popup keys
+### Popup styles
 
-Once you click into a popup: **Return** = the highlighted button, **1**–**3** = the first buttons,
-**⌘C** = copy the message, **Esc** = dismiss. Buttons that come from the message itself show ↗ (opens
-a link) or ⇄ (sends a request) and their target when you hover.
+Settings › General › Popup style picks a style for each priority; **Preview** shows a sample and
+**Restore Defaults** brings back the default: min, low and default messages join the **Thread**, high and
+urgent ones pop up alone as a **Hairline** card. The Thread is one panel for every topic, newest first; its ×
+dismisses all of them. **Capsule** (a one-line pill) and **Island** (a dark tab under the menu bar) open
+when you point at or click them. Popups without a priority, like a plugin's, follow their colour: warning
+counts as High, critical as Urgent.
+
+<p align="center"><img src="docs/screenshots/thread.png" width="520" alt="The Thread: a home and a nas-backup topic in one panel, each message a chat bubble with its time, text, attachment and buttons"></p>
+
+Popups have no keyboard shortcuts: use their buttons, or **Dismiss All Popups** in the bell's menu.
+Buttons that come from the message itself show ↗ (opens a link) or ⇄ (sends a request) and their target
+when you hover.
 
 ### Commands
 

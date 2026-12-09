@@ -220,3 +220,34 @@ struct SafeOpenTests {
                       "x-apple.systempreferences:com.apple.preference.security", "ftp://x.example", "https://", "", "  "])
     func rejects(_ s: String) { #expect(SafeOpen.url(s) == nil) }
 }
+
+@Suite("Popup styles config")
+struct AlertStylesConfigTests {
+    @Test func defaultToTheLadder() throws {
+        let c = try JSONDecoder().decode(Config.self, from: Data("{}".utf8))
+        #expect(PopupUrgency.allCases.map(c.alertStyle(for:)) == [.thread, .thread, .hairline, .hairline])
+    }
+
+    @Test func decodeLeniently() throws {
+        let json = #"{"alertStyles":{"low":"hairline","default":"classic","bogus":"capsule","urgent":"capsule"}}"#
+        let c = try JSONDecoder().decode(Config.self, from: Data(json.utf8))
+        #expect(PopupUrgency.allCases.map(c.alertStyle(for:)) == [.hairline, .thread, .hairline, .capsule])
+        #expect(c.alertStyles.count == 2)
+    }
+
+    @Test func wrongTypeKeepsTheRestOfTheConfig() throws {
+        let c = try JSONDecoder().decode(Config.self, from: Data(#"{"alertStyles":"island","launchAtLogin":false}"#.utf8))
+        #expect(c.alertStyles.isEmpty)
+        #expect(c.launchAtLogin == false)
+    }
+
+    @Test func roundTripAsAnObject() throws {
+        var c = Config()
+        c.alertStyles = [.normal: .island, .urgent: .capsule]
+        let data = try ConfigStore.encoder.encode(c)
+        #expect(try ConfigStore.decoder.decode(Config.self, from: data) == c)
+        let text = String(decoding: data, as: UTF8.self)
+        #expect(text.contains(#""alertStyles" : {"#))
+        #expect(text.contains(#""default" : "island""#))
+    }
+}

@@ -14,7 +14,7 @@ swiftc -swift-version 6 -Onone -parse-as-library -module-name NtfyBarCore -emit-
   -emit-library -static -o "$BUILD/libNtfyBarCore.a" $(find "$APP/Sources/NtfyBarCore" -name '*.swift' | sort)
 swiftc -swift-version 5 -parse-as-library -O -I "$BUILD" -L "$BUILD" -lNtfyBarCore -licucore -o "$BUILD/demo" \
   "$KIT/DemoKit.swift" "$HERE/scene.swift" \
-  "$APP/Sources/NtfyBarApp/PopupPanel.swift" "$APP/Sources/NtfyBarApp/Theme.swift" "$APP/Sources/NtfyBarApp/Components.swift"
+  "$APP/Sources/NtfyBarApp/PopupPanel.swift" "$APP/Sources/NtfyBarApp/PopupStyles.swift" "$APP/Sources/NtfyBarApp/PopupTheme.swift" "$APP/Sources/NtfyBarApp/Theme.swift" "$APP/Sources/NtfyBarApp/Components.swift"
 rm -rf "$BUILD/frames"
 NTFYBAR_ASSETS="$APP/Assets/icons" \
   "$BUILD/demo" "$BUILD/frames" 30 -AppleLocale en_US -AppleLanguages "(en)"

@@ -39,10 +39,14 @@ enum GuideApp {
                   title: "Choose what each message does",
                   text: "Under When a message arrives, Show picks a macOS notification, NtfyBar's popup, both or nothing, then how long the popup stays and its sound. Handle important messages differently gives priority 4 and 5 their own plan.",
                   picture: "A topic's plan: notification and popup for 20 seconds, important messages stay with a sound.", art: .plan),
-        GuidePage(tour: "popup", introduced: "1.10.0",
+        GuidePage(tour: "popup", introduced: "1.10.0", updated: "1.11.0", changed: "Popups no longer have keyboard shortcuts; use their buttons.",
                   title: "Popups you can act on",
-                  text: "A popup floats above your windows without taking the focus and carries the message's own buttons; Stays keeps it until you dismiss it. Click into it, then press Return for the highlighted button, ⌘C to copy or Esc to dismiss.",
+                  text: "A popup floats above your windows without taking the focus and carries the message's own buttons; Stays keeps it until you dismiss it. Point at a small popup or click it to open it.",
                   picture: "An urgent popup from the Home topic with Open dashboard, Copy and Dismiss buttons.", art: .popup),
+        GuidePage(tour: "popup-style", introduced: "1.11.0",
+                  title: "Choose how popups look",
+                  text: "Min, low and default messages gather in one Thread of chat bubbles, grouped by topic; high and urgent ones pop up alone as a Hairline card. Settings › General › Popup style changes each priority.",
+                  picture: "An urgent Hairline card above a Thread with two topics, next to the Popup style settings.", art: .styleCases),
         GuidePage(tour: "shortcuts", introduced: "1.10.0",
                   title: "Shortcuts that work in any app",
                   text: "In Settings › Topics › Shortcuts, a topic can have Copy latest message, Run command on latest message and Send clipboard to this topic. Click Record Shortcut, then press the keys.",
@@ -63,12 +67,20 @@ enum GuideApp {
         GuidePage(news: "guide", introduced: "1.10.0",
                   title: "New: the NtfyBar Guide",
                   text: "A short guide walks through topics, popups, shortcuts, rules and History. Open it any time from NtfyBar Guide in the bell's menu, in About or in Settings › General.",
-                  picture: "The first page of the NtfyBar Guide.", art: .menuBar, guide: "menu-bar")
+                  picture: "The first page of the NtfyBar Guide.", art: .menuBar, guide: "menu-bar"),
+        GuidePage(news: "alert-styles", introduced: "1.11.0",
+                  title: "New alert styles",
+                  text: "Popups now come in four styles. Thread gathers messages in one panel of chat bubbles, grouped by topic. Hairline is a flat card; Capsule and Island stay small until you point at or click them.",
+                  picture: "A Thread with two topics beside an Island, a Capsule and a Hairline card.", art: .styles, guide: "popup-style"),
+        GuidePage(news: "style-per-case", introduced: "1.11.0",
+                  title: "A style for each case",
+                  text: "Min, low and default messages share one Thread; high and urgent ones still pop up alone. Change any priority in Settings › General › Popup style, with Preview and Restore Defaults.",
+                  picture: "An urgent Hairline card above a Thread with two topics, next to the Popup style settings.", art: .styleCases, guide: "popup-style")
     ]
 }
 
 /// One picture per page; a What's New page adds its case here and its view in `GuidePicture`.
-enum GuideArt: CaseIterable { case menuBar, topics, plan, popup, shortcuts, plugins, history }
+enum GuideArt: CaseIterable { case menuBar, topics, plan, popup, shortcuts, plugins, history, styles, styleCases }
 
 /// One page's picture: NtfyBar's own views (popup, History row, sidebar row, pill) with made-up, fixed data, or a
 /// drawn copy of a menu or form with the app's real labels. Never the user's config, inert, fits 512 × 250.
@@ -84,6 +96,8 @@ struct GuidePicture: View {
         case .shortcuts: shortcuts
         case .plugins: plugins
         case .history: history
+        case .styles: styles
+        case .styleCases: styleCases
         }
     }
 
@@ -204,6 +218,74 @@ struct GuidePicture: View {
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
     }
 
+    /// A real popup with made-up messages (several = a Thread), as it first appears (compact styles closed) or open;
+    /// transparent inset cropped, scaled, inert.
+    static func popup(_ contents: [PopupContent], style: AlertStyle, open: Bool = false, scale: CGFloat) -> some View {
+        let feed = PopupFeed(contents.map { PopupState($0, style: style) })
+        feed.attached = true
+        let view = PopupView(feed: feed, perform: { _, _ in }, relayout: {}, forceOpen: open)
+        let height = open || style.collapsed == nil
+            ? NSHostingView(rootView: view).fittingSize.height - style.inset  // the card, laid out open, without its inset
+            : style.collapsed!.height
+        return view
+            .padding(.horizontal, -style.inset).padding(.bottom, -style.inset)
+            .frame(width: AlertStyle.width, height: height, alignment: .top)
+            .scaleEffect(scale, anchor: .topLeading)
+            .frame(width: AlertStyle.width * scale, height: height * scale, alignment: .topLeading)
+            .allowsHitTesting(false)
+    }
+
+    static func popup(_ u: PopupUrgency, style: AlertStyle? = nil, open: Bool = false, scale: CGFloat) -> some View {
+        popup([PopupFixtures.content(u)], style: style ?? u.defaultStyle, open: open, scale: scale)
+    }
+
+    private func caption(_ text: String) -> some View {
+        // The theme's ink, not .secondary: the system style renders soft in these pictures.
+        Text(text).font(.system(size: 11, weight: .medium)).foregroundStyle(PopupTheme.nativeGlass.secondaryInk)
+    }
+
+    /// What's New hero: a Thread beside one popup in each other style as it first appears, each with its name.
+    private var styles: some View {
+        HStack(alignment: .top, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                caption("Thread · chat bubbles, grouped by topic")
+                Self.popup(PopupFixtures.thread(), style: .thread, scale: 0.44)
+            }
+            VStack(alignment: .leading, spacing: 9) {
+                ForEach([(AlertStyle.island, PopupUrgency.low, "a dark tab"), (.capsule, .normal, "a pill that opens"),
+                         (.hairline, .urgent, "a flat card")], id: \.0) { style, u, line in
+                    VStack(alignment: .leading, spacing: 4) {
+                        caption("\(PopupStyleSection.name(style)) · \(line)")
+                        Self.popup(u, style: style, scale: 0.42)
+                    }
+                }
+            }
+        }
+    }
+
+    /// The default ladder (high and urgent alone, the lower cases in one Thread) beside the real Popup style settings.
+    private var styleCases: some View {
+        HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                caption("High and urgent · Hairline, alone")
+                Self.popup(.urgent, scale: 0.3)
+                caption("Min, low and default · one Thread").padding(.top, 5)
+                Self.popup(PopupFixtures.thread(), style: .thread, scale: 0.3)
+            }
+            Form { PopupStyleSection(styles: .constant([:])) }  // the footer falls below the crop
+                .formStyle(.grouped)
+                .scrollDisabled(true)
+                .scrollContentBackground(.hidden)  // the section sits on the picture's own stage
+                .frame(width: 400, height: 262, alignment: .top)
+                .clipped()
+                .scaleEffect(0.66, anchor: .topLeading)
+                .frame(width: 400 * 0.66, height: 262 * 0.66, alignment: .topLeading)
+                .allowsHitTesting(false)
+        }
+        .padding(.leading, 12)  // off the picture's edge
+        .frame(maxWidth: 512)
+    }
+
     private var popup: some View {
         let m = Self.message(Self.home, "guide-popup", minutesAgo: 0, title: "Disk almost full",
                              body: "Volume 1 is at **94%**. The nightly snapshot may fail.", priority: 5, tags: ["warning"], read: false,
@@ -211,7 +293,7 @@ struct GuidePicture: View {
         var settings = PopupSettings()
         settings.showOpen = false
         let content = PopupContent.forMessage(PopupRequest(message: m, label: "Home", settings: settings))
-        return PopupView(state: PopupState(content), perform: { _ in }, relayout: {})
+        return PopupView(state: PopupState(content, style: .hairline))
             .scaleEffect(0.8)
             .frame(width: 420, height: 200)
     }

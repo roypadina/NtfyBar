@@ -80,6 +80,9 @@ struct GeneralTab: View {
                     }
                 }
             }
+            PopupStyleSection(styles: configBinding(engine, \.alertStyles)) {
+                PopupPanel.showPreview($0, styles: engine.config.alertStyles)
+            }
             Section {
                 Toggle("Cap the priority of messages NtfyBar sends", isOn: configBinding(engine, \.quietHours.enabled))
                 LabeledContent("Hours") {
@@ -118,6 +121,10 @@ struct GeneralTab: View {
             start = engine.config.quietHours.start
             end = engine.config.quietHours.end
             notifier.refreshAuthorization()
+        }
+        // Re-show an open preview with the new choice, in the case it was showing.
+        .onChange(of: engine.config.alertStyles) { _, styles in
+            if PopupPanel.isPreviewShowing { PopupPanel.showPreview(PopupPanel.lastPreview, styles: styles) }
         }
         .onChange(of: start) { _, _ in saveQuietHours() }
         .onChange(of: end) { _, _ in saveQuietHours() }
@@ -297,3 +304,56 @@ struct AboutTab: View {
         .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
+
+/// Settings › General › Popup style: one style per priority case, each with Preview, and Restore Defaults.
+/// Takes a binding, not the engine, so tests and Guide pictures never touch the real config.
+struct PopupStyleSection: View {
+    @Binding var styles: [PopupUrgency: AlertStyle]
+    var preview: (PopupUrgency) -> Void = { _ in }
+
+    var body: some View {
+        Section {
+            ForEach(PopupUrgency.allCases, id: \.self) { u in
+                LabeledContent(Self.label(u)) {
+                    HStack(spacing: 8) {
+                        Picker(Self.label(u), selection: Binding(get: { styles[u] ?? u.defaultStyle }, set: { styles[u] = $0 })) {
+                            ForEach(AlertStyle.allCases, id: \.self) { Text(Self.name($0)).tag($0) }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                        Button("Preview") { preview(u) }
+                            .help("Show a sample \(Self.label(u).lowercased()) popup")
+                    }
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Restore Defaults") { styles = [:] }
+                    .disabled(PopupUrgency.allCases.allSatisfy { (styles[$0] ?? $0.defaultStyle) == $0.defaultStyle })
+            }
+        } header: {
+            Text("Popup style")
+        } footer: {
+            FormFooter("Thread gathers messages in one panel of chat bubbles, grouped by topic. Hairline is a flat card. Capsule is a one-line pill and Island a dark tab under the menu bar; both stay small until you point at or click them. Popups without a priority, like a plugin's, follow their colour: warning counts as High, critical as Urgent.")
+        }
+    }
+
+    static func label(_ u: PopupUrgency) -> String {
+        switch u {
+        case .low: "Low and min priority"
+        case .normal: "Default priority"
+        case .high: "High priority"
+        case .urgent: "Urgent priority"
+        }
+    }
+
+    static func name(_ style: AlertStyle) -> String {
+        switch style {
+        case .hairline: "Hairline"
+        case .capsule: "Capsule"
+        case .island: "Island"
+        case .thread: "Thread"
+        }
+    }
+}
+

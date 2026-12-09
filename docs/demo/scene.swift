@@ -1,4 +1,4 @@
-// NtfyBar demo: the real PopupView (PopupPanel.swift + Theme.swift + Components.swift, compiled unchanged) fed by the real Core
+// NtfyBar demo: the real PopupView (PopupPanel.swift + PopupStyles.swift + PopupTheme.swift + Theme.swift + Components.swift, compiled unchanged) fed by the real Core
 // (PopupContent.forMessage, StatusSummary.line) with fake data. Menu rows are copied verbatim from MenuContent in NtfyBarApp.swift;
 // the bell is the app's own template glyph (Assets/icons/menubar@2x.png) plus the unread count, as MenuBarLabel draws them.
 import AppKit
@@ -156,14 +156,14 @@ extension Canvas {
 // MARK: - geometry helpers
 
 private let W = Demo.size.width, H = Demo.size.height
-@MainActor private var popupOrigin: CGPoint { CGPoint(x: W / 2 - PopupPanel.width / 2, y: Demo.barHeight + 12) }  // PopupPanel.frame(for:): top centre, 12 pt margin under the bar
+@MainActor private var popupOrigin: CGPoint { CGPoint(x: W / 2 - AlertStyle.width / 2, y: Demo.barHeight + 12) }  // PopupPanel.stackFrames: top centre, 12 pt margin under the bar
 private let terminalSize = CGSize(width: 470, height: 128)
 private let terminalOrigin = CGPoint(x: W * 0.07, y: H * 0.56)
 
 @MainActor private func popupImage(flashed: String? = nil) -> CGImage {
     let state = PopupState(PopupContent.forMessage(PopupRequest(message: arrived, label: "Backups", settings: backups.popup.settings(timeoutSec: backups.band(5).timeoutSec))))
     state.flashed = flashed
-    return renderView(PopupView(state: state, perform: { _ in }, relayout: {}))!
+    return renderView(PopupView(state: state))!  // priority 5: the urgent Hairline card
 }
 
 /// Rect (canvas points, relative to the popup image) of the first prominent (accent-filled) button: the Open button. The row is Open, Copy, <spacer>, Dismiss.
@@ -174,7 +174,7 @@ private func prominentButton(_ img: CGImage) -> CGRect {
                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
     var minX = w, maxX = -1, minY = h, maxY = -1
-    for y in h / 2..<h { for x in 0..<w where x > w / 20 {  // button row = lower half (the header's "Urgent" text and icon share the red); skip the 4 pt signal rim at the left edge
+    for y in h / 2..<h { for x in 0..<w where x > w / 20 {  // button row = lower half (the header's "Urgent" text and icon share the red)
         let i = (y * w + x) * 4
         // Theme.critical dark = (1.00, 0.35, 0.31)
         if px[i + 3] > 250, px[i] > 235, px[i + 1] > 70, px[i + 1] < 110, px[i + 2] > 60, px[i + 2] < 100 { minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y) }
@@ -188,9 +188,9 @@ private func prominentButton(_ img: CGImage) -> CGRect {
     let terminalTyped = captureWindow(TerminalView(ran: false), size: terminalSize, title: "demo — -zsh — 58×6")!
     let terminalRan = captureWindow(TerminalView(ran: true), size: terminalSize, title: "demo — -zsh — 58×6")!
 
-    // Popup buttons: Open (prominent, found by colour) first, Copy 8 pt after it, Dismiss right-aligned (PopupView.buttonRow, padding 18).
+    // Hairline's button row: Open (prominent, found by colour) first, Copy 8 pt after it, Dismiss right-aligned (card padding 18).
     let open = prominentButton(popup).offsetBy(dx: popupOrigin.x, dy: popupOrigin.y)
-    func buttonWidth(_ text: String) -> CGFloat { ceil((text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold)]).width) + 28 }  // Theme.button, padding 14
+    func buttonWidth(_ text: String) -> CGFloat { ceil((text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium)]).width) + 16 }  // plain button: 13 medium, padding 8
     let copyCenter = CGPoint(x: open.maxX + 8 + buttonWidth("Copy") / 2, y: open.midY)
     let dismissCenter = CGPoint(x: popupOrigin.x + CGFloat(popup.width) / Demo.scale - 18 - buttonWidth("Dismiss") / 2, y: open.midY)
 
@@ -213,7 +213,7 @@ private func prominentButton(_ img: CGImage) -> CGRect {
     }
     func slide(_ c: Canvas, _ image: CGImage, t: Double, appear: Double) {  // PopupPanel.show: 0.28 s ease-out, 14 pt rise
         let s = easeOut(ramp(t, appear, appear + 0.28))
-        if s > 0 { c.panel(image, at: CGPoint(x: popupOrigin.x, y: popupOrigin.y - 14 * (1 - s)), radius: Theme.panelRadius, alpha: CGFloat(s)) }
+        if s > 0 { c.panel(image, at: CGPoint(x: popupOrigin.x, y: popupOrigin.y - 14 * (1 - s)), radius: PopupTheme.nativeGlass.hairlineRadius, alpha: CGFloat(s)) }
     }
 
     // 1. the script: one curl, Return at 1.5 s
@@ -244,7 +244,7 @@ private func prominentButton(_ img: CGImage) -> CGRect {
         _ = drawBar(c, unread: dismissed ? 0 : 1)
         desktop(c, ran: true)
         let gone = ramp(t, 2.30, 2.45)
-        if gone < 1 { c.panel(t >= 0.95 && t < 2.45 ? popupCopied : popup, at: popupOrigin, radius: Theme.panelRadius, alpha: CGFloat(1 - gone)) }
+        if gone < 1 { c.panel(t >= 0.95 && t < 2.45 ? popupCopied : popup, at: popupOrigin, radius: PopupTheme.nativeGlass.hairlineRadius, alpha: CGFloat(1 - gone)) }
         let click = path3.click(t)
         c.cursor(at: path3.position(t), alpha: CGFloat(ramp(t, 0.0, 0.25) * (1 - ramp(t, 2.55, 2.80))), press: click.press, pulse: click.pulse)
         return c.image

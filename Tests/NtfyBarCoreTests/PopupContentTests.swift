@@ -91,4 +91,16 @@ struct PopupContentTests {
         #expect(c.key == "flood-\(topicId.uuidString)" && c.title == "7 more messages" && c.timeoutSec == 0)
         #expect(c.buttons.map(\.action) == [.showHistory, .dismiss])
     }
+
+    @Test func urgencyFromPriorityThenAccent() {
+        for (p, u) in [(0, PopupUrgency.low), (1, .low), (2, .low), (3, .normal), (4, .high), (5, .urgent), (9, .urgent)] {
+            #expect(PopupUrgency.of(priority: p, accent: .critical) == u)
+        }
+        #expect(PopupUrgency.of(priority: nil, accent: .info) == .normal)
+        #expect(PopupUrgency.of(priority: nil, accent: .success) == .normal)
+        #expect(PopupUrgency.of(priority: nil, accent: .warning) == .high)
+        #expect(PopupUrgency.of(priority: nil, accent: .critical) == .urgent)
+        #expect(PopupContent.flood(topicId: topicId, label: "Builds", count: 7).urgency == .high)
+        #expect(PopupContent.forMessage(request(priority: 5)).urgency == .urgent)
+    }
 }
