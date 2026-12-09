@@ -25,7 +25,7 @@ final class EffectPerformer {
             case let .popup(request):
                 showPopup(request, playSound: false)
             case let .pluginPopup(request):
-                PopupPanel.show(request.content) { [weak self] button, state in self?.handle(button, in: state) }
+                PopupPanel.show(request.content, style: style(request.content)) { [weak self] button, state in self?.handle(button, in: state) }
             case let .summaryPopup(topicId, label, count):
                 showSummaryPopup(topicId: topicId, label: label, count: count)
             case let .copy(text):
@@ -107,11 +107,15 @@ final class EffectPerformer {
         if playSound, let sound = request.settings.sound(forPriority: request.message.priority) {
             NSSound(named: NSSound.Name(sound))?.play()
         }
-        PopupPanel.show(content) { [weak self] button, state in self?.handle(button, in: state) }
+        PopupPanel.show(content, style: style(content)) { [weak self] button, state in self?.handle(button, in: state) }
     }
 
+    /// Resolved once, when the popup opens.
+    private func style(_ content: PopupContent) -> AlertStyle { model.engine.config.alertStyle(for: content.urgency) }
+
     func showSummaryPopup(topicId: UUID, label: String, count: Int) {
-        PopupPanel.show(PopupContent.flood(topicId: topicId, label: label, count: count)) { [weak self] button, state in
+        let content = PopupContent.flood(topicId: topicId, label: label, count: count)
+        PopupPanel.show(content, style: style(content)) { [weak self] button, state in
             self?.handle(button, in: state)
         }
     }

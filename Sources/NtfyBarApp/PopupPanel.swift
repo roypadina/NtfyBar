@@ -2,9 +2,9 @@ import AppKit
 import NtfyBarCore
 import SwiftUI
 
-/// A borderless nonactivating NSPanel can never become key by default, which kills keyboard
-/// shortcuts on its buttons. Overriding canBecomeKey fixes that WITHOUT calling makeKey ourselves —
-/// no focus stealing. Keys only work once the user has clicked into the panel.
+/// A borderless nonactivating NSPanel can never become key by default. Overriding canBecomeKey lets a click make it
+/// key WITHOUT calling makeKey ourselves — no focus stealing. Key holds a compact popup open. The popup has no
+/// keyboard shortcuts (Roy): the menu bar menu (Recent, History…, Dismiss All Popups) is the keyboard path.
 private final class KeyablePanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
@@ -12,19 +12,39 @@ private final class KeyablePanel: NSPanel {
 @MainActor
 final class PopupState: ObservableObject {
     @Published var content: PopupContent
-    @Published var expanded = false
-    @Published var hovering = false
-    @Published var flashed: String?  // button id that just succeeded (Copied ✓ / Sent ✓)
+    /// Resolved once at show time; in-place updates (flood count, plugin reply) keep it.
+    // shortcut: a Settings change applies to the next popup, not to open ones.
+    let style: AlertStyle
+    @Published var expanded = false  // "Show more" on a long body
+    @Published var hovering = false  // pointer over the visible card (0.3 s exit delay); the timeout pauses on it
+    @Published var isKey = false     // clicked into: holds a compact popup open
+    @Published var attached = false  // Island only: hugs the menu bar (first in its column)
+    @Published var flashed: String?  // button id that just succeeded (Copied ✓ / Done ✓)
     @Published var failed: String?
+    /// Open card height, set by the panel after measuring.
+    var cardHeight: CGFloat = 0
+    var hoverGeneration = 0
+    var raise: () -> Void = {}
+    var observers: [NSObjectProtocol] = []
 
-    init(_ content: PopupContent) {
+    init(_ content: PopupContent, style: AlertStyle? = nil) {
         self.content = content
+        self.style = style ?? content.urgency.defaultStyle
+    }
+
+    /// Open without the pointer, so the stack reserves the full height.
+    var pinnedOpen: Bool { isKey || failed != nil }
+
+    /// Height the stack reserves: closed unless pinned open (a hover-opened popup overlaps the one below and is raised).
+    var visualHeight: CGFloat {
+        guard let collapsed = style.collapsed, !pinnedOpen else { return cardHeight }
+        return collapsed.height
     }
 }
 
-/// Floating, non-activating popups (MeetAlert AlertPanel mechanics): shown with
-/// orderFrontRegardless (never steals focus), stacked under the menu bar on the mouse's screen,
-/// reflowed on dismiss, closed with `contentView = nil; close()` (orderOut leaks hosting views).
+/// Floating, non-activating popups (MeetAlert AlertPanel mechanics): shown with orderFrontRegardless (never steals
+/// focus), stacked under the menu bar on the mouse's screen, reflowed on dismiss, closed with
+/// `contentView = nil; close()` (orderOut leaks hosting views).
 @MainActor
 enum PopupPanel {
     typealias Perform = (PopupContent.Button, PopupState) -> Void
@@ -37,16 +57,31 @@ enum PopupPanel {
     }
 
     private static var active: [Entry] = []
-    static let width: CGFloat = 520
     private static let gap: CGFloat = 10
     private static let margin: CGFloat = 12
+    private static let previewKey = "preview"
+    private(set) static var lastPreview: PopupUrgency = .normal
 
     static var count: Int { active.count }
+    static var isPreviewShowing: Bool { active.contains { $0.key == previewKey } }
 
-    static func show(_ content: PopupContent, perform: @escaping Perform) {
+    /// Settings › Popup style: a made-up popup for `urgency` whose buttons only close it. Nothing opens, copies or sends;
+    /// no sound, no announcement, no timeout.
+    static func showPreview(_ urgency: PopupUrgency, styles: [PopupUrgency: AlertStyle]) {
+        dismiss(key: previewKey)
+        lastPreview = urgency
+        var content = PopupFixtures.content(urgency)
+        content.key = previewKey
+        content.timeoutSec = 0
+        content.level = .floating
+        content.position = .topCenter
+        show(content, style: styles[urgency] ?? urgency.defaultStyle, announce: false) { _, state in dismiss(state) }
+    }
+
+    static func show(_ content: PopupContent, style: AlertStyle, announce: Bool = true, perform: @escaping Perform) {
         SupportPanel.interrupt()  // a Ko-fi card still open counts as "Ask me in 2 weeks"
         if let i = active.firstIndex(where: { $0.key == content.key }) {
-            active[i].state.content = content  // e.g. flood counter, plugin reply
+            active[i].state.content = content  // e.g. flood counter, plugin reply; the style stays
             active[i].panel.orderFrontRegardless()
             restartTimer(at: i)
             relayout()
@@ -56,17 +91,23 @@ enum PopupPanel {
         guard let screen = screenUnderMouse() else {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(30))
-                show(content, perform: perform)
+                show(content, style: style, announce: announce, perform: perform)
             }
             return
         }
-        let state = PopupState(content)
-        let panel = makePanel(level: content.level)
+        let state = PopupState(content, style: style)
+        let panel = makePanel(level: content.level, style: style)
+        state.raise = { [weak panel] in panel?.orderFrontRegardless() }
+        state.observers = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: panel, queue: .main) { [weak state] note in
+                MainActor.assumeIsolated { state?.isKey = note.name == NSWindow.didBecomeKeyNotification }
+            }
+        }
         panel.contentView = NSHostingView(rootView: PopupView(state: state, perform: { perform($0, state) },
                                                               relayout: { relayout() }))
-        let size = fittingSize(panel)
+        measure(panel, state)
         active.append(Entry(key: content.key, panel: panel, state: state))
-        let final = frame(for: active.count - 1, size: size, screen: screen)
+        let final = frames(on: screen)[active.count - 1]
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         panel.alphaValue = 0
         panel.setFrame(reduce ? final : final.offsetBy(dx: 0, dy: 14), display: false)
@@ -78,6 +119,11 @@ enum PopupPanel {
             panel.animator().setFrame(final, display: true)
         }
         restartTimer(at: active.count - 1)
+        // The panel never takes VoiceOver focus (non-activating, app never active): speak it (A11Y-6).
+        if announce {
+            let word = content.priority.map { PopupContent.priorityInfo($0).word + ": " } ?? ""
+            AccessibilityNotification.Announcement("\(word)\(content.header): \(content.title)").post()
+        }
     }
 
     static func dismiss(key: String) {
@@ -94,12 +140,12 @@ enum PopupPanel {
         while !active.isEmpty { remove(at: 0, animated: false) }
     }
 
-    private static func makePanel(level: PopupSettings.Level) -> NSPanel {
-        let panel = KeyablePanel(contentRect: NSRect(x: 0, y: 0, width: width, height: 120),
+    private static func makePanel(level: PopupSettings.Level, style: AlertStyle) -> NSPanel {
+        let panel = KeyablePanel(contentRect: NSRect(x: 0, y: 0, width: AlertStyle.width + 2 * style.inset, height: 120),
                                  styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false  // Swift owns it via `active`
         panel.isFloatingPanel = true
-        panel.hasShadow = true
+        panel.hasShadow = style.inset == 0  // compact styles draw their own shadow inside the transparent inset
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hidesOnDeactivate = false
@@ -134,6 +180,7 @@ enum PopupPanel {
     private static func remove(at i: Int, animated: Bool = true) {
         let entry = active.remove(at: i)
         entry.timer?.cancel()
+        entry.state.observers.forEach(NotificationCenter.default.removeObserver)
         let panel = entry.panel
         let finish = {
             // close, not orderOut: a hidden panel keeps rendering forever (MeetAlert CPU leak)
@@ -152,26 +199,25 @@ enum PopupPanel {
         })
     }
 
-    private static func fittingSize(_ panel: NSPanel) -> NSSize {
-        guard let view = panel.contentView else { return NSSize(width: width, height: 120) }
+    /// The card is always laid out open (compact styles only hide part of it), so this is the open height.
+    private static func measure(_ panel: NSPanel, _ state: PopupState) {
+        guard let view = panel.contentView else { return }
         view.layoutSubtreeIfNeeded()
-        let size = view.fittingSize
         let maxHeight = (screenUnderMouse()?.visibleFrame.height ?? 800) * 0.8
-        return NSSize(width: width, height: min(max(size.height, 60), maxHeight))
+        state.cardHeight = min(max(view.fittingSize.height - state.style.inset, 40), maxHeight)
     }
 
     // shortcut: reflow moves every open popup onto the mouse's current screen — right for the
     // common case (one screen of popups); per-popup screens if multi-display stacks matter.
     static func relayout() {
         guard let screen = screenUnderMouse() else { return }
+        for entry in active { measure(entry.panel, entry.state) }
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let rects = frames(on: screen)
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = reduce ? 0 : 0.2
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            for i in active.indices {
-                let size = fittingSize(active[i].panel)
-                active[i].panel.animator().setFrame(frame(for: i, size: size, screen: screen), display: true)
-            }
+            for (entry, rect) in zip(active, rects) { entry.panel.animator().setFrame(rect, display: true) }
         }
     }
 
@@ -180,18 +226,54 @@ enum PopupPanel {
         return NSScreen.screens.first { $0.frame.contains(location) } ?? NSScreen.main ?? NSScreen.screens.first
     }
 
-    /// Stacks downward from the top of the visible frame, per position column; a popup that would
-    /// fall off the bottom sits at the lowest fully visible spot instead.
-    private static func frame(for index: Int, size: NSSize, screen: NSScreen) -> NSRect {
-        let vf = screen.visibleFrame
-        let position = active[index].state.content.position
-        var top = vf.maxY - margin
-        for j in 0..<index where active[j].state.content.position == position {
-            top -= active[j].panel.frame.height + gap
+    /// Lays out every open popup and marks which Islands hug the menu bar.
+    private static func frames(on screen: NSScreen) -> [NSRect] {
+        let items = active.map { StackItem(position: $0.state.content.position, style: $0.state.style,
+                                           visualHeight: $0.state.visualHeight, cardHeight: $0.state.cardHeight) }
+        let menuBarBottom = min(screen.visibleFrame.maxY, screen.frame.maxY - screen.safeAreaInsets.top)
+        let layout = stackFrames(items, visible: screen.visibleFrame, menuBarBottom: menuBarBottom)
+        for (entry, l) in zip(active, layout) where entry.state.attached != l.attached { entry.state.attached = l.attached }
+        return layout.map(\.frame)
+    }
+
+    struct StackItem {
+        var position: PopupSettings.Position
+        var style: AlertStyle
+        var visualHeight: CGFloat
+        var cardHeight: CGFloat
+        var panelSize: CGSize { CGSize(width: AlertStyle.width + 2 * style.inset, height: cardHeight + style.inset) }
+    }
+
+    /// Top-down stack per position column, each popup `gap` below the visible height of the one above. Only the first
+    /// popup of a column, if an Island, hugs the menu bar (and notch); a later Island is drawn detached.
+    static func stackFrames(_ items: [StackItem], visible: CGRect, menuBarBottom: CGFloat) -> [(frame: CGRect, attached: Bool)] {
+        var result = Array(repeating: (frame: CGRect.zero, attached: false), count: items.count)
+        for position in PopupSettings.Position.allCases {
+            let column = items.indices.filter { items[$0].position == position }
+            guard let first = column.first else { continue }
+            let attached = items[first].style == .island
+            let top = attached ? menuBarBottom : visible.maxY - margin
+            let offsets = stackOffsets(column.map { items[$0].visualHeight }, gap: gap, room: top - visible.minY)
+            for (i, offset) in zip(column, offsets) {
+                let item = items[i]
+                let size = item.panelSize
+                let x = position == .topRight ? visible.maxX - margin - AlertStyle.width - item.style.inset : visible.midX - size.width / 2
+                result[i] = (CGRect(x: x, y: top - offset - size.height, width: size.width, height: size.height), attached && i == first)
+            }
         }
-        let y = max(vf.minY + margin, top - size.height)
-        let x = position == .topRight ? vf.maxX - size.width - margin : vf.midX - size.width / 2
-        return NSRect(x: x, y: y, width: size.width, height: size.height)
+        return result
+    }
+
+    /// Distance from the stack top for each popup. Clamps to the last fully-visible slot — beyond that, extra popups
+    /// overlap the last slot instead of falling off the bottom of the screen.
+    static func stackOffsets(_ heights: [CGFloat], gap: CGFloat, room: CGFloat) -> [CGFloat] {
+        var next: CGFloat = 0
+        var lastFit: CGFloat = 0
+        return heights.map { height in
+            if next == 0 || next + height + gap <= room { lastFit = next }
+            next += height + gap
+            return lastFit
+        }
     }
 }
 
@@ -199,18 +281,67 @@ struct PopupView: View {
     @ObservedObject var state: PopupState
     let perform: (PopupContent.Button) -> Void
     let relayout: () -> Void
+    var forceOpen = false    // renders and Guide pictures: draw Capsule/Island open without hover or focus
+    var forceOpaque = false  // renders of the Increase Contrast look
 
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) var contrast
+    @Environment(\.accessibilityReduceTransparency) var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.self) var environment  // Island resolves its hues as dark
 
-    private var c: PopupContent { state.content }
-    private var signal: Color { Theme.color(c.accent) }
+    var c: PopupContent { state.content }
+    var signal: Color { Theme.color(c.accent) }
+    var open: Bool { state.style.collapsed == nil || forceOpen || state.hovering || state.pinnedOpen || state.flashed != nil }
+    var opaque: Bool { forceOpaque || contrast == .increased || reduceTransparency }
+
+    /// State is symbol + word, never colour alone. Plugin popups and the flood notice have no priority word.
+    var stateWord: String? { c.priority.map { PopupContent.priorityInfo($0).word } }
+    var stateIcon: String { c.priority.map { PopupContent.priorityInfo($0).icon } ?? c.icon }
+    /// The one filled button: Open, a plugin's prominent one, else Dismiss.
+    var primaryButton: PopupContent.Button? { c.buttons.first { $0.style == .prominent } ?? c.buttons.first { $0.action == .dismiss } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            header
-            Text(c.title).font(Theme.title).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-            ForEach(Array(c.blocks.enumerated()), id: \.offset) { _, block in blockView(block) }
+        Group {
+            switch state.style {
+            case .hairline: hairlineCard
+            case .capsule: capsuleCard
+            case .island: islandCard
+            }
+        }
+        // Every link in the body goes through the same gate as every other open.
+        .environment(\.openURL, OpenURLAction { url in
+            if SafeOpen.isAllowed(url) { NSWorkspace.shared.open(url) }
+            return .handled
+        })
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(stateWord.map { "\($0), " } ?? "")\(c.header): \(c.title)")
+        .padding(.horizontal, state.style.inset).padding(.bottom, state.style.inset)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .animation(reduceMotion ? nil : .spring(duration: 0.3), value: open)
+        .onChange(of: state.pinnedOpen) { relayout() }
+    }
+
+    @ViewBuilder
+    func stateLabel(size: CGFloat, weight: Font.Weight) -> some View {
+        if let word = stateWord {
+            Label(word, systemImage: stateIcon).font(.system(size: size, weight: weight))
+        } else {
+            Image(systemName: stateIcon).font(.system(size: size, weight: weight))
+        }
+    }
+
+    @ViewBuilder
+    var time: some View {
+        if let date = c.date {
+            Text(date.formatted(date: .omitted, time: .shortened)).font(.system(size: 11)).foregroundStyle(.secondary)
+        }
+    }
+
+    /// Blocks, tags, attachment and the button row: the part every style shows when open.
+    func details(plain: Bool = false, skipPrimary: Bool = false, onSignal: Color = Theme.onSignal, signal: Color? = nil) -> some View {
+        let signal = signal ?? self.signal
+        return VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(c.blocks.enumerated()), id: \.offset) { _, block in blockView(block, signal: signal) }
             if !c.tags.isEmpty {
                 HStack(spacing: 4) { ForEach(Array(c.tags.enumerated()), id: \.offset) { _, tag in Pill(tag) } }
             }
@@ -221,40 +352,14 @@ struct PopupView: View {
                     Label(attachment.label, systemImage: "paperclip").font(Theme.meta).foregroundStyle(.secondary)
                 }
             }
-            buttons.padding(.top, 2)
-        }
-        .padding(18)
-        .padding(.leading, 6)  // clear the signal rim
-        .frame(width: PopupPanel.width, alignment: .topLeading)
-        .background(background)
-        .onHover { state.hovering = $0 }
-        // Every link in the body goes through the same gate as every other open.
-        .environment(\.openURL, OpenURLAction { url in
-            if SafeOpen.isAllowed(url) { NSWorkspace.shared.open(url) }
-            return .handled
-        })
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(c.header): \(c.title)")
-    }
-
-    private var header: some View {
-        HStack(spacing: 6) {
-            if let p = c.priority {
-                let info = PopupContent.priorityInfo(p)
-                Label(info.word, systemImage: info.icon).font(Theme.state).imageScale(.medium).foregroundStyle(signal)
-            } else {
-                Image(systemName: c.icon).font(Theme.state).foregroundStyle(signal)
-            }
-            Text(c.header).font(Theme.meta).foregroundStyle(.secondary).lineLimit(1)
-            Spacer(minLength: 0)
-            if let date = c.date {
-                Text(date.formatted(date: .omitted, time: .shortened)).font(Theme.meta).foregroundStyle(.secondary)
-            }
+            buttons(plain: plain, skipPrimary: skipPrimary, onSignal: onSignal, signal: signal)
+                .padding(.leading, plain ? -8 : 0)
+                .padding(.top, 2)
         }
     }
 
     @ViewBuilder
-    private func blockView(_ block: PopupContent.Block) -> some View {
+    private func blockView(_ block: PopupContent.Block, signal: Color) -> some View {
         switch block {
         case let .text(text, markdown):
             let long = text.count > 600 || text.split(separator: "\n", omittingEmptySubsequences: false).count > 8
@@ -295,121 +400,102 @@ struct PopupView: View {
         case let .badge(text):
             Text(text).font(Theme.state).padding(.horizontal, 8).padding(.vertical, 3)
                 .background(Capsule().fill(signal.opacity(0.18)))
-                .overlay(Capsule().strokeBorder(signal.opacity(0.5)))
         }
     }
 
-    private var buttons: some View {
-        let dismiss = c.buttons.first { $0.action == .dismiss }
-        let others = c.buttons.filter { $0.action != .dismiss }
-        // The highlighted (Return) button always stays visible, first; the rest fold into a menu
-        // as the width requires.
-        let primary = others.filter { $0.style == .prominent }
+    /// `skipPrimary`: Capsule keeps its filled button in the top row instead.
+    private func buttons(plain: Bool, skipPrimary: Bool, onSignal: Color, signal: Color) -> some View {
+        let primary = skipPrimary ? primaryButton : nil
+        let all = c.buttons.filter { $0.id != primary?.id }
+        let dismiss = all.first { $0.action == .dismiss }
+        let others = all.filter { $0.action != .dismiss }
+        // The filled button always stays visible, first; the rest fold into a menu as the width requires.
+        let first = others.filter { $0.style == .prominent }
         let rest = others.filter { $0.style != .prominent }
+        func row(_ shown: [PopupContent.Button], _ overflow: [PopupContent.Button]) -> some View {
+            buttonRow(shown: shown, overflow: overflow, dismiss: dismiss, plain: plain, onSignal: onSignal, signal: signal)
+        }
         return ViewThatFits(in: .horizontal) {
-            buttonRow(shown: primary + rest, overflow: [], dismiss: dismiss)
-            buttonRow(shown: primary + rest.prefix(1), overflow: Array(rest.dropFirst(1)), dismiss: dismiss)
-            buttonRow(shown: primary, overflow: rest, dismiss: dismiss)
-            buttonRow(shown: [], overflow: others, dismiss: dismiss)
+            row(first + rest, [])
+            row(first + rest.prefix(1), Array(rest.dropFirst(1)))
+            row(first, rest)
+            row([], others)
         }
     }
 
-    private func buttonRow(shown: [PopupContent.Button], overflow: [PopupContent.Button], dismiss: PopupContent.Button?) -> some View {
+    private func buttonRow(shown: [PopupContent.Button], overflow: [PopupContent.Button], dismiss: PopupContent.Button?,
+                           plain: Bool, onSignal: Color, signal: Color) -> some View {
         HStack(spacing: 8) {
-            ForEach(Array(shown.enumerated()), id: \.element.id) { i, b in
-                button(b, number: i < 3 ? i + 1 : nil).fixedSize()
-            }
+            ForEach(shown) { b in button(b, plain: plain, onSignal: onSignal, signal: signal).fixedSize() }
             if !overflow.isEmpty {
                 Menu("More") {
                     ForEach(overflow) { b in Button(b.label) { perform(b) } }
                 }
                 .menuStyle(.button)
-                .buttonStyle(PopupButtonStyle(signal: signal))
+                .buttonStyle(PopupButtonStyle(signal: signal, plain: plain, onSignal: onSignal))
                 .fixedSize()
             }
             Spacer(minLength: 0)
-            if let dismiss { button(dismiss, number: nil).fixedSize() }
-            // ⌘C copies the message; Esc dismisses. Both only once the popup is key (after a click).
-            if let text = c.copyText, !text.isEmpty {
-                Button("") { perform(PopupContent.Button(id: "copy", label: "Copy", action: .copy(text))) }
-                    .keyboardShortcut("c", modifiers: .command).opacity(0).frame(width: 0).accessibilityHidden(true)
-            }
-            if let dismiss {
-                Button("") { perform(dismiss) }.keyboardShortcut(.cancelAction).opacity(0).frame(width: 0).accessibilityHidden(true)
-            }
+            if let dismiss { button(dismiss, plain: plain, onSignal: onSignal, signal: signal).fixedSize() }
         }
     }
 
-    @ViewBuilder
-    private func button(_ b: PopupContent.Button, number: Int?) -> some View {
+    func button(_ b: PopupContent.Button, plain: Bool = false, onSignal: Color = Theme.onSignal, signal: Color? = nil) -> some View {
         let text = state.flashed == b.id ? (b.id == "copy" ? "Copied ✓" : "Done ✓") : state.failed == b.id ? "Failed ✗" : b.label
         // Sender-defined buttons carry a glyph (↗ opens a link, ⇄ sends a request) and show their host on hover.
         let glyph: String? = b.senderHost == nil ? nil : { if case .http = b.action { "arrow.left.arrow.right" } else { "arrow.up.right" } }()
-        let base = Button { perform(b) } label: {
+        let prominent = b.style == .prominent
+        // .destructive keeps a .primary label: the critical hue on the soft fill is under 4.5:1; the label carries it.
+        let fill = signal ?? self.signal
+        return Button { perform(b) } label: {
             if let glyph { Label(text, systemImage: glyph) } else { Text(text) }
         }
-            .buttonStyle(PopupButtonStyle(signal: b.style == .destructive ? Theme.critical : signal, prominent: b.style == .prominent))
-            .help(b.senderHost.map { "From the message: \($0)" } ?? "")
-            .accessibilityLabel(b.senderHost.map { "\(b.label), link to \($0)" } ?? b.label)
-        if b.style == .prominent {
-            base.keyboardShortcut(.defaultAction)
-        } else if let number {
-            base.keyboardShortcut(KeyEquivalent(Character(String(number))), modifiers: [])
-        } else {
-            base
-        }
-    }
-
-    private var background: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous)
-        return ZStack(alignment: .leading) {
-            if contrast == .increased {
-                shape.fill(Color(nsColor: .windowBackgroundColor))
-            } else {
-                shape.fill(.regularMaterial)
-                shape.fill(Theme.ink)
-                if scheme == .dark {
-                    shape.fill(RadialGradient(colors: [signal.opacity(0.16), .clear], center: .topLeading, startRadius: 0, endRadius: 300))
-                }
-            }
-            Rectangle().fill(signal).frame(width: c.accent == .critical ? 6 : Theme.rimWidth)
-        }
-        .clipShape(shape)
-        .overlay(shape.strokeBorder(contrast == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(signal.opacity(0.55)),
-                                    lineWidth: contrast == .increased ? 2 : Theme.strokeWidth))
+        .buttonStyle(PopupButtonStyle(signal: fill, prominent: prominent, plain: plain, onSignal: onSignal))
+        .help(b.senderHost.map { "From the message: \($0)" } ?? "")
+        .accessibilityLabel(b.senderHost.map { "\(b.label), link to \($0)" } ?? b.label)
     }
 }
 
-/// Capsule buttons (MeetAlert SignalButtonStyle): `prominent` fills with the accent hue.
+/// One button look for the whole popup (MeetAlert SignalButtonStyle). `prominent` fills with the accent hue (exactly one
+/// per popup); the rest have a soft fill and no outline. `plain` (Hairline): flat text buttons, the filled one a rounded
+/// rectangle. Custom on purpose: this app is never active and the panel is not key until clicked, so system
+/// `.borderedProminent` buttons would render in their gray inactive look and lose the hue.
 struct PopupButtonStyle: ButtonStyle {
     var signal: Color
     var prominent = false
+    var plain = false
+    var onSignal: Color = Theme.onSignal  // Island passes the dark-resolved one
 
     func makeBody(configuration: Configuration) -> some View {
-        StyledBody(cfg: configuration, signal: signal, prominent: prominent)
+        StyledBody(cfg: configuration, signal: signal, prominent: prominent, plain: plain, onSignal: onSignal)
     }
 
     private struct StyledBody: View {
         let cfg: Configuration
         let signal: Color
         let prominent: Bool
+        let plain: Bool
+        let onSignal: Color
         @State private var hover = false
+        @Environment(\.colorSchemeContrast) private var contrast
 
         var body: some View {
+            let shape = plain ? AnyShape(RoundedRectangle(cornerRadius: 6, style: .continuous)) : AnyShape(Capsule())
+            let soft = plain ? (hover ? 0.08 : 0) : (hover ? 0.14 : 0.08)
             cfg.label
-                .font(Theme.button)
+                .font(plain ? .system(size: 13, weight: prominent ? .semibold : .medium) : Theme.button)
                 .lineLimit(1)
-                .padding(.horizontal, 14)
-                .frame(height: 32)
-                .foregroundStyle(prominent ? AnyShapeStyle(Theme.onSignal) : AnyShapeStyle(.primary))
-                .background(
-                    Capsule()
-                        .fill(prominent ? AnyShapeStyle(signal) : AnyShapeStyle(Color.primary.opacity(hover ? 0.14 : 0.08)))
-                        .overlay(Capsule().strokeBorder(prominent ? .clear : signal.opacity(hover ? 0.7 : 0.35)))
-                )
-                .brightness(prominent && hover ? 0.06 : 0)
+                .padding(.horizontal, plain ? (prominent ? 12 : 8) : 14)
+                .frame(height: plain ? 28 : 32)
+                .foregroundStyle(prominent ? AnyShapeStyle(onSignal) : AnyShapeStyle(.primary))
+                .background(shape.fill(prominent ? AnyShapeStyle(signal) : AnyShapeStyle(Color.primary.opacity(soft))))
+                // No outline (Roy): soft fill only; an edge under Increase Contrast so it still reads as a button.
+                .overlay(shape.stroke(contrast == .increased && !prominent ? Color.primary : .clear, lineWidth: 1.5))
+                // Hover never brightens the filled button: white on a lighter fill fell to ~4.1:1.
+                .opacity(prominent && hover ? 0.92 : 1)
                 .scaleEffect(cfg.isPressed ? 0.97 : 1)
                 .animation(.easeOut(duration: 0.12), value: hover)
+                .contentShape(shape)
                 .onHover { hover = $0 }
         }
     }

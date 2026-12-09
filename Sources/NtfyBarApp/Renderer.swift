@@ -24,7 +24,7 @@ enum Renderer {
         switch flag {
         case "--render-popup":
             view = AnyView(PopupView(state: PopupState(PopupContent.forMessage(DemoData.popupRequest(model.engine))),
-                                     perform: { _ in }, relayout: {})
+                                     perform: { _ in }, relayout: {}, forceOpen: true)
                 .padding(24))
         case "--render-history":
             view = AnyView(HistoryView(model: model, engine: model.engine).frame(width: 640, height: 460).background(windowBackground))
