@@ -343,7 +343,13 @@ struct PopupView: View {
         return VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(c.blocks.enumerated()), id: \.offset) { _, block in blockView(block, signal: signal) }
             if !c.tags.isEmpty {
-                HStack(spacing: 4) { ForEach(Array(c.tags.enumerated()), id: \.offset) { _, tag in Pill(tag) } }
+                HStack(spacing: 4) {
+                    ForEach(Array(c.tags.enumerated()), id: \.offset) { _, tag in  // Pill's caption2 is under the popup's 11 pt minimum
+                        Text(tag).font(.system(size: 11)).foregroundStyle(.secondary)
+                            .padding(.horizontal, 6).padding(.vertical, 1)
+                            .background(Color.secondary.opacity(0.15), in: Capsule())
+                    }
+                }
             }
             if let attachment = c.attachment {
                 if let url = attachment.url {

@@ -81,6 +81,19 @@ final class PopupStyleTests: XCTestCase {
         }
     }
 
+    /// Hover counts only over the drawn shape: a closed popup's empty area (where the next popup sits) is outside.
+    func test_hoverRegionIsTheDrawnShape() {
+        let card = CGRect(x: 0, y: 0, width: AlertStyle.width, height: 220)
+        let island = VisibleShape(size: AlertStyle.island.collapsed, radius: 20).path(in: card)
+        XCTAssertTrue(island.contains(CGPoint(x: card.midX, y: 20)))
+        XCTAssertFalse(island.contains(CGPoint(x: card.midX, y: 60)), "below the closed Island")
+        XCTAssertFalse(island.contains(CGPoint(x: 20, y: 20)), "beside the 420-wide Island")
+        let capsule = VisibleShape(size: AlertStyle.capsule.collapsed, radius: 24).path(in: card)
+        XCTAssertTrue(capsule.contains(CGPoint(x: 100, y: 24)))
+        XCTAssertFalse(capsule.contains(CGPoint(x: 100, y: 80)), "below the closed Capsule")
+        XCTAssertTrue(VisibleShape(size: nil, radius: 24).path(in: card).contains(CGPoint(x: 100, y: 200)), "open: the whole card")
+    }
+
     func test_noPanelShortcuts() throws {
         let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/NtfyBarApp")

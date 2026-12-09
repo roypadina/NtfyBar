@@ -127,6 +127,7 @@ final class PopupRenderTests: XCTestCase {
             ("worst", Self.worst(), { _ in }), ("more", Self.worst(), { $0.expanded = true }),
             ("plugin", try Self.plugin(), { _ in }), ("flood", Self.flood(), { _ in }),
             ("feedback", Self.worst(), { $0.flashed = "copy"; $0.failed = "ntfy-0" }),
+            ("copied", PopupFixtures.content(.normal), { $0.flashed = "copy" }),
         ]
         for (label, content, setup) in hard {
             cells = []
@@ -205,6 +206,12 @@ final class PopupRenderTests: XCTestCase {
                 .frame(width: 560, height: 330).background(Color(nsColor: .windowBackgroundColor))
             try Self.png(view, size: CGSize(width: 560, height: 330), name: name, dark: dark, dir: dir)
             cells.append(figure(name, dark: dark, width: 560))
+        }
+        for dark in [false, true] {  // the Guide picture alone, on an opaque stage: is any softness the picture's own?
+            let name = "guide-picture-style-cases-\(dark ? "dark" : "light")"
+            try Self.png(GuidePicture(art: .styleCases).frame(width: 512, height: 250).background(Color(nsColor: .windowBackgroundColor)),
+                         size: CGSize(width: 512, height: 250), name: name, dark: dark, dir: dir)
+            cells.append(figure(name, dark: dark, width: 512))
         }
         html.append("<h2>G. Settings › General › Popup style</h2><div class=\"row\">\(cells.joined())</div>")
 

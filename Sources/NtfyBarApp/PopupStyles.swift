@@ -205,27 +205,42 @@ struct VisibleShape: Shape {
 }
 
 /// Hover opens a compact popup, brings it to the front of the stack and pauses its timeout; it ends 0.3 s after the
-/// pointer leaves, so a pass across the edge doesn't flicker it.
+/// pointer leaves, so a pass across the edge doesn't flicker it. Only the drawn shape counts: the card is laid out open,
+/// so its frame also covers the empty area below a closed popup, where the next popup in the stack sits.
 struct HoverOpen<S: Shape>: ViewModifier {
     let state: PopupState
     let shape: S
+    @State private var size: CGSize = .zero
+    @State private var inside = false
 
     func body(content: Content) -> some View {
         content
             .contentShape(shape)
-            .onHover { inside in
-                state.hoverGeneration += 1
-                if inside {
-                    state.hovering = true
-                    state.raise()
-                } else {
-                    let mine = state.hoverGeneration
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(300))
-                        if state.hoverGeneration == mine { state.hovering = false }
-                    }
+            .background(GeometryReader { g in
+                Color.clear.onAppear { size = g.size }.onChange(of: g.size) { _, new in size = new }
+            })
+            .onContinuousHover { phase in
+                switch phase {
+                case let .active(location): set(shape.path(in: CGRect(origin: .zero, size: size)).contains(location))
+                case .ended: set(false)
                 }
             }
+    }
+
+    private func set(_ now: Bool) {
+        guard now != inside else { return }
+        inside = now
+        state.hoverGeneration += 1
+        if now {
+            state.hovering = true
+            state.raise()
+        } else {
+            let mine = state.hoverGeneration
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(300))
+                if state.hoverGeneration == mine { state.hovering = false }
+            }
+        }
     }
 }
 

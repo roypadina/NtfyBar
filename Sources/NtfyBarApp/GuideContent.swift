@@ -261,7 +261,7 @@ struct GuidePicture: View {
                 ForEach(PopupUrgency.allCases, id: \.self) { u in
                     VStack(alignment: .leading, spacing: 3) {
                         Text("\(PopupStyleSection.label(u)) · \(PopupStyleSection.name(u.defaultStyle))")
-                            .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                            .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
                         Self.popup(u, scale: 0.42)
                     }
                 }
