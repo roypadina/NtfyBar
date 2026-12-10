@@ -10,90 +10,120 @@ import XCTest
 final class PopupStyleTests: XCTestCase {
     private let visible = CGRect(x: 0, y: 0, width: 1440, height: 875)
 
-    private func item(_ style: AlertStyle, _ position: PopupSettings.Position = .topCenter, height: CGFloat = 150) -> PopupPanel.StackItem {
-        PopupPanel.StackItem(position: position, style: style, visualHeight: style.collapsed?.height ?? height, cardHeight: height)
-    }
-
-    func test_stackOffsets() {
-        XCTAssertEqual(PopupPanel.stackOffsets([152, 152, 152, 152], gap: 10, room: 520), [0, 162, 324, nil])
-        XCTAssertEqual(PopupPanel.stackOffsets([152, 152], gap: 10, room: 100), [0, nil], "the first always shows")
-        XCTAssertEqual(PopupPanel.stackOffsets([152, 400, 40], gap: 10, room: 520), [0, nil, nil], "order kept: no skipping ahead")
-        XCTAssertEqual(PopupPanel.stackOffsets([48, 48], fit: [48, 500], gap: 10, room: 520), [0, nil], "room for the open card")
-    }
-
-    func test_stackFrames_columnsAndInset() {
-        let items = [item(.hairline), item(.capsule, .topRight), item(.capsule), item(.hairline, .topRight)]
-        let f = PopupPanel.stackFrames(items, visible: visible, menuBarBottom: 875).map(\.frame)
-        XCTAssertEqual(f[0].maxY, visible.maxY - 12)  // Hairline, top centre
-        XCTAssertEqual(f[1].maxY, visible.maxY - 12)  // first of the right column
-        XCTAssertEqual(f[2].maxY, visible.maxY - 12 - 150 - 10)  // below the Hairline
-        XCTAssertEqual(f[3].maxY, visible.maxY - 12 - 48 - 10)   // below the closed Capsule
-        XCTAssertEqual(f[1].maxX - AlertStyle.capsule.inset, visible.maxX - 12)  // the visible card sits 12 pt in
-        XCTAssertEqual(f[3].maxX, visible.maxX - 12)
-        XCTAssertEqual(f[2].midX, visible.midX)
-        XCTAssertEqual(f[2].width, AlertStyle.width + 56)
-    }
-
-    /// Every open/closed combination of a mixed stack: the drawn cards never overlap and stay inside the visible frame,
-    /// and opening a popup never moves it or anything above it.
-    func test_stackNeverCoversWhenAPopupOpens() {
-        let styles: [AlertStyle] = [.island, .capsule, .hairline, .capsule, .island, .thread]
-        let open: [CGFloat] = [180, 160, 150, 220, 200, 420]
-        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
-        for position in PopupSettings.Position.allCases {
-            for mask in 0..<(1 << styles.count) {
-                let items = styles.indices.map { i in
-                    PopupPanel.StackItem(position: position, style: styles[i],
-                                         visualHeight: mask & (1 << i) != 0 || styles[i].collapsed == nil ? open[i] : styles[i].collapsed!.height,
-                                         cardHeight: open[i])
-                }
-                let layout = PopupPanel.stackFrames(items, visible: screen, menuBarBottom: screen.maxY)
-                let drawn = zip(items, layout).filter { $0.1.shown }.map { item, l in
-                    CGRect(x: l.frame.minX + item.style.inset, y: l.frame.maxY - item.visualHeight, width: AlertStyle.width, height: item.visualHeight)
-                }
-                for (a, r) in drawn.enumerated() {
-                    XCTAssertTrue(screen.contains(r), "mask \(mask): card \(a) leaves the screen")
-                    for b in drawn.indices where b > a { XCTAssertFalse(r.intersects(drawn[b]), "mask \(mask): \(a) covers \(b)") }
-                }
-                // Opening popup i moves nothing at or above i.
-                for i in styles.indices where mask & (1 << i) == 0 && styles[i].collapsed != nil {
-                    var opened = items
-                    opened[i].visualHeight = open[i]
-                    let after = PopupPanel.stackFrames(opened, visible: screen, menuBarBottom: screen.maxY)
-                    for j in 0...i where layout[j].shown { XCTAssertEqual(after[j].frame, layout[j].frame, "mask \(mask): opening \(i) moved \(j)") }
-                }
-            }
+    private func states(_ us: [PopupUrgency], style: AlertStyle? = nil) -> [PopupState] {
+        us.enumerated().map { n, u in
+            var c = PopupFixtures.content(u)
+            c.key = "k\(n)"
+            return PopupState(c, style: style ?? u.defaultStyle)
         }
     }
 
-    func test_stackFrames_onlyTheFirstIslandHugsTheMenuBar() {
-        let two = PopupPanel.stackFrames([item(.island), item(.island)], visible: visible, menuBarBottom: 870)
-        XCTAssertEqual(two.map(\.attached), [true, false])
-        XCTAssertEqual(two[0].frame.maxY, 870)
-        XCTAssertEqual(two[1].frame.maxY, 870 - 40 - 10)
-        XCTAssertEqual(PopupPanel.stackFrames([item(.hairline), item(.island)], visible: visible, menuBarBottom: 870).map(\.attached),
-                       [false, false])
-        // After the Hairline above goes, the Island is first and hugs the menu bar.
-        XCTAssertEqual(PopupPanel.stackFrames([item(.island)], visible: visible, menuBarBottom: 870).map(\.attached), [true])
+    private func height(_ feed: PopupFeed) -> CGFloat {
+        NSHostingView(rootView: PopupView(feed: feed, perform: { _, _ in }, relayout: {})).fittingSize.height
     }
 
-    func test_visualHeight() {
-        let content = PopupFixtures.content(.low)
-        let island = PopupFeed([PopupState(content, style: .island)])
-        island.cardHeight = 200
-        XCTAssertEqual(island.visualHeight, 40)
-        island.hovering = true
-        XCTAssertEqual(island.visualHeight, 200, "a hover-opened popup pushes the ones below down")
-        island.hovering = false
-        island.isKey = true
-        XCTAssertEqual(island.visualHeight, 200)
-        island.isKey = false
-        island.items[0].failed = "copy"
-        XCTAssertEqual(island.visualHeight, 200)
-        let thread = PopupFeed(PopupFixtures.thread().map { PopupState($0, style: .thread) })
-        thread.cardHeight = 180
-        XCTAssertEqual(thread.visualHeight, 180)
-        XCTAssertEqual(thread.lead.content.title, "Parcel at the front door", "newest last")
+    /// One message keeps its own style; only Thread messages stay a Thread; anything more is one block.
+    func test_mode() {
+        XCTAssertEqual(PopupFeed(states([.high])).mode, .single(.hairline), "a single item still uses the single panel")
+        XCTAssertEqual(PopupFeed(states([.low], style: .capsule)).mode, .single(.capsule))
+        XCTAssertEqual(PopupFeed(states([.low, .normal])).mode, .thread)
+        XCTAssertEqual(PopupFeed(states([.high, .urgent])).mode, .block)
+        XCTAssertEqual(PopupFeed(states([.low, .high])).mode, .block, "a card and the Thread: one block")
+        let feed = PopupFeed(states([.high, .urgent]))
+        feed.remove(feed.items[0])
+        XCTAssertEqual(feed.mode, .single(.hairline), "back to the remaining message's own style")
+        XCTAssertEqual(feed.style, .hairline)
+        XCTAssertEqual(PopupFeed(states([.high, .urgent])).style, .thread, "a block is a full card: no inset")
+    }
+
+    /// At most five rows, newest first; the rest go to "+N more", which counts the urgent ones.
+    func test_blockRowsCapAndOverflow() {
+        let split = PopupBlock.split(Array(0..<7))
+        XCTAssertEqual(split.shown, [6, 5, 4, 3, 2])
+        XCTAssertEqual(split.hidden, [1, 0])
+        let feed = PopupFeed(states([.urgent, .high, .high, .high, .high, .high, .high]))
+        let block = PopupView.block(feed)
+        XCTAssertEqual(block.header, "7 messages · 1 urgent")
+        XCTAssertEqual(block.more, "+2 more · 1 urgent")
+        XCTAssertNil(PopupView.block(PopupFeed(states([.high, .high]))).more)
+        let mixed = PopupView.block(PopupFeed(states([.low, .high, .normal])))
+        XCTAssertEqual(mixed.rows, [1], "Thread messages are bubbles, not rows")
+        XCTAssertEqual(mixed.header, "3 messages")
+    }
+
+    /// Accordion: a click opens one row and closes the other click-opened ones; rows opened for the user close only by
+    /// their own click; a click on an open row closes it.
+    func test_accordion() {
+        var (clicked, auto) = PopupBlock.toggled("a", clicked: [], auto: ["u"])
+        XCTAssertEqual(clicked, ["a"]); XCTAssertEqual(auto, ["u"])
+        (clicked, auto) = PopupBlock.toggled("b", clicked: clicked, auto: auto)
+        XCTAssertEqual(clicked, ["b"], "opening b closes a"); XCTAssertEqual(auto, ["u"], "the urgent row stays open")
+        (clicked, auto) = PopupBlock.toggled("u", clicked: clicked, auto: auto)
+        XCTAssertEqual(auto, [], "an urgent row closes by its own click"); XCTAssertEqual(clicked, ["b"])
+        (clicked, auto) = PopupBlock.toggled("b", clicked: clicked, auto: auto)
+        XCTAssertEqual(clicked, [])
+        // Expand and collapse change the drawn height.
+        let feed = PopupFeed(states([.high, .high]))
+        let closed = height(feed)
+        feed.toggle("k0")
+        XCTAssertGreaterThan(height(feed), closed + 30)
+        feed.toggle("k0")
+        XCTAssertEqual(height(feed), closed, accuracy: 0.5)
+    }
+
+    /// Urgent rows start open; the only row starts open; at two rows only urgent ones stay open; Always expanded opens all.
+    func test_urgentStartsExpanded() {
+        let feed = PopupFeed(states([.high, .urgent, .high]))
+        XCTAssertEqual(feed.auto, ["k1"])
+        XCTAssertEqual(PopupView.block(feed).open, ["k1"])
+        let withThread = PopupFeed(states([.low, .high]))
+        XCTAssertEqual(withThread.auto, ["k1"], "the only row next to the Thread starts open")
+        feed.items[0].failed = "copy"
+        XCTAssertTrue(PopupView.block(feed).open.contains("k0"), "a failed row opens")
+        let all = PopupFeed(states([.high, .high, .high]))
+        let collapsed = height(all)
+        all.alwaysExpanded = true
+        XCTAssertTrue(PopupView.block(all).alwaysOpen)
+        XCTAssertGreaterThan(height(all), collapsed + 60)
+    }
+
+    /// The block hangs from its top and never leaves the visible frame: a tall one is capped (it scrolls inside).
+    func test_blockFitsVisibleFrame() {
+        let f = PopupPanel.frame(column: .topRight, style: .thread, cardHeight: 5000, top: visible.maxY - 12, visible: visible)
+        XCTAssertTrue(visible.contains(f))
+        XCTAssertEqual(f.maxY, visible.maxY - 12)
+        XCTAssertEqual(f.maxX, visible.maxX - 12)
+        let feed = PopupFeed(states(Array(repeating: .urgent, count: 7)))
+        feed.maxHeight = 400
+        XCTAssertLessThanOrEqual(height(feed), 401, "the view caps itself and scrolls")
+        // Growing changes only the height: same top, same x.
+        let small = PopupPanel.frame(column: .topCenter, style: .thread, cardHeight: 200, top: 860, visible: visible)
+        let big = PopupPanel.frame(column: .topCenter, style: .thread, cardHeight: 400, top: 860, visible: visible)
+        XCTAssertEqual(small.maxY, big.maxY); XCTAssertEqual(small.minX, big.minX)
+        let capsule = PopupPanel.frame(column: .topRight, style: .capsule, cardHeight: 150, top: 860, visible: visible)
+        XCTAssertEqual(capsule.maxX - AlertStyle.capsule.inset, visible.maxX - 12, "the visible card sits 12 pt in")
+        XCTAssertEqual(capsule.width, AlertStyle.width + 56)
+    }
+
+    /// × on a group runs every Dismiss as a bulk close (the Ko-fi card skips that moment); a lone Dismiss is not bulk.
+    func test_closeAllIsBulk() {
+        var seen: [Bool] = []
+        let feed = PopupFeed(states([.high, .urgent, .normal]))
+        PopupView(feed: feed, perform: { _, _ in seen.append(PopupPanel.bulkClose) }, relayout: {}).closeAll()
+        XCTAssertEqual(seen, [true, true, true])
+        XCTAssertFalse(PopupPanel.bulkClose)
+    }
+
+    /// Hover never changes a block's size, and a lone compact popup is laid out open, so hover reveals inside a fixed frame.
+    func test_hoverChangesNoSize() {
+        let feed = PopupFeed(states([.high, .urgent, .normal]))
+        let before = height(feed)
+        feed.hovering = true
+        XCTAssertEqual(height(feed), before)
+        let capsule = PopupFeed(states([.high], style: .capsule))
+        let closed = height(capsule)
+        capsule.hovering = true
+        XCTAssertEqual(height(capsule), closed)
     }
 
     /// One Thread panel, grouped by topic, newest first all the way through: groups by their newest message, then inside.

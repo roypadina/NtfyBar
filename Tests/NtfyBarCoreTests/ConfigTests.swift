@@ -250,4 +250,15 @@ struct AlertStylesConfigTests {
         #expect(text.contains(#""alertStyles" : {"#))
         #expect(text.contains(#""default" : "island""#))
     }
+
+    @Test func groupRows_defaultUnknownAndRoundTrip() throws {
+        #expect(try JSONDecoder().decode(Config.self, from: Data("{}".utf8)).groupRows == .clickToExpand)
+        let bad = try JSONDecoder().decode(Config.self, from: Data(#"{"groupRows":"sideways","launchAtLogin":false}"#.utf8))
+        #expect(bad.groupRows == .clickToExpand)
+        #expect(bad.launchAtLogin == false)
+        var c = Config()
+        c.groupRows = .alwaysExpanded
+        let data = try ConfigStore.encoder.encode(c)
+        #expect(try ConfigStore.decoder.decode(Config.self, from: data).groupRows == .alwaysExpanded)
+    }
 }

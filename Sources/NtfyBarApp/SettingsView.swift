@@ -79,7 +79,7 @@ struct GeneralTab: View {
                     }
                 }
             }
-            PopupStyleSection(styles: configBinding(engine, \.alertStyles)) {
+            PopupStyleSection(styles: configBinding(engine, \.alertStyles), groupRows: configBinding(engine, \.groupRows)) {
                 PopupPanel.showPreview($0, styles: engine.config.alertStyles)
             }
             Section {
@@ -308,6 +308,7 @@ struct AboutTab: View {
 /// Takes a binding, not the engine, so tests and Guide pictures never touch the real config.
 struct PopupStyleSection: View {
     @Binding var styles: [PopupUrgency: AlertStyle]
+    var groupRows: Binding<GroupRows> = .constant(.clickToExpand)
     var preview: (PopupUrgency) -> Void = { _ in }
 
     var body: some View {
@@ -325,6 +326,11 @@ struct PopupStyleSection: View {
                     }
                 }
             }
+            Picker("Messages in a group", selection: groupRows) {
+                Text("Click to expand").tag(GroupRows.clickToExpand)
+                Text("Always expanded").tag(GroupRows.alwaysExpanded)
+            }
+            .help("When several pop-ups arrive together they share one panel, one row each")
             HStack {
                 Spacer()
                 Button("Restore Defaults") { styles = [:] }
@@ -333,7 +339,7 @@ struct PopupStyleSection: View {
         } header: {
             Text("Popup style")
         } footer: {
-            FormFooter("Thread gathers messages in one panel of chat bubbles, grouped by topic. Hairline is a flat card. Capsule is a one-line pill and Island a dark tab under the menu bar; both stay small until you point at or click them. Popups without a priority, like a plugin's, follow their colour: warning counts as High, critical as Urgent.")
+            FormFooter("Thread gathers messages in one panel of chat bubbles, grouped by topic. Hairline is a flat card. Capsule is a one-line pill and Island a dark tab under the menu bar; both stay small until you point at or click them. Several popups at once share one panel, a row each: click a row to open it, or set Messages in a group to Always expanded. Popups without a priority, like a plugin's, follow their colour: warning counts as High, critical as Urgent.")
         }
     }
 

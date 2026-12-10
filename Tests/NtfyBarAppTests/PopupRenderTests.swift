@@ -178,46 +178,33 @@ final class PopupRenderTests: XCTestCase {
         }
         html.append("<h2>D. Detached Island</h2><div class=\"row\">\(cells.joined())</div>")
 
-        // E. A stack placed by the real layout: Island (first, attached), Capsule, Hairline, a second Island (detached).
+        // E. The group block: several pop-ups at once in one card (rows newest first, ≤ 5 + "+N more").
         cells = []
-        let compact: [([PopupContent], AlertStyle)] = [([PopupFixtures.content(.low)], .island), ([PopupFixtures.content(.normal)], .capsule),
-                                                      ([PopupFixtures.content(.urgent)], .hairline), ([PopupFixtures.content(.low)], .island)]
-        let ladder: [([PopupContent], AlertStyle)] = [([PopupFixtures.content(.urgent)], .hairline), ([PopupFixtures.content(.high)], .hairline),
-                                                     (PopupFixtures.thread(), .thread)]
-        for (stackName, stack) in [("ladder", ladder), ("compact", compact)] {
-        for position in PopupSettings.Position.allCases {
+        let group = PopupFixtures.group()
+        let blocks: [(String, [PopupContent], (PopupFeed) -> Void)] = [
+            ("2", Array(group.prefix(2)), { _ in }),
+            ("4-one-open", Array(group.prefix(4)), { $0.toggle(group[1].key) }),
+            ("7", group, { _ in }),
+            ("7-always", group, { $0.alwaysExpanded = true; $0.maxHeight = 820 }),
+            ("with-thread", PopupFixtures.thread() + Array(group.prefix(2)), { _ in }),
+        ]
+        for (label, contents, setup) in blocks {
             for dark in [false, true] {
-                let states = stack.map { cs, s -> PopupFeed in
-                    let st = PopupFeed(cs.map { c in
-                        var c = c
-                        c.position = position
-                        return PopupState(c, style: s)
-                    })
-                    st.cardHeight = NSHostingView(rootView: PopupView(feed: st, perform: { _, _ in }, relayout: {})).fittingSize.height - s.inset
-                    return st
-                }
-                let canvas = CGRect(x: 0, y: 0, width: 1100, height: 900)
-                let items = states.map { PopupPanel.StackItem(position: $0.lead.content.position, style: $0.style, visualHeight: $0.visualHeight,
-                                                              cardHeight: $0.cardHeight) }
-                let layout = PopupPanel.stackFrames(items, visible: canvas, menuBarBottom: canvas.maxY)
-                for (st, l) in zip(states, layout) { st.attached = l.attached }
-                let view = ZStack(alignment: .topLeading) {
-                    Rectangle().fill(dark ? Color(white: 0.18) : Color(white: 0.86))
-                    Rectangle().fill(Color.black.opacity(0.85)).frame(height: 24)  // the menu bar
-                    ForEach(Array(zip(states, layout).enumerated()), id: \.offset) { _, pair in
-                        PopupView(feed: pair.0, perform: { _, _ in }, relayout: {})
-                            .frame(width: pair.1.frame.width, height: pair.1.frame.height)
-                            .offset(x: pair.1.frame.minX, y: canvas.maxY - pair.1.frame.maxY + 24)
-                    }
-                }
-                .frame(width: canvas.width, height: canvas.height + 24, alignment: .topLeading)
-                let name = "stack-\(stackName)-\(position == .topCenter ? "center" : "right")-\(dark ? "dark" : "light")"
-                try Self.png(view, size: CGSize(width: canvas.width, height: canvas.height + 24), name: name, dark: dark, dir: dir)
-                cells.append(figure(name, dark: dark, width: canvas.width))
+                let f = PopupFeed(contents.map { PopupState($0) })
+                setup(f)
+                XCTAssertEqual(f.mode, .block, label)
+                let name = "block-\(label)-\(dark ? "dark" : "light")"
+                let (_, size) = try render(PopupView(feed: f, perform: { _, _ in }, relayout: {}), name, dark: dark)
+                cells.append(figure(name, dark: dark, width: size.width))
             }
         }
+        for dark in [false, true] {
+            let f = PopupFeed(group.prefix(3).map { PopupState($0) })
+            let name = "block-hc-\(dark ? "dark" : "light")"
+            let (_, size) = try render(PopupView(feed: f, perform: { _, _ in }, relayout: {}, forceOpaque: true), name, dark: dark)
+            cells.append(figure(name, dark: dark, width: size.width))
         }
-        html.append("<h2>E. Stacks: the default (urgent and high Hairlines above the Thread), then Island, Capsule, Hairline, Island</h2><div class=\"row\">\(cells.joined())</div>")
+        html.append("<h2>E. Group block: 2, 4 with one open, 7 (+2 more), 7 always expanded, rows + Thread, Increase Contrast</h2><div class=\"row\">\(cells.joined())</div>")
 
         // F. The Increase Contrast / Reduce Transparency look.
         cells = []
@@ -238,8 +225,8 @@ final class PopupRenderTests: XCTestCase {
         for dark in [false, true] {
             let name = "settings-popup-style-\(dark ? "dark" : "light")"
             let view = Form { PopupStyleSection(styles: .constant([:])) }.formStyle(.grouped)
-                .frame(width: 560, height: 330).background(Color(nsColor: .windowBackgroundColor))
-            try Self.png(view, size: CGSize(width: 560, height: 330), name: name, dark: dark, dir: dir)
+                .frame(width: 560, height: 370).background(Color(nsColor: .windowBackgroundColor))
+            try Self.png(view, size: CGSize(width: 560, height: 370), name: name, dark: dark, dir: dir)
             cells.append(figure(name, dark: dark, width: 560))
         }
         for dark in [false, true] {  // the Guide picture alone, on an opaque stage: is any softness the picture's own?

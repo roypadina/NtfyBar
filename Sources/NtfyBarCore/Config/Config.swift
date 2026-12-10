@@ -486,13 +486,15 @@ public struct Config: Codable, Equatable, Sendable {
     public var publish = PublishSettings()
     /// Popup style per case; only the user's choices, a missing case uses its default.
     public var alertStyles: [PopupUrgency: AlertStyle] = [:]
+    /// Rows in a group of pop-ups: open one by clicking it, or all open. Urgent rows start open either way.
+    public var groupRows: GroupRows = .clickToExpand
     /// 2 = topics store plans (1.4). A file without the key is 1, which triggers the one-time migration.
     public var schemaVersion = 2
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case servers, topics, plugins, quietHours, launchAtLogin, didRegisterLoginItem, pausedUntil, publish, alertStyles, schemaVersion
+        case servers, topics, plugins, quietHours, launchAtLogin, didRegisterLoginItem, pausedUntil, publish, alertStyles, groupRows, schemaVersion
     }
 
     public init(from decoder: Decoder) throws {
@@ -512,6 +514,7 @@ public struct Config: Codable, Equatable, Sendable {
         alertStyles = Dictionary(uniqueKeysWithValues: (styles ?? [:]).compactMap { key, value in
             PopupUrgency(rawValue: key).flatMap { u in AlertStyle(rawValue: value).map { (u, $0) } }
         })
+        groupRows = c.value(.groupRows, .clickToExpand)
         schemaVersion = c.value(.schemaVersion, 1)
     }
 

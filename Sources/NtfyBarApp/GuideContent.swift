@@ -43,9 +43,9 @@ enum GuideApp {
                   title: "Popups you can act on",
                   text: "A popup floats above your windows without taking the focus and carries the message's own buttons; Stays keeps it until you dismiss it. Point at a small popup or click it to open it.",
                   picture: "An urgent popup from the Home topic with Open dashboard, Copy and Dismiss buttons.", art: .popup),
-        GuidePage(tour: "popup-style", introduced: "1.11.0",
+        GuidePage(tour: "popup-style", introduced: "1.11.0", updated: "NEXT", changed: "Several popups at once now share one panel; click a row to open it.",
                   title: "Choose how popups look",
-                  text: "Min, low and default messages gather in one Thread of chat bubbles, grouped by topic; high and urgent ones pop up alone as a Hairline card. Settings › General › Popup style changes each priority.",
+                  text: "Min, low and default messages gather in one Thread of chat bubbles, grouped by topic; a high or urgent one pops up as a Hairline card. Several at once share one panel, a row each. Settings › General › Popup style changes each priority.",
                   picture: "An urgent Hairline card above a Thread with two topics, next to the Popup style settings.", art: .styleCases),
         GuidePage(tour: "shortcuts", introduced: "1.10.0",
                   title: "Shortcuts that work in any app",
@@ -75,12 +75,16 @@ enum GuideApp {
         GuidePage(news: "style-per-case", introduced: "1.11.0",
                   title: "A style for each case",
                   text: "Min, low and default messages share one Thread; high and urgent ones still pop up alone. Change any priority in Settings › General › Popup style, with Preview and Restore Defaults.",
-                  picture: "An urgent Hairline card above a Thread with two topics, next to the Popup style settings.", art: .styleCases, guide: "popup-style")
+                  picture: "An urgent Hairline card above a Thread with two topics, next to the Popup style settings.", art: .styleCases, guide: "popup-style"),
+        GuidePage(news: "group-block", introduced: "NEXT",
+                  title: "Several popups at once, one group",
+                  text: "When several popups would show at once, they share one panel, newest first, a row each. Click a row to open its message and buttons; urgent rows start open. Messages in a group, in Settings › General › Popup style, can keep every row open.",
+                  picture: "A group of four messages: three high rows closed and an urgent row open with its buttons.", art: .groupBlock, guide: "popup-style")
     ]
 }
 
 /// One picture per page; a What's New page adds its case here and its view in `GuidePicture`.
-enum GuideArt: CaseIterable { case menuBar, topics, plan, popup, shortcuts, plugins, history, styles, styleCases }
+enum GuideArt: CaseIterable { case menuBar, topics, plan, popup, shortcuts, plugins, history, styles, styleCases, groupBlock }
 
 /// One page's picture: NtfyBar's own views (popup, History row, sidebar row, pill) with made-up, fixed data, or a
 /// drawn copy of a menu or form with the app's real labels. Never the user's config, inert, fits 512 × 250.
@@ -98,6 +102,7 @@ struct GuidePicture: View {
         case .history: history
         case .styles: styles
         case .styleCases: styleCases
+        case .groupBlock: groupBlock
         }
     }
 
@@ -284,6 +289,19 @@ struct GuidePicture: View {
         }
         .padding(.leading, 12)  // off the picture's edge
         .frame(maxWidth: 512)
+    }
+
+    /// Four high and urgent messages at once: one panel, the urgent row open.
+    private var groupBlock: some View {
+        let feed = PopupFeed(PopupFixtures.group().prefix(4).map { PopupState($0) })
+        let view = PopupView(feed: feed, perform: { _, _ in }, relayout: {})
+        let height = NSHostingView(rootView: view).fittingSize.height
+        let scale = min(0.7, 240 / height)
+        return view
+            .frame(width: AlertStyle.width, height: height, alignment: .top)
+            .scaleEffect(scale, anchor: .topLeading)
+            .frame(width: AlertStyle.width * scale, height: height * scale, alignment: .topLeading)
+            .allowsHitTesting(false)
     }
 
     private var popup: some View {

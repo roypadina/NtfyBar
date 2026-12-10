@@ -8,6 +8,8 @@ final class EffectPerformer {
 
     init(model: AppModel) {
         self.model = model
+        PopupPanel.openHistory = { [unowned model] in HistoryWindow.show(model: model) }
+        PopupPanel.groupRows = { [unowned model] in model.engine.config.groupRows }
     }
 
     func perform(_ effects: [Effect]) {
@@ -171,7 +173,7 @@ final class EffectPerformer {
             }
         case .dismiss:
             markRead()
-            handled(false)
+            if PopupPanel.bulkClose { model.support.bulkDismissed() } else { handled(false) }
             PopupPanel.dismiss(state)
         case .showHistory:
             HistoryWindow.show(model: model)
