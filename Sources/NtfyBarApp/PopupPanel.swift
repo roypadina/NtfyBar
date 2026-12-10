@@ -33,7 +33,7 @@ final class PopupState: ObservableObject {
     }
 }
 
-/// One panel: every message in its column (oldest first) and the panel-wide state.
+/// One panel: every message on screen (oldest first) and the panel-wide state.
 @MainActor
 final class PopupFeed: ObservableObject {
     @Published var items: [PopupState] { didSet { watch() } }
@@ -90,6 +90,7 @@ final class PopupFeed: ObservableObject {
         items.removeAll { $0 === state }
         clicked.remove(state.content.key)
         auto.remove(state.content.key)
+        if rows.count == 1, let only = rows.first { auto.insert(only.content.key) }  // the only row is open
     }
 
     func toggle(_ key: String) { (clicked, auto) = PopupBlock.toggled(key, clicked: clicked, auto: auto) }
@@ -104,8 +105,8 @@ final class PopupFeed: ObservableObject {
 }
 
 /// Floating, non-activating popups (MeetAlert AlertPanel mechanics): shown with orderFrontRegardless (never steals
-/// focus), closed with `contentView = nil; close()` (orderOut leaks hosting views). ONE panel per position column: a
-/// second message joins it, so the panel turns into a group block. A panel keeps its screen and its top edge for life and
+/// focus), closed with `contentView = nil; close()` (orderOut leaks hosting views). ONE panel for every topic (placed by
+/// the first message's position): a second message joins it, so the panel turns into a group block. A panel keeps its screen and its top edge for life and
 /// only grows or shrinks downward: nothing ever moves another window (Roy, 2026-12-10).
 @MainActor
 enum PopupPanel {
@@ -164,7 +165,8 @@ enum PopupPanel {
         }
         let state = PopupState(content, style: style)
         let isPreview = content.key == previewKey
-        if !isPreview, let i = active.firstIndex(where: { !$0.isPreview && $0.column == content.position }) {
+        // One panel for every topic (as the Thread always was): two popups never sit side by side or overlap.
+        if !isPreview, let i = active.firstIndex(where: { !$0.isPreview }) {
             let feed = active[i].feed
             feed.alwaysExpanded = groupRows() == .alwaysExpanded
             feed.add(state)
@@ -254,11 +256,12 @@ enum PopupPanel {
 
     private static func drop(_ states: [PopupState], from feed: PopupFeed) {
         guard let i = active.firstIndex(where: { $0.feed === feed }) else { return }
+        // The last one leaving: close without emptying the feed (its view still draws `lead` while it fades).
+        if feed.items.allSatisfy({ s in states.contains { $0 === s } }) { close(at: i); return }
         for s in states {
             s.timer?.cancel()
             feed.remove(s)
         }
-        if feed.items.isEmpty { close(at: i); return }
         if states.contains(where: { $0.style == .thread }), let left = feed.items.first(where: { $0.style == .thread }) {
             restartTimer(left, in: feed)  // a Thread restarts on each change
         }
@@ -436,6 +439,7 @@ struct PopupView: View {
         .onChange(of: feed.clicked) { DispatchQueue.main.async { relayout() } }
         .onChange(of: feed.auto) { DispatchQueue.main.async { relayout() } }
         .onChange(of: feed.items.map(\.failed)) { DispatchQueue.main.async { relayout() } }  // a failed row opens
+        .onChange(of: feed.items.count) { DispatchQueue.main.async { relayout() } }
     }
 
     private var accessibilityLabel: String {

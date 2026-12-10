@@ -78,6 +78,10 @@ final class PopupStyleTests: XCTestCase {
         XCTAssertEqual(PopupView.block(feed).open, ["k1"])
         let withThread = PopupFeed(states([.low, .high]))
         XCTAssertEqual(withThread.auto, ["k1"], "the only row next to the Thread starts open")
+        let left = PopupFeed(states([.low, .high, .high]))
+        XCTAssertEqual(left.auto, [])
+        left.remove(left.items[2])
+        XCTAssertEqual(left.auto, ["k1"], "the row left alone next to the Thread opens")
         feed.items[0].failed = "copy"
         XCTAssertTrue(PopupView.block(feed).open.contains("k0"), "a failed row opens")
         let all = PopupFeed(states([.high, .high, .high]))
@@ -103,6 +107,30 @@ final class PopupStyleTests: XCTestCase {
         let capsule = PopupPanel.frame(column: .topRight, style: .capsule, cardHeight: 150, top: 860, visible: visible)
         XCTAssertEqual(capsule.maxX - AlertStyle.capsule.inset, visible.maxX - 12, "the visible card sits 12 pt in")
         XCTAssertEqual(capsule.width, AlertStyle.width + 56)
+    }
+
+    /// The real panel's path: one hosting view, live, while messages join and leave. The block grows and shrinks, and
+    /// the view survives the feed changing under it.
+    func test_liveHostGrowsAndShrinks() {
+        let feed = PopupFeed(states([.high]))
+        let host = NSHostingView(rootView: PopupView(feed: feed, perform: { _, _ in }, relayout: {}))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 520, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.contentView = host  // never ordered front
+        func h() -> CGFloat {
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            host.layoutSubtreeIfNeeded()
+            return host.fittingSize.height
+        }
+        let one = h()
+        var c = PopupFixtures.content(.urgent)
+        c.key = "k9"
+        feed.add(PopupState(c))
+        let two = h()
+        XCTAssertGreaterThan(two, one, "the second message turns it into a block")
+        XCTAssertEqual(feed.mode, .block)
+        feed.remove(feed.items[1])
+        XCTAssertEqual(h(), one, accuracy: 0.5, "back to the single card")
     }
 
     /// × on a group runs every Dismiss as a bulk close (the Ko-fi card skips that moment); a lone Dismiss is not bulk.
