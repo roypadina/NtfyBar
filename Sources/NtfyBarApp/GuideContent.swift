@@ -78,7 +78,7 @@ enum GuideApp {
                   picture: "An urgent Hairline card above a Thread with two topics, next to the Popup style settings.", art: .styleCases, guide: "popup-style"),
         GuidePage(news: "group-block", introduced: "1.12.0",
                   title: "Several popups at once, one group",
-                  text: "When several popups would show at once, they share one panel, newest first, a row each. Click a row to open its message and buttons; urgent rows start open. Messages in a group, in Settings › General › Popup style, can keep every row open.",
+                  text: "Several popups at once share one panel where the first one appeared, newest first, a row each. Click a row to open it; urgent rows start open. Messages in a group, in Settings › General › Popup style, can keep every row open.",
                   picture: "A group of four messages: three high rows closed and an urgent row open with its buttons.", art: .groupBlock, guide: "popup-style")
     ]
 }

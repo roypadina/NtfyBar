@@ -176,6 +176,7 @@ enum PopupPanel {
             if announce { speak(content, of: feed) }
             return
         }
+        if !isPreview { dismiss(key: previewKey) }  // a real popup arriving: the Settings sample goes, never covered
         // No screen (waking from sleep, displays not attached yet): retry instead of losing it.
         guard let screen = screenUnderMouse() else {
             Task { @MainActor in
@@ -465,12 +466,13 @@ struct PopupView: View {
         return PopupBlock(header: header(feed), rows: rows, open: feed.clicked.union(feed.auto).union(failed),
                           alwaysOpen: feed.alwaysExpanded,
                           more: hidden.isEmpty ? nil : "+\(hidden.count) more" + (urgent > 0 ? " · \(urgent) urgent" : ""),
+                          moreHelp: "Open History",
                           maxHeight: feed.maxHeight, onMore: { PopupPanel.openHistory() }, onToggle: { feed.toggle($0) })
     }
 
     /// Thread's and the block's ×: every message's own Dismiss (marks it read), else just closes it.
     func closeAll() {
-        PopupPanel.closingAll {
+        let all = {
             for state in feed.items {
                 if let dismiss = state.content.buttons.first(where: { $0.action == .dismiss }) {
                     perform(dismiss, state)
@@ -479,6 +481,8 @@ struct PopupView: View {
                 }
             }
         }
+        // Only several at once is a bulk close; a lone Thread bubble's × is its own Dismiss.
+        if feed.items.count > 1 { PopupPanel.closingAll(all) } else { all() }
     }
 
     private func card(_ state: PopupState) -> PopupCard {

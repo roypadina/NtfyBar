@@ -65,6 +65,7 @@ struct PopupBlock {
     var open: Set<String>           // card ids drawn open
     var alwaysOpen = false          // every row open, no chevron
     var more: String? = nil         // "+2 more · 1 urgent"; nil when every row shows
+    var moreHelp = ""               // where `onMore` goes, e.g. "Open History"
     var maxHeight: CGFloat = .infinity
     var onMore: () -> Void = {}
     var onToggle: (String) -> Void = { _ in }
@@ -380,8 +381,8 @@ struct PopupCardView<Details: View>: View {
                 divider
                 Button(more, action: b.onMore)
                     .buttonStyle(PopupButtonStyle(level: card.level, plain: true))
-                    .help("Open History")
-                    .accessibilityHint("Opens History")
+                    .help(b.moreHelp)
+                    .accessibilityHint(b.moreHelp)
                     .padding(.leading, 7).frame(height: 36)
             }
             if !bubbles.isEmpty {
@@ -423,25 +424,17 @@ struct PopupCardView<Details: View>: View {
         let open = b.alwaysOpen || b.open.contains(c.id)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Button { b.onToggle(c.id) } label: {
-                    HStack(spacing: 7) {
-                        if !b.alwaysOpen {
-                            Image(systemName: open ? "chevron.down" : "chevron.right").font(theme.smallFont)
-                                .foregroundStyle(theme.secondaryInk).frame(width: 12)
-                        }
-                        Text(Image(systemName: c.stateSymbol)).font(theme.stateFont).foregroundStyle(theme.signal(c.level))
-                        if let word = c.stateWord { Text(word).font(theme.stateFont).foregroundStyle(theme.signal(c.level)).fixedSize() }
-                        Text(c.title).font(theme.compactTitleFont).foregroundStyle(theme.ink).lineLimit(open ? 3 : 1)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 4)
-                    }
-                    .contentShape(Rectangle())
+                // Always expanded: a plain label (a disabled button would dim the title under 4.5:1).
+                if b.alwaysOpen {
+                    rowLabel(c, open: true, chevron: false)
+                        .accessibilityElement(children: .combine)
+                } else {
+                    Button { b.onToggle(c.id) } label: { rowLabel(c, open: open, chevron: true) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel([c.stateWord, c.title, c.meta].compactMap { $0 }.joined(separator: ", "))
+                        .accessibilityValue(open ? "Expanded" : "Collapsed")
+                        .accessibilityHint(open ? "Hides the message" : "Shows the message and its buttons")
                 }
-                .buttonStyle(.plain)
-                .disabled(b.alwaysOpen)
-                .accessibilityLabel([c.stateWord, c.title, c.meta].compactMap { $0 }.joined(separator: ", "))
-                .accessibilityValue(b.alwaysOpen ? "" : open ? "Expanded" : "Collapsed")
-                .accessibilityHint(b.alwaysOpen ? "" : open ? "Hides the message" : "Shows the message and its buttons")
                 trailing(c)
                 if !open { rowButtons(c) }
             }
@@ -458,6 +451,21 @@ struct PopupCardView<Details: View>: View {
         }
         .padding(.leading, 15).padding(.trailing, 10)
         .accessibilityElement(children: .contain)
+    }
+
+    private func rowLabel(_ c: PopupCard, open: Bool, chevron: Bool) -> some View {
+                    HStack(spacing: 7) {
+                        if chevron {
+                            Image(systemName: open ? "chevron.down" : "chevron.right").font(theme.smallFont)
+                                .foregroundStyle(theme.secondaryInk).frame(width: 12)
+                        }
+                        Text(Image(systemName: c.stateSymbol)).font(theme.stateFont).foregroundStyle(theme.signal(c.level))
+                        if let word = c.stateWord { Text(word).font(theme.stateFont).foregroundStyle(theme.signal(c.level)).fixedSize() }
+                        Text(c.title).font(theme.compactTitleFont).foregroundStyle(theme.ink).lineLimit(open ? 3 : 1)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                    }
+                    .contentShape(Rectangle())
     }
 
     /// A closed row's buttons: its primary (unfilled: one row is not the whole card) and "…" with the rest.

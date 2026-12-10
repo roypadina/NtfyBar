@@ -149,8 +149,8 @@ counts as High, critical as Urgent.
 
 <p align="center"><img src="docs/screenshots/thread.png" width="520" alt="The Thread: a home and a nas-backup topic in one panel, each message a chat bubble with its time, text, attachment and buttons"></p>
 
-When several popups would be on screen together, they arrive as **one group**: a single panel that says
-how many messages it holds, one row per message, newest first, at most five rows plus **+N more** (opens
+When several popups would be on screen together, they arrive as **one group**, for every topic, where the
+first popup appeared: a single panel that says how many messages it holds, one row per message, newest first, at most five rows plus **+N more** (opens
 History). Click a row to open its message and buttons; urgent rows start open. Thread bubbles sit below the
 rows, and × dismisses everything. The panel keeps its place and only grows downward, so popups never move
 each other. **Messages in a group** (Settings › General › Popup style) switches between **Click to expand**

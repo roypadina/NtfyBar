@@ -140,6 +140,9 @@ final class PopupStyleTests: XCTestCase {
         PopupView(feed: feed, perform: { _, _ in seen.append(PopupPanel.bulkClose) }, relayout: {}).closeAll()
         XCTAssertEqual(seen, [true, true, true])
         XCTAssertFalse(PopupPanel.bulkClose)
+        seen = []
+        PopupView(feed: PopupFeed(states([.low])), perform: { _, _ in seen.append(PopupPanel.bulkClose) }, relayout: {}).closeAll()
+        XCTAssertEqual(seen, [false], "a lone Thread bubble's × is a normal Dismiss")
     }
 
     /// Hover never changes a block's size, and a lone compact popup is laid out open, so hover reveals inside a fixed frame.

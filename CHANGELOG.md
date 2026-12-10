@@ -12,7 +12,7 @@ uses [Semantic Versioning](https://semver.org/).
 - Settings › General › Popup style › Messages in a group: **Click to expand** (default) or **Always expanded**.
 
 ### Changed
-- Several popups at once now arrive as one group; click a row to open it. One panel shows "N messages", one row per message, newest first, at most five rows plus "+N more" (which opens History); Thread bubbles sit below the rows. Urgent rows start open, and each row keeps its own buttons and timeout. A single popup still uses its own style.
+- Several popups at once now arrive as one group; click a row to open it. One panel shows "N messages", one row per message, newest first, at most five rows plus "+N more" (which opens History); Thread bubbles sit below the rows. Urgent rows start open, and each row keeps its own buttons and timeout. A single popup still uses its own style. One group holds every topic and stays where the first popup appeared.
 - Popups never move each other: a panel keeps its place and only grows or shrinks downward. The 1.11.0 stack that pushed popups down is gone.
 - Clearing a whole group with × no longer brings up the Ko-fi card.
 

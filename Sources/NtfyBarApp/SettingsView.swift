@@ -330,11 +330,15 @@ struct PopupStyleSection: View {
                 Text("Click to expand").tag(GroupRows.clickToExpand)
                 Text("Always expanded").tag(GroupRows.alwaysExpanded)
             }
-            .help("When several pop-ups arrive together they share one panel, one row each")
+            .help("When several popups arrive together they share one panel, one row each")
             HStack {
                 Spacer()
-                Button("Restore Defaults") { styles = [:] }
-                    .disabled(PopupUrgency.allCases.allSatisfy { (styles[$0] ?? $0.defaultStyle) == $0.defaultStyle })
+                Button("Restore Defaults") {
+                    styles = [:]
+                    groupRows.wrappedValue = .clickToExpand
+                }
+                .disabled(groupRows.wrappedValue == .clickToExpand
+                          && PopupUrgency.allCases.allSatisfy { (styles[$0] ?? $0.defaultStyle) == $0.defaultStyle })
             }
         } header: {
             Text("Popup style")
