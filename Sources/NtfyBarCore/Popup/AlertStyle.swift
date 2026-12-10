@@ -5,6 +5,11 @@ public enum AlertStyle: String, Codable, Sendable, CaseIterable {
     case hairline, capsule, island, thread
 }
 
+/// Rows in a group of pop-ups (Settings › General › Popup style › Messages in a group).
+public enum GroupRows: String, Codable, Sendable, CaseIterable {
+    case clickToExpand, alwaysExpanded
+}
+
 /// Which case a popup falls in, each with its own style. The ntfy priority decides; popups without one
 /// (a plugin's, the flood notice) fall back to their accent.
 public enum PopupUrgency: String, Codable, Sendable, CaseIterable, CodingKeyRepresentable {

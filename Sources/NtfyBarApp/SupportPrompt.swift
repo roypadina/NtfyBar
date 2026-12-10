@@ -51,6 +51,9 @@ final class SupportPrompt {
 
     /// The user just handled `m` from NtfyBar; `action` = more than a dismiss. One try per moment: a newer
     /// moment replaces a pending one. Never after a high-priority or urgent message.
+    /// A whole group cleared with × is triage (often after a flood), not a moment for the card: drop a pending try.
+    func bulkDismissed() { pending?.cancel() }
+
     func handled(_ m: Message, action: Bool) {
         if action { engine.supportPrompt.actions += 1 }
         pending?.cancel()

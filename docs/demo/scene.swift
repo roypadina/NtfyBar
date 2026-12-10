@@ -156,7 +156,7 @@ extension Canvas {
 // MARK: - geometry helpers
 
 private let W = Demo.size.width, H = Demo.size.height
-@MainActor private var popupOrigin: CGPoint { CGPoint(x: W / 2 - AlertStyle.width / 2, y: Demo.barHeight + 12) }  // PopupPanel.stackFrames: top centre, 12 pt margin under the bar
+@MainActor private var popupOrigin: CGPoint { CGPoint(x: W / 2 - AlertStyle.width / 2, y: Demo.barHeight + 12) }  // PopupPanel.frame: top centre, 12 pt margin under the bar
 private let terminalSize = CGSize(width: 470, height: 128)
 private let terminalOrigin = CGPoint(x: W * 0.07, y: H * 0.56)
 

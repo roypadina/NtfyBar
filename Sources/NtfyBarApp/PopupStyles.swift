@@ -53,6 +53,37 @@ struct PopupCard: Identifiable {
     var primary: Action? { actions.first { $0.prominent } ?? actions.first { $0.isDismiss } }
 }
 
+/// Several pop-ups at once, as ONE card: a header, one accordion row per `rows` card (newest first, at most `maxRows`,
+/// then `more`), then every other card as Thread bubbles. Grows downward from the panel's fixed top; past `maxHeight` it
+/// scrolls under the pinned header. A click on a row toggles it in place (PullPing's Digest runs the row's primary
+/// instead: here the row's buttons do that). Hover never changes its size.
+struct PopupBlock {
+    static let maxRows = 5
+
+    var header: String
+    var rows: [Int]                 // indices into the cards, oldest first
+    var open: Set<String>           // card ids drawn open
+    var alwaysOpen = false          // every row open, no chevron
+    var more: String? = nil         // "+2 more · 1 urgent"; nil when every row shows
+    var moreHelp = ""               // where `onMore` goes, e.g. "Open History"
+    var maxHeight: CGFloat = .infinity
+    var onMore: () -> Void = {}
+    var onToggle: (String) -> Void = { _ in }
+
+    /// Rows drawn (newest first, at most `maxRows`) and the ones left for `more`.
+    static func split(_ rows: [Int]) -> (shown: [Int], hidden: [Int]) {
+        let newest = Array(rows.reversed())
+        return (Array(newest.prefix(maxRows)), Array(newest.dropFirst(maxRows)))
+    }
+
+    /// A click on row `id`. An open row closes. A closed row opens and closes the other rows a click opened; rows opened
+    /// for the user (`auto`: urgent, the only row) close only by their own click.
+    static func toggled(_ id: String, clicked: Set<String>, auto: Set<String>) -> (clicked: Set<String>, auto: Set<String>) {
+        if clicked.contains(id) || auto.contains(id) { return (clicked.subtracting([id]), auto.subtracting([id])) }
+        return ([id], auto)
+    }
+}
+
 /// One popup in `shape`. Hairline, Capsule and Island show the newest card; Thread shows every card as a bubble, grouped. Capsule and Island are always laid out open and show only their top row until `open`, so the measured height
 /// never changes. `details` draws a card's body (text, rows, tags, attachment) in the level's signal colour.
 struct PopupCardView<Details: View>: View {
@@ -65,6 +96,8 @@ struct PopupCardView<Details: View>: View {
     var onHover: (Bool) -> Void = { _ in }
     /// Thread's × (dismiss every message).
     var onClose: () -> Void = {}
+    /// Set: draw the group block instead of `shape`.
+    var block: PopupBlock? = nil
     @ViewBuilder var details: (_ index: Int, _ signal: Color) -> Details
 
     @Environment(\.popupTheme) private var theme
@@ -80,6 +113,8 @@ struct PopupCardView<Details: View>: View {
     var body: some View {
         if cards.isEmpty {
             EmptyView()
+        } else if let block {
+            blockCard(block)
         } else {
             switch shape {
             case .hairline: hairline
@@ -248,8 +283,31 @@ struct PopupCardView<Details: View>: View {
     /// stays put at the top right.
     private var thread: some View {
         let shape = RoundedRectangle(cornerRadius: theme.hairlineRadius, style: .continuous)
-        let feed = VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(threadGroups.enumerated()), id: \.element.id) { n, group in
+        let feed = threadFeed(Self.threadGroups(cards)).padding(.top, 4).padding(.bottom, 10)
+        return ViewThatFits(in: .vertical) {
+            feed
+            ScrollView { feed }.defaultScrollAnchor(.top)
+        }
+        .frame(width: PopupShape.width, alignment: .topLeading)
+        .frame(maxHeight: PopupShape.threadMaxHeight, alignment: .top)
+        .overlay(alignment: .topTrailing) { closeButton.padding(.top, 4).padding(.trailing, 8) }
+        .background(surface(shape, edge: theme.stroke))
+        .clipShape(shape)
+        .modifier(HoverOpen(shape: shape, onChange: onHover))
+    }
+
+    /// × at the top right: dismiss every message.
+    private var closeButton: some View {
+        Button(action: onClose) { Image(systemName: "xmark") }
+            .buttonStyle(PopupButtonStyle(level: card.level, plain: true))
+            .help("Dismiss all")
+            .accessibilityLabel(cards.count == 1 ? "Dismiss" : "Dismiss All")
+    }
+
+    /// Topic groups of bubbles (the Thread's body; the block's lower part).
+    private func threadFeed(_ groups: [ThreadGroup]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(groups.enumerated()), id: \.element.id) { n, group in
                 VStack(alignment: .leading, spacing: 6) {
                     if n > 0 { Rectangle().fill(theme.stroke).frame(height: theme.strokeWidth).padding(.bottom, 4) }
                     HStack(spacing: 7) {
@@ -266,23 +324,6 @@ struct PopupCardView<Details: View>: View {
                 .padding(.top, n > 0 ? 10 : 0)
             }
         }
-        .padding(.top, 4).padding(.bottom, 10)
-        return ViewThatFits(in: .vertical) {
-            feed
-            ScrollView { feed }.defaultScrollAnchor(.top)
-        }
-        .frame(width: PopupShape.width, alignment: .topLeading)
-        .frame(maxHeight: PopupShape.threadMaxHeight, alignment: .top)
-        .overlay(alignment: .topTrailing) {
-            Button(action: onClose) { Image(systemName: "xmark") }
-                .buttonStyle(PopupButtonStyle(level: card.level, plain: true))
-                .help("Dismiss all")
-                .accessibilityLabel(cards.count == 1 ? "Dismiss" : "Dismiss All")
-                .padding(.top, 4).padding(.trailing, 8)
-        }
-        .background(surface(shape, edge: theme.stroke))
-        .clipShape(shape)
-        .modifier(HoverOpen(shape: shape, onChange: onHover))
     }
 
     struct ThreadGroup: Identifiable {
@@ -290,12 +331,12 @@ struct PopupCardView<Details: View>: View {
         var indices: [Int]
     }
 
-    private var threadGroups: [ThreadGroup] { Self.threadGroups(cards) }
-
     /// Cards by `group`, newest first: the group with the newest card on top, and newest first inside each group.
-    static func threadGroups(_ cards: [PopupCard]) -> [ThreadGroup] {
+    /// `only`: just these indices (the block's bubbles).
+    static func threadGroups(_ cards: [PopupCard], only: [Int]? = nil) -> [ThreadGroup] {
         var groups: [ThreadGroup] = []
-        for (i, c) in cards.enumerated() {
+        for i in only ?? Array(cards.indices) {
+            let c = cards[i]
             if let g = groups.firstIndex(where: { $0.id == c.group }) { groups[g].indices.append(i) } else { groups.append(ThreadGroup(id: c.group, indices: [i])) }
         }
         return groups.sorted { $0.indices.last! > $1.indices.last! }.map { ThreadGroup(id: $0.id, indices: $0.indices.reversed()) }
@@ -323,6 +364,132 @@ struct PopupCardView<Details: View>: View {
                                            style: .continuous).fill(theme.softFill.opacity(0.06)))
         .padding(.leading, 15).padding(.trailing, 14)
         .accessibilityElement(children: .contain)
+    }
+
+    // MARK: Block
+
+    private func blockCard(_ b: PopupBlock) -> some View {
+        let shape = RoundedRectangle(cornerRadius: theme.hairlineRadius, style: .continuous)
+        let (shown, _) = PopupBlock.split(b.rows)
+        let bubbles = cards.indices.filter { !b.rows.contains($0) }
+        let list = VStack(alignment: .leading, spacing: 0) {
+            ForEach(shown, id: \.self) { i in
+                divider
+                blockRow(i, b)
+            }
+            if let more = b.more {
+                divider
+                Button(more, action: b.onMore)
+                    .buttonStyle(PopupButtonStyle(level: card.level, plain: true))
+                    .help(b.moreHelp)
+                    .accessibilityHint(b.moreHelp)
+                    .padding(.leading, 7).frame(height: 36)
+            }
+            if !bubbles.isEmpty {
+                divider
+                threadFeed(Self.threadGroups(cards, only: bubbles)).padding(.top, 6).padding(.bottom, 10)
+            }
+        }
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 7) {
+                Image(systemName: "square.stack").font(theme.stateFont).foregroundStyle(theme.secondaryInk).accessibilityHidden(true)
+                Text(b.header).font(theme.compactTitleFont).foregroundStyle(theme.ink).lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 4)
+                closeButton
+            }
+            .padding(.leading, 15).padding(.trailing, 8)
+            .frame(height: 38)
+            // The header stays put; past `maxHeight` the rows scroll under it.
+            ViewThatFits(in: .vertical) {
+                list
+                ScrollView { list }.defaultScrollAnchor(.top)
+            }
+        }
+        .frame(width: PopupShape.width, alignment: .topLeading)
+        .frame(maxHeight: b.maxHeight, alignment: .top)
+        .background(surface(shape, edge: theme.stroke))
+        .clipShape(shape)
+        .modifier(HoverOpen(shape: shape, onChange: onHover))
+    }
+
+    private var divider: some View {
+        Rectangle().fill(contrast == .increased ? theme.contrastStroke : theme.stroke).frame(height: theme.strokeWidth)
+    }
+
+    /// One row: chevron, symbol + state word, title, time and, closed, the primary button plus "…" for the rest. Open:
+    /// the topic, the body and every button. Clicking the title part toggles it.
+    private func blockRow(_ i: Int, _ b: PopupBlock) -> some View {
+        let c = cards[i]
+        let open = b.alwaysOpen || b.open.contains(c.id)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                // Always expanded: a plain label (a disabled button would dim the title under 4.5:1).
+                if b.alwaysOpen {
+                    rowLabel(c, open: true, chevron: false)
+                        .accessibilityElement(children: .combine)
+                } else {
+                    Button { b.onToggle(c.id) } label: { rowLabel(c, open: open, chevron: true) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel([c.stateWord, c.title, c.meta].compactMap { $0 }.joined(separator: ", "))
+                        .accessibilityValue(open ? "Expanded" : "Collapsed")
+                        .accessibilityHint(open ? "Hides the message" : "Shows the message and its buttons")
+                }
+                trailing(c)
+                if !open { rowButtons(c) }
+            }
+            .frame(minHeight: 36)
+            if open {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(c.meta).font(theme.metaFont).foregroundStyle(theme.secondaryInk).lineLimit(1)
+                    details(i, theme.signal(c.level))
+                    actionRow(c, compact: true).padding(.top, 2)
+                }
+                .padding(.leading, b.alwaysOpen ? 0 : 19)
+                .padding(.bottom, 10)
+            }
+        }
+        .padding(.leading, 15).padding(.trailing, 10)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func rowLabel(_ c: PopupCard, open: Bool, chevron: Bool) -> some View {
+                    HStack(spacing: 7) {
+                        if chevron {
+                            Image(systemName: open ? "chevron.down" : "chevron.right").font(theme.smallFont)
+                                .foregroundStyle(theme.secondaryInk).frame(width: 12)
+                        }
+                        Text(Image(systemName: c.stateSymbol)).font(theme.stateFont).foregroundStyle(theme.signal(c.level))
+                        if let word = c.stateWord { Text(word).font(theme.stateFont).foregroundStyle(theme.signal(c.level)).fixedSize() }
+                        Text(c.title).font(theme.compactTitleFont).foregroundStyle(theme.ink).lineLimit(open ? 3 : 1)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                    }
+                    .contentShape(Rectangle())
+    }
+
+    /// A closed row's buttons: its primary (unfilled: one row is not the whole card) and "…" with the rest.
+    private func rowButtons(_ c: PopupCard) -> some View {
+        var primary = c.actions.first { $0.prominent } ?? c.actions.first { !$0.isDismiss }
+        let rest = c.actions.filter { $0.id != primary?.id }
+        primary?.prominent = false
+        return HStack(spacing: 6) {
+            if let primary { actionButton(primary, level: c.level, compact: true) }
+            if !rest.isEmpty {
+                Menu {
+                    ForEach(rest) { a in Button(a.label, action: a.perform) }
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(PopupButtonStyle(level: c.level, compact: true))
+                .fixedSize()
+                .accessibilityLabel("More Actions")
+                .help("More actions")
+            }
+        }
+        .fixedSize()
     }
 
     // MARK: Shared
@@ -469,7 +636,7 @@ struct VisibleShape: Shape {
 
 /// Reports the pointer entering and leaving the drawn shape; leaving 0.3 s late, so a pass across the edge doesn't
 /// flicker. Only the shape counts: a compact card is laid out open, so its frame also covers the empty area below it,
-/// where the next popup in a stack sits.
+/// which stays transparent and lets clicks through.
 struct HoverOpen<S: Shape>: ViewModifier {
     let shape: S
     let onChange: (Bool) -> Void

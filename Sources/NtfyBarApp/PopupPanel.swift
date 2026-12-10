@@ -13,7 +13,8 @@ private final class KeyablePanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
-/// One message in a popup: Hairline, Capsule and Island panels hold one, a Thread panel one per bubble. Buttons act on it.
+/// One message in a popup: Hairline, Capsule and Island panels hold one, a Thread panel one per bubble, a group block one
+/// per row or bubble. Buttons act on it.
 @MainActor
 final class PopupState: ObservableObject {
     @Published var content: PopupContent
@@ -23,6 +24,8 @@ final class PopupState: ObservableObject {
     @Published var expanded = false  // "Show more" on a long body
     @Published var flashed: String?  // button id that just succeeded (Copied ✓ / Done ✓)
     @Published var failed: String?
+    /// Its own timeout (a row, or a lone popup); Thread messages share the feed's.
+    var timer: Task<Void, Never>?
 
     init(_ content: PopupContent, style: AlertStyle? = nil) {
         self.content = content
@@ -30,42 +33,70 @@ final class PopupState: ObservableObject {
     }
 }
 
-/// One panel: its messages (oldest first) and the panel-wide state.
+/// One panel: every message on screen (oldest first) and the panel-wide state.
 @MainActor
 final class PopupFeed: ObservableObject {
-    let style: AlertStyle
     @Published var items: [PopupState] { didSet { watch() } }
-    @Published var hovering = false  // pointer over the drawn shape (0.3 s exit delay); the timeout pauses on it
+    @Published var hovering = false  // pointer over the drawn shape (0.3 s exit delay); every timeout pauses on it
     @Published var isKey = false     // clicked into: holds a compact popup open
-    @Published var attached = false  // Island only: hugs the menu bar (first in its column)
-    /// Open card height, set by the panel after measuring.
+    @Published var attached = false  // a lone Island at the menu bar
+    /// Block rows open by a click, and rows opened for the user (urgent, the only row). See `PopupBlock.toggled`.
+    @Published var clicked: Set<String> = []
+    @Published var auto: Set<String> = []
+    var alwaysExpanded = false
+    /// Open card height, set by the panel after measuring; the block's cap, set by the panel from the room below its top.
     var cardHeight: CGFloat = 0
+    var maxHeight: CGFloat = .infinity
+    var threadTimer: Task<Void, Never>?
     var raise: () -> Void = {}
     var observers: [NSObjectProtocol] = []
     private var watching: [AnyCancellable] = []
 
     init(_ items: [PopupState]) {
-        self.style = items[0].style
-        self.items = items
-        watch()
+        self.items = []
+        for item in items { add(item) }
     }
+
+    /// What the panel draws.
+    enum Mode: Equatable { case single(AlertStyle), thread, block }
+
+    /// Only Thread messages: the Thread. One other message: its own style. Anything more: one block.
+    var mode: Mode {
+        if items.allSatisfy({ $0.style == .thread }) { return .thread }
+        return items.count == 1 ? .single(items[0].style) : .block
+    }
+
+    /// The shape the panel's frame follows: the lone popup's; Thread and block are full cards.
+    var style: AlertStyle { if case let .single(s) = mode { s } else { .thread } }
 
     var lead: PopupState { items[items.count - 1] }
+    var rows: [PopupState] { items.filter { $0.style != .thread } }
 
-    /// Open without the pointer, so the stack reserves the full height.
-    var pinnedOpen: Bool { isKey || items.contains { $0.failed != nil } }
-
-    /// Hovered, clicked into, failed or flashing: a compact popup shows its full card.
-    var isOpen: Bool { style.collapsed == nil || hovering || pinnedOpen || lead.flashed != nil }
-
-    /// Height the stack reserves: what is drawn. An opening popup pushes the ones below it down, never covers them.
-    var visualHeight: CGFloat {
-        guard let collapsed = style.collapsed, !isOpen else { return cardHeight }
-        return collapsed.height
+    /// Joins the panel. An urgent row starts open, and so does the only row; once there are two, only urgent ones stay
+    /// open for the user (arrivals never close what a click opened).
+    func add(_ state: PopupState) {
+        items.append(state)
+        guard state.style != .thread else { return }
+        let rows = rows
+        if rows.count == 1 {
+            auto.insert(state.content.key)
+        } else {
+            auto = auto.filter { key in rows.contains { $0.content.key == key && $0.content.urgency == .urgent } }
+            if state.content.urgency == .urgent { auto.insert(state.content.key) }
+        }
     }
 
-    /// False while the stack has no room for it (it waits, hidden, and its timeout pauses).
-    var shown = true
+    func remove(_ state: PopupState) {
+        items.removeAll { $0 === state }
+        clicked.remove(state.content.key)
+        auto.remove(state.content.key)
+        if rows.count == 1, let only = rows.first { auto.insert(only.content.key) }  // the only row is open
+    }
+
+    func toggle(_ key: String) { (clicked, auto) = PopupBlock.toggled(key, clicked: clicked, auto: auto) }
+
+    /// Clicked into, or failed: a compact popup shows its full card.
+    var pinnedOpen: Bool { isKey || items.contains { $0.failed != nil } }
 
     /// A message's own change (Copied ✓, plugin reply) redraws the panel.
     private func watch() {
@@ -74,17 +105,21 @@ final class PopupFeed: ObservableObject {
 }
 
 /// Floating, non-activating popups (MeetAlert AlertPanel mechanics): shown with orderFrontRegardless (never steals
-/// focus), stacked under the menu bar on the mouse's screen, reflowed on dismiss, closed with
-/// `contentView = nil; close()` (orderOut leaks hosting views). A Thread-style message joins the open Thread panel.
+/// focus), closed with `contentView = nil; close()` (orderOut leaks hosting views). ONE panel for every topic (placed by
+/// the first message's position): a second message joins it, so the panel turns into a group block. A panel keeps its screen and its top edge for life and
+/// only grows or shrinks downward: nothing ever moves another window (Roy, 2026-12-10).
 @MainActor
 enum PopupPanel {
     typealias Perform = (PopupContent.Button, PopupState) -> Void
 
     private struct Entry {
-        let key: String
+        let column: PopupSettings.Position
+        let isPreview: Bool
         let panel: NSPanel
         let feed: PopupFeed
-        var timer: Task<Void, Never>?
+        let visible: CGRect
+        let top: CGFloat
+        let atMenuBar: Bool  // top is the menu bar (started as an Island)
     }
 
     private static var active: [Entry] = []
@@ -92,12 +127,22 @@ enum PopupPanel {
     private static let margin: CGFloat = 12
     private static let previewKey = "preview"
     private(set) static var lastPreview: PopupUrgency = .normal
+    /// Set by the app: "+N more" opens History; the group setting.
+    static var openHistory: () -> Void = {}
+    static var groupRows: () -> GroupRows = { .clickToExpand }
+    /// True while × dismisses a whole Thread or block: the Ko-fi card skips that moment.
+    private(set) static var bulkClose = false
+    static func closingAll(_ body: () -> Void) {
+        bulkClose = true
+        defer { bulkClose = false }
+        body()
+    }
 
     static var count: Int { active.count }
     static var isPreviewShowing: Bool { find(key: previewKey) != nil }
 
     /// Settings › Popup style: a made-up popup for `urgency` whose buttons only close it. Nothing opens, copies or sends;
-    /// no sound, no announcement, no timeout.
+    /// no sound, no announcement, no timeout. Its own panel, never grouped.
     static func showPreview(_ urgency: PopupUrgency, styles: [PopupUrgency: AlertStyle]) {
         dismiss(key: previewKey)
         lastPreview = urgency
@@ -113,17 +158,25 @@ enum PopupPanel {
         SupportPanel.interrupt()  // a Ko-fi card still open counts as "Ask me in 2 weeks"
         if let (i, state) = find(key: content.key) {
             state.content = content  // e.g. flood counter, plugin reply; the style stays
-            front(i)
+            restartTimer(state, in: active[i].feed)
+            active[i].panel.orderFrontRegardless()
+            DispatchQueue.main.async { update(active.firstIndex { $0.feed.items.contains { $0 === state } }) }
             return
         }
-        // One Thread panel for every topic (the preview gets its own).
-        let key = style == .thread && content.key != previewKey ? "thread" : content.key
-        if style == .thread, let i = active.firstIndex(where: { $0.key == key }) {
-            active[i].feed.items.append(PopupState(content, style: style))
-            front(i)
-            if announce { speak(content) }
+        let state = PopupState(content, style: style)
+        let isPreview = content.key == previewKey
+        // One panel for every topic (as the Thread always was): two popups never sit side by side or overlap.
+        if !isPreview, let i = active.firstIndex(where: { !$0.isPreview }) {
+            let feed = active[i].feed
+            feed.alwaysExpanded = groupRows() == .alwaysExpanded
+            feed.add(state)
+            restartTimer(state, in: feed)
+            active[i].panel.orderFrontRegardless()
+            DispatchQueue.main.async { update(active.firstIndex { $0.feed === feed }) }  // after SwiftUI redraws it
+            if announce { speak(content, of: feed) }
             return
         }
+        if !isPreview { dismiss(key: previewKey) }  // a real popup arriving: the Settings sample goes, never covered
         // No screen (waking from sleep, displays not attached yet): retry instead of losing it.
         guard let screen = screenUnderMouse() else {
             Task { @MainActor in
@@ -132,60 +185,52 @@ enum PopupPanel {
             }
             return
         }
-        let feed = PopupFeed([PopupState(content, style: style)])
-        let panel = makePanel(level: content.level, style: style)
-        feed.raise = { [weak panel] in
-            panel?.orderFrontRegardless()
-            if style == .thread { keepCardsOnTop() }
-        }
+        let feed = PopupFeed([state])
+        feed.alwaysExpanded = groupRows() == .alwaysExpanded
+        let panel = makePanel(style: style)
+        feed.raise = { [weak panel] in panel?.orderFrontRegardless() }
         feed.observers = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map { name in
             NotificationCenter.default.addObserver(forName: name, object: panel, queue: .main) { [weak feed] note in
                 MainActor.assumeIsolated { feed?.isKey = note.name == NSWindow.didBecomeKeyNotification }
             }
         }
         panel.contentView = NSHostingView(rootView: PopupView(feed: feed, perform: perform, relayout: { relayout() }))
-        measure(panel, feed)
-        // High and urgent cards go above the Thread in the stack, so it never pushes them down or covers them.
-        let at = style == .thread ? active.count : active.firstIndex { $0.feed.style == .thread } ?? active.count
-        active.insert(Entry(key: key, panel: panel, feed: feed), at: at)
-        let layout = frames(on: screen)[at]
-        let final = layout.frame
+        let visible = screen.visibleFrame
+        let menuBarBottom = min(visible.maxY, screen.frame.maxY - screen.safeAreaInsets.top)
+        var column = content.position
+        var top = style == .island ? menuBarBottom : visible.maxY - margin
+        if isPreview, let taken = active.first(where: { !$0.isPreview && $0.column == column }) {
+            // The preview takes the empty column, else a fixed spot under the panel there (never moved afterwards).
+            let other = PopupSettings.Position.allCases.first { c in !active.contains { $0.column == c } }
+            if let other { column = other } else { top = taken.panel.frame.minY - gap }
+        }
+        let entry = Entry(column: column, isPreview: isPreview, panel: panel, feed: feed, visible: visible, top: top,
+                          atMenuBar: top == menuBarBottom)
+        active.append(entry)
+        update(active.count - 1, animated: false)
+        let final = panel.frame
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         panel.alphaValue = 0
         panel.setFrame(reduce ? final : final.offsetBy(dx: 0, dy: 14), display: false)
-        feed.shown = layout.shown
-        if layout.shown { panel.orderFrontRegardless() }  // no room: it waits hidden until the stack shrinks
-        if style == .thread { keepCardsOnTop() }
+        panel.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = reduce ? 0.12 : 0.28
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
             panel.animator().alphaValue = 1
             panel.animator().setFrame(final, display: true)
         }
-        restartTimer(at: at)
-        if at < active.count - 1 { relayout() }  // the Thread below moves down
-        if announce { speak(content) }
+        restartTimer(state, in: feed)
+        if announce { speak(content, of: feed) }
     }
 
-    /// A panel's timeout: 0 (stays) if any message stays, else the longest.
+    /// A Thread's timeout: 0 (stays) if any message stays, else the longest.
     static func timeout(_ seconds: [Int]) -> Int { seconds.contains(0) ? 0 : seconds.max() ?? 0 }
 
-    /// Cards (every style but Thread) stay in front of the Thread.
-    private static func keepCardsOnTop() {
-        for e in active where e.feed.style != .thread && e.feed.shown { e.panel.orderFrontRegardless() }
-    }
-
-    /// The panel never takes VoiceOver focus (non-activating, app never active): speak it (A11Y-6).
-    private static func speak(_ content: PopupContent) {
+    /// The panel never takes VoiceOver focus (non-activating, app never active): speak it (A11Y-6), with the group's size.
+    private static func speak(_ content: PopupContent, of feed: PopupFeed) {
         let word = content.priority.map { PopupContent.priorityInfo($0).word + ": " } ?? ""
-        AccessibilityNotification.Announcement("\(word)\(content.header): \(content.title)").post()
-    }
-
-    private static func front(_ i: Int) {
-        if active[i].feed.shown { active[i].panel.orderFrontRegardless() }  // a hidden one waits for relayout
-        if active[i].feed.style == .thread { keepCardsOnTop() }
-        restartTimer(at: i)
-        relayout()
+        let group = feed.mode == .block ? "\(feed.items.count) messages. " : ""
+        AccessibilityNotification.Announcement("\(group)\(word)\(content.header): \(content.title)").post()
     }
 
     private static func find(key: String) -> (Int, PopupState)? {
@@ -200,61 +245,78 @@ enum PopupPanel {
         dismiss(state)
     }
 
-    /// One message: a Thread with others left keeps its panel and drops the bubble.
+    /// One message: the panel keeps the others (a block of two turns back into the other one's own style).
     static func dismiss(_ state: PopupState) {
         guard let i = active.firstIndex(where: { $0.feed.items.contains { $0 === state } }) else { return }
-        let feed = active[i].feed
-        guard feed.items.count > 1 else { remove(at: i); return }
-        feed.items.removeAll { $0 === state }
-        restartTimer(at: i)
-        relayout()
+        drop([state], from: active[i].feed)
     }
 
     static func dismissAll() {
-        while !active.isEmpty { remove(at: 0, animated: false) }
+        while !active.isEmpty { close(at: 0, animated: false) }
     }
 
-    private static func makePanel(level: PopupSettings.Level, style: AlertStyle) -> NSPanel {
+    private static func drop(_ states: [PopupState], from feed: PopupFeed) {
+        guard let i = active.firstIndex(where: { $0.feed === feed }) else { return }
+        // The last one leaving: close without emptying the feed (its view still draws `lead` while it fades).
+        if feed.items.allSatisfy({ s in states.contains { $0 === s } }) { close(at: i); return }
+        for s in states {
+            s.timer?.cancel()
+            feed.remove(s)
+        }
+        if states.contains(where: { $0.style == .thread }), let left = feed.items.first(where: { $0.style == .thread }) {
+            restartTimer(left, in: feed)  // a Thread restarts on each change
+        }
+        DispatchQueue.main.async { update(active.firstIndex { $0.feed === feed }) }
+    }
+
+    private static func makePanel(style: AlertStyle) -> NSPanel {
         let panel = KeyablePanel(contentRect: NSRect(x: 0, y: 0, width: AlertStyle.width + 2 * style.inset, height: 120),
                                  styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false  // Swift owns it via `active`
         panel.isFloatingPanel = true
-        panel.hasShadow = style.inset == 0  // compact styles draw their own shadow inside the transparent inset
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hidesOnDeactivate = false
-        switch level {
-        case .floating:
-            panel.level = .floating
-            panel.collectionBehavior = [.canJoinAllSpaces, .stationary]
-        case .overFullScreen:
-            panel.level = .screenSaver
-            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        }
         return panel
     }
 
-    /// Counts down only while the pointer is outside the popup; 0 = stays. A Thread restarts on each change and uses its
-    /// longest timeout; one message that stays keeps the whole Thread.
-    private static func restartTimer(at i: Int) {
-        active[i].timer?.cancel()
-        let feed = active[i].feed
-        let seconds = timeout(feed.items.map(\.content.timeoutSec))
-        guard seconds > 0 else { active[i].timer = nil; return }
-        active[i].timer = Task { @MainActor in
+    /// Counts down only while the pointer is outside the panel; 0 = stays. A row (or a lone popup) has its own timer;
+    /// Thread messages share one, restarted on each change, with their longest timeout.
+    private static func restartTimer(_ state: PopupState, in feed: PopupFeed) {
+        if state.style == .thread {
+            feed.threadTimer?.cancel()
+            let seconds = timeout(feed.items.filter { $0.style == .thread }.map(\.content.timeoutSec))
+            feed.threadTimer = countdown(seconds, feed) { [weak feed] in
+                guard let feed else { return }
+                drop(feed.items.filter { $0.style == .thread }, from: feed)
+            }
+        } else {
+            state.timer?.cancel()
+            state.timer = countdown(state.content.timeoutSec, feed) { [weak feed, weak state] in
+                guard let feed, let state else { return }
+                drop([state], from: feed)
+            }
+        }
+    }
+
+    private static func countdown(_ seconds: Int, _ feed: PopupFeed, done: @escaping @MainActor () -> Void) -> Task<Void, Never>? {
+        guard seconds > 0 else { return nil }
+        return Task { @MainActor [weak feed] in
             var left = Double(seconds)
             while left > 0 {
                 try? await Task.sleep(for: .milliseconds(250))
                 if Task.isCancelled { return }
-                if !feed.hovering && feed.shown { left -= 0.25 }
+                guard let feed else { return }
+                if !feed.hovering { left -= 0.25 }
             }
-            if let i = active.firstIndex(where: { $0.feed === feed }) { remove(at: i) }
+            done()
         }
     }
 
-    private static func remove(at i: Int, animated: Bool = true) {
+    private static func close(at i: Int, animated: Bool = true) {
         let entry = active.remove(at: i)
-        entry.timer?.cancel()
+        entry.feed.threadTimer?.cancel()
+        entry.feed.items.forEach { $0.timer?.cancel() }
         entry.feed.observers.forEach(NotificationCenter.default.removeObserver)
         let panel = entry.panel
         let finish = {
@@ -262,50 +324,49 @@ enum PopupPanel {
             panel.contentView = nil
             panel.close()
         }
-        guard animated else { finish(); relayout(); return }
+        guard animated else { finish(); return }
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.15
             panel.animator().alphaValue = 0
         }, completionHandler: {
-            MainActor.assumeIsolated {
-                finish()
-                relayout()
-            }
+            MainActor.assumeIsolated { finish() }
         })
     }
 
-    /// The card is always laid out open (compact styles only hide part of it), so this is the open height.
-    private static func measure(_ panel: NSPanel, _ feed: PopupFeed) {
-        guard let view = panel.contentView else { return }
-        view.layoutSubtreeIfNeeded()
-        let maxHeight = (screenUnderMouse()?.visibleFrame.height ?? 800) * 0.8
-        feed.cardHeight = min(max(view.fittingSize.height - feed.style.inset, 40), maxHeight)
+    /// Resizes every panel in place (a body grew, a plugin replied). Tops and screens never change.
+    static func relayout() {
+        for i in active.indices { update(i) }
     }
 
-    // shortcut: reflow moves every open popup onto the mouse's current screen — right for the
-    // common case (one screen of popups); per-popup screens if multi-display stacks matter.
-    static func relayout() {
-        guard let screen = screenUnderMouse() else { return }
-        for entry in active { measure(entry.panel, entry.feed) }
-        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let layout = frames(on: screen)
-        var reshown = false
-        for (entry, l) in zip(active, layout) where entry.feed.shown != l.shown {
-            entry.feed.shown = l.shown
-            if l.shown {
-                entry.panel.setFrame(l.frame, display: false)
-                entry.panel.orderFrontRegardless()
-                reshown = true
-            } else {
-                entry.feed.hovering = false  // the pointer can't leave a hidden panel; its timeout must count again later
-                entry.panel.orderOut(nil)  // back when there is room; closed for good only by remove(at:)
-            }
+    /// Fits panel `i` to its content: same top, same column; shadow, level and the Island's attachment follow the mode.
+    private static func update(_ i: Int?, animated: Bool = true) {
+        guard let i, active.indices.contains(i) else { return }
+        let e = active[i]
+        let feed = e.feed
+        let style = feed.style
+        feed.attached = style == .island && e.atMenuBar
+        feed.maxHeight = e.top - e.visible.minY - margin
+        e.panel.hasShadow = style.inset == 0  // compact styles draw their own shadow inside the transparent inset
+        // Over full-screen apps only while a message asks for it; back to floating when it leaves.
+        if feed.items.contains(where: { $0.content.level == .overFullScreen }) {
+            e.panel.level = .screenSaver
+            e.panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        } else {
+            e.panel.level = .floating
+            e.panel.collectionBehavior = [.canJoinAllSpaces, .stationary]
         }
-        if reshown { keepCardsOnTop() }
+        if let view = e.panel.contentView {
+            view.layoutSubtreeIfNeeded()
+            feed.cardHeight = min(max(view.fittingSize.height - style.inset, 40), feed.maxHeight)
+        }
+        let frame = frame(column: e.column, style: style, cardHeight: feed.cardHeight, top: e.top, visible: e.visible)
+        guard frame != e.panel.frame else { return }
+        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        guard animated, !reduce else { e.panel.setFrame(frame, display: true); return }
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = reduce ? 0 : 0.2
+            ctx.duration = 0.2
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            for (entry, l) in zip(active, layout) where l.shown { entry.panel.animator().setFrame(l.frame, display: true) }
+            e.panel.animator().setFrame(frame, display: true)
         }
     }
 
@@ -314,64 +375,13 @@ enum PopupPanel {
         return NSScreen.screens.first { $0.frame.contains(location) } ?? NSScreen.main ?? NSScreen.screens.first
     }
 
-    /// Lays out every open popup and marks which Islands hug the menu bar.
-    private static func frames(on screen: NSScreen) -> [Placement] {
-        let items = active.map { StackItem(position: $0.feed.lead.content.position, style: $0.feed.style,
-                                           visualHeight: $0.feed.visualHeight, cardHeight: $0.feed.cardHeight) }
-        let menuBarBottom = min(screen.visibleFrame.maxY, screen.frame.maxY - screen.safeAreaInsets.top)
-        let layout = stackFrames(items, visible: screen.visibleFrame, menuBarBottom: menuBarBottom)
-        for (entry, l) in zip(active, layout) where entry.feed.attached != l.attached { entry.feed.attached = l.attached }
-        return layout
-    }
-
-    struct Placement {
-        var frame: CGRect
-        var attached = false  // Island only: hugs the menu bar
-        var shown = true      // false: no room left in the column
-    }
-
-    struct StackItem {
-        var position: PopupSettings.Position
-        var style: AlertStyle
-        var visualHeight: CGFloat
-        var cardHeight: CGFloat
-        var panelSize: CGSize { CGSize(width: AlertStyle.width + 2 * style.inset, height: cardHeight + style.inset) }
-    }
-
-    /// Top-down stack per position column, each popup `gap` below the drawn height of the one above, so an opening
-    /// popup pushes the ones below it down and never moves itself. Only the first popup of a column, if an Island, hugs
-    /// the menu bar (and notch); a later Island is drawn detached. Popups past the bottom of the visible frame wait hidden.
-    static func stackFrames(_ items: [StackItem], visible: CGRect, menuBarBottom: CGFloat) -> [Placement] {
-        var result = Array(repeating: Placement(frame: .zero), count: items.count)
-        for position in PopupSettings.Position.allCases {
-            let column = items.indices.filter { items[$0].position == position }
-            guard let first = column.first else { continue }
-            let attached = items[first].style == .island
-            let top = attached ? menuBarBottom : visible.maxY - margin
-            let offsets = stackOffsets(column.map { items[$0].visualHeight }, fit: column.map { items[$0].cardHeight },
-                                       gap: gap, room: top - visible.minY)
-            for (i, offset) in zip(column, offsets) {
-                let item = items[i]
-                let size = item.panelSize
-                let x = position == .topRight ? visible.maxX - margin - AlertStyle.width - item.style.inset : visible.midX - size.width / 2
-                result[i] = Placement(frame: CGRect(x: x, y: top - (offset ?? 0) - size.height, width: size.width, height: size.height),
-                                      attached: attached && i == first, shown: offset != nil)
-            }
-        }
-        return result
-    }
-
-    /// Distance from the stack top for each popup; nil once the column runs out of room (that popup and every later one
-    /// wait hidden). A popup shows only if its open card (`fit`) fits, so opening it never pushes it off screen or hides
-    /// it under the pointer. The first popup always shows.
-    static func stackOffsets(_ heights: [CGFloat], fit: [CGFloat]? = nil, gap: CGFloat, room: CGFloat) -> [CGFloat?] {
-        var next: CGFloat = 0
-        var full = false
-        return heights.indices.map { i in
-            if full || (next > 0 && next + (fit?[i] ?? heights[i]) > room) { full = true; return nil }
-            defer { next += heights[i] + gap }
-            return next
-        }
+    /// A panel's frame: hangs from `top` (it only grows downward), never below the visible frame, centred or at the right
+    /// edge; compact styles add their transparent shadow inset on the sides and bottom.
+    static func frame(column: PopupSettings.Position, style: AlertStyle, cardHeight: CGFloat, top: CGFloat, visible: CGRect) -> CGRect {
+        let card = min(cardHeight, top - visible.minY - margin)
+        let size = CGSize(width: AlertStyle.width + 2 * style.inset, height: card + style.inset)
+        let x = column == .topRight ? visible.maxX - margin - AlertStyle.width - style.inset : visible.midX - size.width / 2
+        return CGRect(x: x, y: top - size.height, width: size.width, height: size.height)
     }
 }
 
@@ -412,7 +422,7 @@ struct PopupView: View {
                           feed.hovering = inside
                           if inside { feed.raise() }
                       },
-                      onClose: closeAll) { i, signal in
+                      onClose: closeAll, block: feed.mode == .block ? Self.block(feed) : nil) { i, signal in
             if feed.items.indices.contains(i) { details(feed.items[i], signal: signal) }
         }
         // Every link in the body goes through the same gate as every other open.
@@ -425,25 +435,54 @@ struct PopupView: View {
         .padding(.horizontal, style.inset).padding(.bottom, style.inset)
         .frame(maxHeight: .infinity, alignment: .top)
         .animation(reduceMotion ? nil : .spring(duration: 0.3), value: open)
-        .onChange(of: feed.isOpen) { relayout() }  // opening pushes the popups below down; closing pulls them back
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: feed.clicked)
+        // A row opening or closing: the panel grows or shrinks downward from its fixed top. Hover changes nothing.
+        .onChange(of: feed.clicked) { DispatchQueue.main.async { relayout() } }
+        .onChange(of: feed.auto) { DispatchQueue.main.async { relayout() } }
+        .onChange(of: feed.items.map(\.failed)) { DispatchQueue.main.async { relayout() } }  // a failed row opens
         .onChange(of: feed.items.count) { DispatchQueue.main.async { relayout() } }
     }
 
     private var accessibilityLabel: String {
         let c = feed.lead.content
+        if feed.mode == .block { return Self.header(feed) }
         if style == .thread { return "Thread, \(feed.items.count) message\(feed.items.count == 1 ? "" : "s")" }
         return "\(c.priority.map { "\(PopupContent.priorityInfo($0).word), " } ?? "")\(c.header): \(c.title)"
     }
 
-    /// Thread's ×: every message's own Dismiss (marks it read), else just closes it.
-    private func closeAll() {
-        for state in feed.items {
-            if let dismiss = state.content.buttons.first(where: { $0.action == .dismiss }) {
-                perform(dismiss, state)
-            } else {
-                PopupPanel.dismiss(state)
+    /// "7 messages · 2 urgent": everything the × dismisses.
+    static func header(_ feed: PopupFeed) -> String {
+        let urgent = feed.items.filter { $0.content.urgency == .urgent }.count
+        return "\(feed.items.count) messages" + (urgent > 0 ? " · \(urgent) urgent" : "")
+    }
+
+    /// The group block for `feed`: its rows (every message not in the Thread), which are open, and "+N more".
+    static func block(_ feed: PopupFeed) -> PopupBlock {
+        let rows = feed.items.indices.filter { feed.items[$0].style != .thread }
+        let hidden = PopupBlock.split(rows).hidden.map { feed.items[$0] }
+        let urgent = hidden.filter { $0.content.urgency == .urgent }.count
+        // A failed button keeps its row open, so the Failed ✗ label stays in view.
+        let failed = feed.items.filter { $0.failed != nil }.map(\.content.key)
+        return PopupBlock(header: header(feed), rows: rows, open: feed.clicked.union(feed.auto).union(failed),
+                          alwaysOpen: feed.alwaysExpanded,
+                          more: hidden.isEmpty ? nil : "+\(hidden.count) more" + (urgent > 0 ? " · \(urgent) urgent" : ""),
+                          moreHelp: "Open History",
+                          maxHeight: feed.maxHeight, onMore: { PopupPanel.openHistory() }, onToggle: { feed.toggle($0) })
+    }
+
+    /// Thread's and the block's ×: every message's own Dismiss (marks it read), else just closes it.
+    func closeAll() {
+        let all = {
+            for state in feed.items {
+                if let dismiss = state.content.buttons.first(where: { $0.action == .dismiss }) {
+                    perform(dismiss, state)
+                } else {
+                    PopupPanel.dismiss(state)
+                }
             }
         }
+        // Only several at once is a bulk close; a lone Thread bubble's × is its own Dismiss.
+        if feed.items.count > 1 { PopupPanel.closingAll(all) } else { all() }
     }
 
     private func card(_ state: PopupState) -> PopupCard {
@@ -589,6 +628,31 @@ enum PopupFixtures {
             message("Home server", title: "Disk almost full", body: "Volume 1 is at **94%**. The nightly snapshot may fail.", priority: 5,
                     actions: [NtfyAction(action: "view", label: "Open dashboard", url: "https://example.com/storage")],
                     tags: ["warning"], markdown: true)
+        }
+    }
+
+    /// Seven high and urgent messages at once (oldest first) for the group block pictures and tests.
+    static func group() -> [PopupContent] {
+        let all = [
+            message("Home", title: "Door sensor offline", body: "The front door sensor hasn't reported for 15 minutes.", priority: 4,
+                    minutesAgo: 9, topic: 4),
+            message("CI builds", title: "Nightly build failed", body: "Step **test** failed on build-3: 2 tests.", priority: 4,
+                    click: "https://example.com/builds/483", markdown: true, minutesAgo: 6, topic: 2),
+            message("Home server", title: "Disk almost full", body: "Volume 1 is at **94%**. The nightly snapshot may fail.", priority: 5,
+                    actions: [NtfyAction(action: "view", label: "Open dashboard", url: "https://example.com/storage")],
+                    markdown: true, minutesAgo: 3, topic: 1),
+            message("Backups", title: "Offsite copy is late", body: "The offsite NAS hasn't confirmed last night's copy.", priority: 4,
+                    minutesAgo: 2, topic: 3),
+            message("Alerts", title: "Certificate expires in 3 days", body: "example.com renews on Friday; one auto-renew failed.",
+                    priority: 4, minutesAgo: 1, topic: 5),
+            message("Home", title: "Water leak under the sink", body: "The kitchen leak sensor is wet.", priority: 5, topic: 4),
+            message("CI builds", title: "Deploy waiting for approval", body: "Release 4.19.0 is waiting in the prod queue.", priority: 4,
+                    click: "https://example.com/deploys/4.19.0", topic: 2),
+        ]
+        return all.enumerated().map { i, c in
+            var c = c
+            c.key = "group-\(i)"
+            return c
         }
     }
 
