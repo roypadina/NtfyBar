@@ -43,7 +43,7 @@ enum GuideApp {
                   title: "Popups you can act on",
                   text: "A popup floats above your windows without taking the focus and carries the message's own buttons; Stays keeps it until you dismiss it. Point at a small popup or click it to open it.",
                   picture: "An urgent popup from the Home topic with Open dashboard, Copy and Dismiss buttons.", art: .popup),
-        GuidePage(tour: "popup-style", introduced: "1.11.0", updated: "NEXT", changed: "Several popups at once now share one panel; click a row to open it.",
+        GuidePage(tour: "popup-style", introduced: "1.11.0", updated: "1.12.0", changed: "Several popups at once now share one panel; click a row to open it.",
                   title: "Choose how popups look",
                   text: "Min, low and default messages gather in one Thread of chat bubbles, grouped by topic; a high or urgent one pops up as a Hairline card. Several at once share one panel, a row each. Settings › General › Popup style changes each priority.",
                   picture: "An urgent Hairline card above a Thread with two topics, next to the Popup style settings.", art: .styleCases),
@@ -76,7 +76,7 @@ enum GuideApp {
                   title: "A style for each case",
                   text: "Min, low and default messages share one Thread; high and urgent ones still pop up alone. Change any priority in Settings › General › Popup style, with Preview and Restore Defaults.",
                   picture: "An urgent Hairline card above a Thread with two topics, next to the Popup style settings.", art: .styleCases, guide: "popup-style"),
-        GuidePage(news: "group-block", introduced: "NEXT",
+        GuidePage(news: "group-block", introduced: "1.12.0",
                   title: "Several popups at once, one group",
                   text: "When several popups would show at once, they share one panel, newest first, a row each. Click a row to open its message and buttons; urgent rows start open. Messages in a group, in Settings › General › Popup style, can keep every row open.",
                   picture: "A group of four messages: three high rows closed and an urgent row open with its buttons.", art: .groupBlock, guide: "popup-style")
