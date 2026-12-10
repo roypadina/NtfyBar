@@ -6,6 +6,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-10
+
+### Changed
+- What's New after updates is always on; the Settings switch is gone.
+
 ## [1.11.0] - 2026-12-09
 
 ### Added

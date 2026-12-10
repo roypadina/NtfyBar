@@ -48,7 +48,6 @@ struct GeneralTab: View {
                 LaunchAtLoginToggle()
             }
             Section("Guide") {
-                GuideSettingsToggle()
                 Button("NtfyBar Guide") { GuideWindow.showTour() }
                     .help("A short tour of topics, popups, shortcuts, rules and History")
             }
