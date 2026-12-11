@@ -15,7 +15,7 @@ enum GuideApp {
     /// Other windows the guide waits for: Welcome, the Ko-fi card, a sheet or alert, a shortcut being recorded.
     /// Popups don't count: one set to stay would hold the guide back forever.
     static var isBusy: Bool {
-        WelcomeWindow.isShowing || AppModel.shared.support.showing || AppModel.shared.hotkeys.isRecording
+        WelcomeWindow.isShowing || AppModel.shared.support.showing || AppModel.shared.support.feedbackShowing || AppModel.shared.hotkeys.isRecording
             || NSApp.windows.contains { $0.attachedSheet != nil }
     }
     /// Like every other NtfyBar window: Dock icon while open, brought to the front.
@@ -24,7 +24,7 @@ enum GuideApp {
     }
 
     /// A release with Added/Changed entries that deliberately gets no What's New page: set to that version.
-    static let reviewedFor = "1.11.1"
+    static let reviewedFor = "1.13.0"
 
     static let tour: [GuidePage] = [
         GuidePage(tour: "menu-bar", introduced: "1.10.0",

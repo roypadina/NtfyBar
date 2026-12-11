@@ -49,6 +49,7 @@ final class AppModel {
         engine.startWatchingFiles()
         scheduleResume()
         support.start()
+        startFeedback()
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil,
                                                           queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.engine.reconnectAll() }
@@ -83,6 +84,7 @@ final class AppModel {
     /// or send the clipboard to it.
     func hotkeyPressed(_ slot: HotkeySlot) {
         guard let topic = engine.config.topic(slot.topicId) else { return }
+        UsageData.count("hotkeys")
         if slot.action == .sendClipboard { return sendClipboard(to: topic) }
         let latest = engine.history.recent(topicId: topic.id, limit: 1).first
         if slot.action == .copyLatest { return finish(HotkeyAction.copyOutcome(latest, label: topic.displayLabel)) }
@@ -162,6 +164,7 @@ final class AppModel {
         } catch {
             result = (false, "Couldn't send: " + ((error as? PublishError)?.reason ?? error.localizedDescription))
         }
+        if result.ok { UsageData.count("published") }
         if isTestMode { print("publish \(result.text)"); fflush(stdout) }
         return result
     }

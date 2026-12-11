@@ -62,6 +62,15 @@ struct MenuContent: View {
     @AppStorage("guide.newsSeenVersion") private var guideNewsSeen: String?
 
     var body: some View {
+        if model.support.feedbackShowing {  // the feedback card is mouse-only; same four answers here
+            Section("Feedback for NtfyBar") {
+                Button("Report a Bug…") { FeedbackCardPanel.answer(.report(.bug)) }
+                Button("Request a Feature…") { FeedbackCardPanel.answer(.report(.feature)) }
+                Button("Not Now") { FeedbackCardPanel.answer(.notNow) }
+                Button("Don't Ask Again") { FeedbackCardPanel.answer(.never) }
+            }
+            Divider()
+        }
         if model.support.showing {  // the receipt card is mouse-only; same three answers here
             Section("Support NtfyBar") {
                 Button("Tip a Coffee on Ko-fi ☕") { SupportPanel.respond(.support); SupportPanel.close() }
@@ -106,6 +115,18 @@ struct MenuContent: View {
 
         Button(Updates.menuTitle) { Updates.check() }
         OpenSettingsButton()
+
+        Divider()
+
+        if #available(macOS 15, *) {  // hold ⌥: preview the feedback card without recording an ask
+            Button(FeedbackKind.bug.menuTitle) { FeedbackWindow.show(.bug) }
+                .modifierKeyAlternate(.option) {
+                    Button("Show Feedback Prompt Now") { model.support.presentFeedback(record: false) }
+                }
+        } else {
+            Button(FeedbackKind.bug.menuTitle) { FeedbackWindow.show(.bug) }
+        }
+        Button(FeedbackKind.feature.menuTitle) { FeedbackWindow.show(.feature) }
 
         Divider()
 

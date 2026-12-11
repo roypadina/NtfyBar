@@ -39,7 +39,7 @@ a copy to the clipboard, a shell command, or rules and plugins.
 - **Global shortcuts per topic** — copy the topic's newest message from anywhere (e.g. ⌃⌥⇧⌘S for the latest SMS), or run your command on it and copy what it prints (e.g. just the 2FA code).
 - **History** — every message, searchable, per topic, with read/unread.
 - **Calm by design** — flood guard (a burst of messages becomes one notice and one counting popup), pause for 15 min / 1 h / until resumed, quiet hours for anything NtfyBar sends.
-- **Private** — no account, no telemetry; everything stays on your Mac. NtfyBar asks once (on its second launch) whether to check for updates automatically; with your yes it checks once a day by downloading the release feed from GitHub, which sends nothing about you.
+- **Private** — no account; your topics, messages and rules stay on your Mac. Besides your ntfy servers it sends one anonymous usage report a day (you can turn it off, see [Privacy](#privacy)) and a bug report or feature request when you send one. NtfyBar asks once (on its second launch) whether to check for updates automatically; with your yes it checks once a day by downloading the release feed from GitHub, which sends nothing about you.
 
 <p align="center">
   <img src="docs/screenshots/settings-topics.png" width="400" alt="Settings: a topic and what happens when a message arrives">
@@ -305,7 +305,8 @@ NtfyBar needs no Accessibility, Full Disk or other special access.
 
 - **Local only.** Settings live in `~/Library/Application Support/NtfyBar/` (folder readable only by you, files mode 600): `config.json` (topics, servers and their credentials), `rules.json`, `state.json` and `history.sqlite`. Message history is stored **unencrypted** there.
 - **Topics are passwords.** On a public server anyone who knows a topic name can read and post to it. Use long random names (Settings has a **Random** button), and see the [ntfy docs](https://docs.ntfy.sh/publish/#message-caching) — ntfy.sh keeps messages for up to 12 hours.
-- **No telemetry, no analytics.** NtfyBar connects only to the servers you configure, to plugin marketplaces when you press Refresh or Install, and to GitHub for update checks only if you allowed them when asked (or press **Check for Updates…**).
+- **Network.** NtfyBar connects to the servers you configure, to plugin marketplaces when you press Refresh or Install, to GitHub for update checks only if you allowed them when asked (or press **Check for Updates…**), to the relay below for the daily usage report, and to the same relay when you send a bug report or feature request.
+- **Usage data (on by default).** See below.
 - Topic names appear only in the topic editor and the config file; menus, popups, logs and plugins see your labels.
 - Plugins: see [Plugins](#plugins) for what they can and can't do. Hiding topic names and server addresses from plugins is best-effort (text replacement — a sender who encodes them defeats it), and a plugin allowed to open links can send message text to a website in the URL. Grant permissions only to plugins you trust.
 
@@ -327,11 +328,28 @@ switch it off first in Settings › General.
 
 ## Feature requests and contributions
 
-Have an idea for NtfyBar? [Request a feature](https://github.com/roypadina/NtfyBar/issues/new?template=feature_request.yml) and say what you're trying to do; that matters more than the exact feature. Found a bug? [Report it](https://github.com/roypadina/NtfyBar/issues/new?template=bug_report.yml).
+The quickest way is from the app: **Report a Bug…** or **Request a Feature…** in the NtfyBar menu. No GitHub account needed; your report becomes a public GitHub issue, so leave out anything private.
+
+Or on GitHub: have an idea for NtfyBar? [Request a feature](https://github.com/roypadina/NtfyBar/issues/new?template=feature_request.yml) and say what you're trying to do; that matters more than the exact feature. Found a bug? [Report it](https://github.com/roypadina/NtfyBar/issues/new?template=bug_report.yml).
 
 Code is welcome too: small, focused pull requests, and an issue first for anything bigger. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Tipped on [Ko-fi](https://ko-fi.com/roypadina)? Add your Ko-fi name to the request and it goes to the front of my queue. It's a thank-you, not a purchase: no promise on what ships or when.
+
+## Usage data and reports
+
+**Usage data (on by default).** Once a day NtfyBar sends one anonymous report, so I can see which versions and features are used and what to fix next. The report never holds your topics, servers, labels, messages, rules or anything that identifies you. It holds:
+
+- a random ID made on your Mac (not tied to you, your Mac or your Apple ID), the day, the app version and build, the macOS major version (for example 27), Apple Silicon or Intel, and your language;
+- how long ago NtfyBar was installed, in ranges (0, 1, 2–7, 8–30, 31–90, 91+ days);
+- which features are on: booleans, choices and count ranges (0, 1–2, 3–5, 6–10, 11+), such as how many topics and servers you have, whether a server is self-hosted or needs a login, whether any topic runs a command, copies to the clipboard or has a shortcut, how many rules and plugins, quiet hours, and the popup style per priority ([the full list](Sources/NtfyBarApp/FeedbackWiring.swift), `UsageSettings.snapshot`);
+- counts since the last report: notifications and popups shown, popup buttons used, messages you published, shortcuts pressed, and which button you chose on the feedback and Ko-fi cards.
+
+The complete list of fields is one function: `UsageData.report` in [UsageData.swift](Sources/NtfyBarApp/UsageData.swift). The report goes through a small relay I run on Cloudflare to [TelemetryDeck](https://telemetrydeck.com) (EU-hosted, built for privacy). Neither stores your IP address. The first report waits at least 24 hours after you install or update to a version that has the switch.
+
+**Turn it off:** Settings → General → Usage Data, or `defaults write com.padina.ntfybar usageDataEnabled -bool false`. Off deletes the random ID and any counts not yet sent, and nothing more is sent.
+
+**Bug reports and feature requests** you send from the app go through the same relay, which stores them and forwards them as public GitHub issues. They hold what you type and, ticked by default (untick to leave them out), the app and Mac details shown under the checkbox: app and macOS version, Apple Silicon or Intel, whether macOS notifications are allowed, how many topics you have (and how many are on) and whether notifications are paused. Source builds (without the release relay) open GitHub in your browser instead and send nothing.
 
 ## More Mac apps by Roy
 

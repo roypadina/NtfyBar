@@ -1,0 +1,91 @@
+import AppKit
+import NtfyBarCore
+import ServiceManagement
+import UserNotifications
+
+// The per-app side of the feedback kit (FeedbackKit / FeedbackCard / UsageData are copied as is from MeetAlert):
+// the feedback card's saved state, the usage-data snapshot, and the start-up wiring.
+
+/// The feedback card's ask bookkeeping. state.json belongs to Core, which can't see the kit's type, so it lives in
+/// UserDefaults as JSON (a missing or broken value reads as a fresh state).
+@MainActor
+enum FeedbackPromptStore {
+    private static let key = "feedbackPromptState"
+
+    static var state: FeedbackPromptState {
+        get {
+            UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(FeedbackPromptState.self, from: $0) }
+                ?? FeedbackPromptState()
+        }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: key) }
+    }
+}
+
+/// The settings snapshot of the daily usage report: booleans, enums and count ranges only. Never a topic, a server
+/// address, a label, a rule, a plugin name or a message. Pure, so tests can pin every key.
+enum UsageSettings {
+    static func snapshot(config c: Config, rules: Int, plugins: Int, openAtLogin: Bool, notificationsAllowed: Bool,
+                         now: Date = Date()) -> [String: String] {
+        let hotkeys = c.topics.reduce(0) { n, t in n + HotkeyAction.allCases.filter { t.hotkey($0) != nil }.count }
+        var out: [String: String] = [
+            "topics": UsageData.bucket(c.topics.count),
+            "topicsOn": UsageData.bucket(c.topics.filter(\.enabled).count),
+            "servers": UsageData.bucket(c.servers.count),
+            "selfHosted": String(c.servers.contains { URLComponents(string: $0.url)?.host?.lowercased() != "ntfy.sh" }),
+            "serverAuth": String(c.servers.contains { $0.auth != .none }),
+            "topicCommands": String(c.topics.contains { $0.command != nil }),
+            "hotkeys": UsageData.bucket(hotkeys),
+            "clipboardCopy": String(c.topics.contains(where: \.copyToClipboard)),
+            "attachments": String(c.topics.contains(where: \.downloadAttachments)),
+            "catchUp": String(c.topics.contains(where: \.processMissed)),
+            "rules": UsageData.bucket(rules),
+            "plugins": UsageData.bucket(plugins),
+            "quietHours": String(c.quietHours.enabled),
+            "quietMax": String(c.quietHours.maxPriority),
+            "paused": String(c.isPaused(at: now)),
+            "groupAlwaysExpanded": String(c.groupRows == .alwaysExpanded),
+            "launchAtLogin": String(openAtLogin),
+            "notifications": String(notificationsAllowed),
+        ]
+        for u in PopupUrgency.allCases { out["style" + u.rawValue.prefix(1).uppercased() + u.rawValue.dropFirst()] = c.alertStyle(for: u).rawValue }
+        return out
+    }
+}
+
+@MainActor
+extension AppModel {
+    /// Called from `start()`: menu items and the card use `FeedbackWindow.app`; the usage report goes out at most once a day.
+    func startFeedback() {
+        FeedbackWindow.app = FeedbackApp(
+            name: "NtfyBar", slug: "ntfybar", repo: "roypadina/NtfyBar",
+            diagnostics: { [engine, notifier] in
+                let allowed = notifier.authorization == .authorized || notifier.authorization == .provisional
+                return ["macOS notifications: \(notifier.authorization == .notDetermined ? "not asked" : allowed ? "allowed" : "denied")",
+                        "Topics: \(engine.config.topics.count) (\(engine.config.topics.filter(\.enabled).count) on)",
+                        "Paused: \(engine.config.isPaused(at: Date()) ? "yes" : "no")"]
+            },
+            present: { AccessoryWindows.shared.show($0) },
+            supporterNote: "Tipped on Ko-fi? Add your Ko-fi name and your request goes to the front of my queue.",
+            onBugSent: { [support] in support.recordBugSent() })
+        UsageData.slug = "ntfybar"
+        UsageData.endpoint = { FeedbackWindow.app.endpoint }
+        if isTestMode { UsageData.blocked = true }
+        sendUsageIfDue()
+        // No tick in NtfyBar: an hourly check (and one on wake) is enough for a once-a-day report.
+        Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { _ in MainActor.assumeIsolated { AppModel.shared.sendUsageIfDue() } }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { AppModel.shared.sendUsageIfDue() }
+        }
+    }
+
+    func sendUsageIfDue() {
+        guard UsageData.active else { return }  // off, test run or no relay: don't even build the snapshot
+        let auth = notifier.authorization
+        UsageData.sendIfDue(installDate: engine.supportPrompt.installDate,
+                            settings: UsageSettings.snapshot(
+                                config: engine.config, rules: engine.rules.rules.count,
+                                plugins: engine.pluginPackages.filter { $0.state == .active }.count,
+                                openAtLogin: SMAppService.mainApp.status == .enabled,
+                                notificationsAllowed: auth == .authorized || auth == .provisional))
+    }
+}

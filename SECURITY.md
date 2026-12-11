@@ -23,3 +23,7 @@ NtfyBar handles content that anyone who knows a topic name can send, so these ar
 Out of scope: someone who already knows your topic name sending you messages (that is how ntfy
 works — topic names are capabilities; use long random ones), and ntfy servers themselves (report
 those to [ntfy](https://github.com/binwiederhier/ntfy)).
+
+## Network
+
+Besides the ntfy servers and plugin marketplaces you configure and the update feed on GitHub (only if you allowed it), release builds contact the feedback and usage relay: a daily anonymous usage report (can be turned off) and the bug reports and feature requests you send. See [Privacy](README.md#privacy).

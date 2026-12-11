@@ -41,6 +41,7 @@ struct GeneralTab: View {
     @ObservedObject var notifier: Notifier
     @State private var start = ""
     @State private var end = ""
+    @State private var usageData = UsageData.enabled
 
     var body: some View {
         Form {
@@ -106,6 +107,16 @@ struct GeneralTab: View {
                 FormFooter("Only for messages NtfyBar sends — rules, plugins, Publish and test messages — so nobody's phone rings at night. Incoming messages are not affected: use Pause, or give the topic a quieter plan. Times are 24-hour HH:MM.",
                            warning: !validTimes)
             }
+            if !UsageData.endpoint().isEmpty {  // builds without a relay send nothing, so no switch either
+                Section {
+                    Toggle("Share anonymous usage data", isOn: $usageData)
+                        .onChange(of: usageData) { _, on in UsageData.enabled = on }
+                } header: {
+                    Text("Usage Data")
+                } footer: {
+                    FormFooter("Once a day: app version, macOS version, which features are on and counts such as notifications shown, with a random ID that isn't tied to you or your Mac. Never topics, servers, messages or rules. Turning this off deletes the ID.")
+                }
+            }
             Section("Files") {
                 HStack {
                     Button("Edit Config File…") { NSWorkspace.shared.open(engine.store.configURL) }
@@ -119,6 +130,7 @@ struct GeneralTab: View {
         .onAppear {
             start = engine.config.quietHours.start
             end = engine.config.quietHours.end
+            usageData = UsageData.enabled
             notifier.refreshAuthorization()
         }
         // Re-show an open preview with the new choice, in the case it was showing.

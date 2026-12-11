@@ -4,8 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_NAME="NtfyBar"
 BUNDLE_ID="com.padina.ntfybar"
-VERSION="1.12.0"
-BUILD_NUMBER="21"
+VERSION="1.13.0"
+BUILD_NUMBER="22"
 BUILD_CONFIG="release"
 DIST_DIR="$ROOT_DIR/dist"
 APP_DIR="$DIST_DIR/$APP_NAME.app"
@@ -61,7 +61,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
     <key>LSUIElement</key>
     <true/>
     <!-- Sparkle updates: the feed is the appcast.xml asset of the latest GitHub release. No
-         SUEnableAutomaticChecks on purpose: Sparkle asks once, since NtfyBar contacts no one unasked. -->
+         SUEnableAutomaticChecks on purpose: Sparkle asks once, so an update check never starts unasked. -->
     <key>SUFeedURL</key>
     <string>https://github.com/roypadina/NtfyBar/releases/latest/download/appcast.xml</string>
     <key>SUPublicEDKey</key>
@@ -79,6 +79,13 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+
+# Relay for Report a Bug + usage data: release builds only, never committed, so forks and source builds post nowhere.
+if [[ -n "${FEEDBACK_ENDPOINT:-}" ]]; then
+    case "$FEEDBACK_ENDPOINT" in https://*) ;; *) echo "FEEDBACK_ENDPOINT must start with https://" >&2; exit 1;; esac
+    /usr/libexec/PlistBuddy -c "Add :FeedbackEndpoint string '$FEEDBACK_ENDPOINT'" "$CONTENTS_DIR/Info.plist"
+fi
+echo "FeedbackEndpoint: ${FEEDBACK_ENDPOINT:-none (reports open GitHub in the browser, no usage data)}"
 
 chmod +x "$MACOS_DIR/$APP_NAME"
 # Drop the debug map (object-file paths from the build machine).
