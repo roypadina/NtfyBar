@@ -6,6 +6,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- The bug report's title hint no longer shows another app's example.
+
 ## [1.13.0] - 2026-12-12
 
 ### Added
