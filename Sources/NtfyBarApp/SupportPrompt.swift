@@ -18,6 +18,7 @@ private let cgSessionCopyCurrentDictionary: CGSessionCopyCurrentDictionaryFn? = 
 @MainActor @Observable
 final class SupportPrompt {
     var showing = false  // mirrored in the status menu: the card never takes keyboard focus
+    var feedbackShowing = false  // same, for the "tell me what's missing" card
     @ObservationIgnored private let engine: Engine
     @ObservationIgnored private var pending: Task<Void, Never>?
 
@@ -55,7 +56,7 @@ final class SupportPrompt {
     func bulkDismissed() { pending?.cancel() }
 
     func handled(_ m: Message, action: Bool) {
-        if action { engine.supportPrompt.actions += 1 }
+        if action { engine.supportPrompt.actions += 1; UsageData.count("actions") }
         pending?.cancel()
         guard m.priority < 4 else { return }
         pending = Task { [weak self] in
@@ -71,7 +72,7 @@ final class SupportPrompt {
         // in the last 10 min, messages still arriving, a call (mic in use), nobody at the desk, or nobody settled
         // (typed in the last 2 s, a menu open, a mouse button down). Skipped, not queued: the next handled
         // notification tries again.
-        guard !showing, PopupPanel.count == 0, !GuideWindow.isShowing, !GuideLauncher.quietForSupport(now: now),
+        guard !showing, !feedbackShowing, PopupPanel.count == 0, !GuideWindow.isShowing, !GuideLauncher.quietForSupport(now: now),
               !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }),
               !engine.recent.contains(where: { $0.priority >= 4 && $0.receivedAt > now.addingTimeInterval(-600) }),
               engine.recent.filter({ $0.receivedAt > now.addingTimeInterval(-180) }).count <= 1,
@@ -79,14 +80,53 @@ final class SupportPrompt {
               !Self.isAway(),
               Self.idleSeconds(.keyDown) > 2, RunLoop.main.currentMode != .eventTracking, !Self.menuOpen(),
               NSEvent.pressedMouseButtons == 0,
-              engine.supportPrompt.mayAsk(now: now, appVersion: Self.appVersion) else { return }
+              let installDate = engine.supportPrompt.installDate else { return }
+        // Feedback card first (it asks for words, not money); the two cards stay ≥ 14 days apart.
+        // "Uses" = messages NtfyBar delivered, the same count the Ko-fi card goes by.
+        if FeedbackPromptStore.state.mayAsk(now: now, installDate: installDate, uses: engine.supportPrompt.delivered,
+                                            otherCardShownAt: engine.supportPrompt.shownAt.max()) {
+            FeedbackPromptStore.state.recordShown(now)
+            return presentFeedback()
+        }
+        if let feedbackShown = FeedbackPromptStore.state.shownAt.max(), now < feedbackShown.addingTimeInterval(14 * 86400) { return }
+        if FeedbackPromptStore.state.holdsSupportAsk(now: now, appVersion: Self.appVersion) { return }
+        guard engine.supportPrompt.mayAsk(now: now, appVersion: Self.appVersion) else { return }
         engine.supportPrompt.recordShown(now)
         present()
     }
 
+    /// `record: false` = the ⌥ menu preview: the real card, but the ask bookkeeping stays untouched.
+    func presentFeedback(record: Bool = true) {
+        guard !feedbackShowing, !showing else { return }
+        feedbackShowing = true
+        var answered = false  // answering opens the form, which interrupts the card: only the first answer counts
+        FeedbackCardPanel.show(appName: "NtfyBar", accent: Theme.info, onAccent: Theme.onSignal, hasRelay: !FeedbackWindow.app.endpoint.isEmpty,
+                               giveUp: { Self.idleSeconds() > 120 || Self.micInUse() },
+                               onAnswer: { [weak self] answer in
+                                   guard !answered else { return }
+                                   answered = true
+                                   self?.answerFeedback(answer, record: record)
+                               },
+                               onClosed: { [weak self] in self?.feedbackShowing = false })
+    }
+
+    private func answerFeedback(_ answer: FeedbackPromptState.Answer, record: Bool) {
+        if record {
+            let name = switch answer { case .report: "feedbackCard_report"; case .notNow: "feedbackCard_notNow"; case .never: "feedbackCard_never" }
+            UsageData.count(name)
+            FeedbackPromptStore.state.record(answer, now: Date())
+        }
+        if case .report(let kind) = answer { FeedbackWindow.show(kind) }
+    }
+
+    /// A bug report reached GitHub: the Ko-fi card waits until the next version or 30 days.
+    func recordBugSent() {
+        FeedbackPromptStore.state.recordBugSent(now: Date(), appVersion: Self.appVersion)
+    }
+
     /// `record: false` = the ⌥ menu preview: shows the real card but never touches the ask bookkeeping.
     func present(record: Bool = true) {
-        guard !showing else { return }
+        guard !showing, !feedbackShowing else { return }
         showing = true
         SupportPanel.show(delivered: engine.supportPrompt.delivered, actions: engine.supportPrompt.actions,
                           since: engine.supportPrompt.installDate,
@@ -97,6 +137,8 @@ final class SupportPrompt {
     private func answer(_ answer: SupportPromptState.Answer, record: Bool) {
         if answer == .support { NSWorkspace.shared.open(NtfyBarApp.koFiURL) }
         guard record else { return }
+        let name = switch answer { case .support: "supportCard_tip"; case .snooze: "supportCard_snooze"; case .never: "supportCard_never" }
+        UsageData.count(name)
         engine.supportPrompt.record(answer, now: Date(), appVersion: Self.appVersion)
     }
 
@@ -199,6 +241,7 @@ enum SupportPanel {
 
     /// NtfyBar's own UI appeared (a popup or a window): a card still unanswered counts as "Ask me in 2 weeks".
     static func interrupt() {
+        if FeedbackCardPanel.isShowing { FeedbackCardPanel.answer(.notNow) }  // the feedback card yields the same way
         guard panel != nil else { return }
         respond(.snooze)
         close()

@@ -15,6 +15,9 @@ final class EffectPerformer {
     func perform(_ effects: [Effect]) {
         // When the app plays its own sound (popup/rule), the notification stays silent.
         let ownSound = effects.contains { if case .playSound = $0 { true } else { false } }
+        // Banners and popups shown, not summaries or flood notices.
+        let shown = effects.filter { if case .notify = $0 { true } else if case .popup = $0 { true } else if case .pluginPopup = $0 { true } else { false } }.count
+        if shown > 0 { UsageData.count("alerts", by: shown) }
         for effect in effects {
             if model.isTestMode { print("effect \(Self.describe(effect))"); fflush(stdout) }
             switch effect {
