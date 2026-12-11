@@ -70,7 +70,8 @@ extension AppModel {
         UsageData.slug = "ntfybar"
         UsageData.endpoint = { FeedbackWindow.app.endpoint }
         if isTestMode { UsageData.blocked = true }
-        sendUsageIfDue()
+        // Not at once: macOS notification permission is still being read, and the first report would say "off".
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { MainActor.assumeIsolated { AppModel.shared.sendUsageIfDue() } }
         // No tick in NtfyBar: an hourly check (and one on wake) is enough for a once-a-day report.
         Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { _ in MainActor.assumeIsolated { AppModel.shared.sendUsageIfDue() } }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in

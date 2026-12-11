@@ -6,7 +6,7 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [1.13.0] - 2026-12-11
+## [1.13.0] - 2026-12-12
 
 ### Added
 - **Report a Bug…** and **Request a Feature…** in the menu: write it in the app and it becomes a GitHub issue, no GitHub account needed. You choose whether to include the app and Mac details (versions, notification permission, how many topics, paused or not).
