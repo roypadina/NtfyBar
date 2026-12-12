@@ -16,7 +16,7 @@
 | DEFERRED | Planned, no test yet. |
 
 Timing words:
-- **cursor**: `lastEventTime` per server: the newest ntfy message time (server clock, unix s) safely stored. Sent as `since=<cursor>` on every connect. ntfy's `since` is inclusive (messages with time ≥ since), the repo's own assumption (`EngineStreamTests.swift:80`); with no `since`, the server sends no cached messages.
+- **cursor**: `lastEventTime` per server: the newest ntfy message time (server clock, unix s) safely stored, held at or below a message whose insert failed until the next connect. Sent as `since=<cursor>` on every connect. ntfy's `since` is inclusive (messages with time ≥ since), the repo's own assumption (`EngineStreamTests.swift:80`); with no `since`, the server sends no cached messages.
 - **catch-up**: a message whose time is older than the server's `open` event time of that connection (`StreamURL.isCatchUp`, `StreamEvent.swift:94`).
 - **reconnect throttle**: `Engine.reconnectAll` ignores a call within 1 s of the previous one (`Engine.swift:139`).
 - `t0` = now − 1000 s (server time), as in `EngineStreamTests`: older times are purged at once by the 30-day retention.
@@ -46,8 +46,7 @@ Timing words:
 
 **Transitions that matter**
 - live message → stored → cursor = max(cursor, time) → effects.
-- failed insert → cursor unchanged → (intended) refetched by the next `since=`.
-- any later stored message → cursor jumps to its time, even past an earlier failed one (suspect, D-02).
+- failed insert → cursor held at or below the failed message until the next connect → refetched by that `since=`.
 - reconnect → `since=<cursor>` → server replays time ≥ cursor → `.duplicate` for what history still has; anything history no longer has (cleared, purged) is `.inserted` again (suspect, D-04).
 - network change / wake → `reconnectAll` → each non-terminal stream reconnects at once; a second call inside 1 s is dropped, not deferred (suspect, R-02).
 
@@ -87,21 +86,39 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 - HARNESS checks (outside any knownBug): with the trigger in place, `engine.history.insert(<message qa-a>)` returns `.failed` (`XCTFail("HARNESS: trigger did not fail the insert")` otherwise).
 - Evidence: comment `Engine.swift:492-493`; existing test covers the cursor only, never the replay. Proves H3 + H4 and that a `@MainActor` QACase subclass compiles in Swift 6 mode.
 
-#### D-02 | P0 | it | XFAIL-S | The cursor jumps past a failed message when a later one stores fine; the failed one is never refetched
+#### D-02 | P0 | it | GUARD | The cursor jumps past a failed message when a later one stores fine; the failed one is never refetched
 - Given: cursor = t0−10; trigger fails id `qa-a` only; server sends `open(t0)`, `qa-a` (t0+1, fails), `qa-b` (t0+5, stores), then ends.
 - When: the stream reconnects; the test drops the trigger before the server answers; the server replays everything with time ≥ `since`, then the live sentinel `qa-z` (t0+30).
 - Then: request 2 has `since` ≤ t0+1; once `qa-z` is stored, `qa-a` is in history; `qa-b` produced exactly one notify.
-- Today: `advanceCursor(t0+5)` after `qa-b` (`Engine.swift:498`, `NtfyStream.swift:123-125` takes the max) → `since=t0+5` → the server never resends `qa-a`: lost for good, no error beyond one log line.
+- Was: `advanceCursor(t0+5)` after `qa-b` (`Engine.swift:498`, `NtfyStream.swift:123-125` takes the max) → `since=t0+5` → the server never resent `qa-a`: lost for good, no error beyond one log line. Fixed in F-1 (cursor hold).
 - HARNESS (outside knownBug): once request 2 arrives, `qa-a` is absent from history and `qa-b` is present (else the trigger did not bite and the test would read as "fixed").
-- Evidence: lead suspicion, confirmed by code read (`receive` returns on `.failed` without recording it, `Engine.swift:494-498`). A and B are in different seconds on purpose (inclusive `since` would hide the bug). knownBug wraps the `since` and `qa-a stored` asserts.
+- Evidence: lead suspicion, confirmed by code read (`receive` returns on `.failed` without recording it, `Engine.swift:494-498`). A and B are in different seconds on purpose (inclusive `since` would hide the bug). The `since` and `qa-a stored` asserts are plain (knownBug removed in F-1).
 
-#### D-03 | P2 | it | XFAIL-S | With no cursor yet, a failed insert is never refetched (the next connect asks no `since`)
+#### D-03 | P2 | it | GUARD | With no cursor yet, a failed insert is never refetched (the next connect asks no `since`)
 - Given: empty state.json (first-ever connect, or a lost/reset state file); trigger fails id `qa-a`; server sends `open(t0)`, `qa-a` (t0+1), ends.
 - When: reconnect; trigger dropped before the server answers; server honours `since` (no `since` → no cached messages), then sends the live sentinel `qa-z`.
 - Then: request 2 carries `since` ≤ t0+1; after `qa-z`, `qa-a` is in history.
 - HARNESS (outside knownBug): once request 2 arrives, `qa-a` is absent from history.
-- Today: cursor stays nil → `StreamURL.make(since: nil)` (`StreamEvent.swift:88`) → no `since` → `qa-a` never comes back.
+- Was: cursor stayed nil → `StreamURL.make(since: nil)` (`StreamEvent.swift:88`) → no `since` → `qa-a` never came back. Fixed in F-1 (cursor hold).
 - Evidence: `Engine.swift:494-497` (no record of the failed time), `NtfyStream.swift:51` ("nil = first-ever connect"). Same fix area as D-02.
+
+#### D-05 | P1 | it | GUARD | The cursor hold ends after the refetch: the next connect asks since = the last stored message
+- Given: D-02 shape (cursor t0−10, `qa-a` fails, `qa-b` stores); the server heals, replays, sends `qa-z` (t0+30), ends; request 3 is answered with `open(t0+40)`.
+- When: the stream reconnects twice.
+- Then: request 3 has `since` == t0+30; after `saveState()` the saved cursor == t0+30.
+- Evidence: catches a hold that is never cleared (endless replays); covers `cursorHeld = false` in `connectOnce`.
+
+#### D-06 | P0 | it | GUARD | The saved cursor never passes a message whose insert failed
+- Given: D-02 shape; `qa-b` (t0+5) stored after `qa-a` (t0+1) failed.
+- When: `saveState()` is called before the trigger is dropped.
+- Then: saved cursor == t0−10 (not t0+5).
+- Evidence: covers the `Engine.advanceCursor` change (persist the stream's cursor, not the message time).
+
+#### D-07 | P2 | it | GUARD | A config edit that rebuilds the stream keeps the held cursor (no cursor yet, failed insert)
+- Given: no cursor; `qa-a` fails; connection 0 stays open (no `.end`), nothing stores.
+- When: the test adds a second topic (`applyStreams` rebuilds the stream).
+- Then: request 2 is for the rebuilt stream (path has the second topic) and carries `since` ≤ t0+1.
+- Evidence: covers `applyStreams` reading `streams[serverId]?.lastEventTime`; fails with that hunk reverted.
 
 #### D-04 | P2 | it | XFAIL-S | A message the user cleared from History comes back (and counts as missed) on the next reconnect
 - Given: default topic (notifies); attempt 0 = `open(t0)`, `qa-m` (t0), then an `.until` gate; the test waits for `qa-m`'s notify, calls `clearHistory(topicId: nil)`, releases the gate, and the connection ends.
@@ -194,4 +211,4 @@ Each batch = one implementer run + one local commit. `qa.sh` runs the plan↔tes
 | B2 | D-02, D-03, D-04, R-02, R-03 | `DeliveryQATests.swift`, `ReconnectQATests.swift`; `Engine.swift` (H5 only) | H5 | R-03 PASS; D-02, D-03, D-04, R-02 XFAIL (4 deterministic red candidates). Suggested fix groups: F-1 cursor vs failed inserts (D-02, D-03), F-2 trailing reconnect (R-02, bounded by R-01); D-04 after the maintainer sees it (fix may touch dedupe beyond history). |
 | B3 | M-01, M-02, R-04, T-01 (P-01 stays DEFERRED) | `MissedQATests.swift` (new), `ReconnectQATests.swift`, `TopicsQATests.swift` (new); `TopicsTab.swift` + core rules file (H6) | H6 | T-01 PASS; M-01, M-02, R-04 XFAIL under `PD-n open` until the PD is decided. Not on the first fix batch's path. |
 
-Totals: 12 scenarios — GUARD 4 (D-01, R-01, R-03, T-01), XFAIL-S 4 (D-02, D-03, D-04, R-02), DECISION 3 (M-01, M-02, R-04), DEFERRED 1 (P-01), XFAIL-C 0. P0: D-01, D-02, M-01; P1: R-01–R-04, M-02, T-01, P-01; P2: D-03, D-04.
+Totals: 15 scenarios — GUARD 9 (D-01, D-02, D-03, D-05, D-06, D-07, R-01, R-03, T-01), XFAIL-S 2 (D-04, R-02), DECISION 3 (M-01, M-02, R-04), DEFERRED 1 (P-01), XFAIL-C 0. P0: D-01, D-02, D-06, M-01; P1: D-05, R-01–R-04, M-02, T-01, P-01; P2: D-03, D-04, D-07.
