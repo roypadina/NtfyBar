@@ -11,8 +11,9 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
 }
 
 /// One long-lived `GET {server}/{t1,t2,…}/json` per server. Reconnects with exponential backoff,
-/// asks for `since=<last message time>` on every reconnect, and stops for good on 401/403 until
-/// the config changes (retrying bad credentials just hammers the server).
+/// asks for `since=<last message time>` on every reconnect, and stops on 401/403 or a redirect. A stopped
+/// stream retries once per wake or network change, at most 5 times per 10 minutes, and at once after a
+/// config edit (retrying bad credentials in a loop hammers the server and can get this IP blocked).
 @MainActor
 public final class NtfyStream {
     public enum State: Equatable, Sendable {
@@ -64,6 +65,10 @@ public final class NtfyStream {
 
     private var runTask: Task<Void, Never>?
     private var attempt = 0
+    /// A stream stopped by 401/403/3xx retries on a wake or network change, at most 5 times per 10 minutes (PD-2):
+    /// ntfy blocks every client behind this IP once its auth-failure bucket is empty.
+    /// Known limit: a backwards wall-clock step keeps old hits, so the budget can stay shut until the clock catches up.
+    private var terminalRetries = RateLimiter(limit: 5, window: 600)
     private var lastActivity = Date()
     private var lastKeepalive: Date?
     /// Longest gap seen between keepalives; a self-hosted server may send them less often than 45 s.
@@ -100,9 +105,13 @@ public final class NtfyStream {
     }
 
     /// Network change / wake: drop the (possibly dead) connection and reconnect right away.
-    /// A stream stopped by 401/403 or a redirect stays stopped — only a config edit rebuilds it.
+    /// A stream stopped by 401/403 or a redirect tries once more, within its retry budget; the same answer
+    /// stops it again (no loop).
     public func reconnectNow() {
-        if isTerminal { return }
+        if isTerminal && !terminalRetries.allow("retry", at: now()) {
+            Log.stream.info("stopped by the server; retry budget (5 per 10 min) used up, skipping this reconnect")
+            return
+        }
         runTask?.cancel()
         runTask = nil
         attempt = 0
@@ -114,12 +123,8 @@ public final class NtfyStream {
         min(300, max(keepaliveTimeout, 2 * observedGap))
     }
 
-    var isTerminal: Bool {
-        switch state {
-        case .authFailed, .redirected: true
-        default: false
-        }
-    }
+    /// Set when the server stopped the stream (401/403/3xx); cleared by the next `open`. Retries until then use the budget.
+    private(set) var isTerminal = false
 
     /// The engine moves the cursor only after the message is safely in history.
     public func advanceCursor(to time: Int64) {
@@ -146,12 +151,14 @@ public final class NtfyStream {
             if Task.isCancelled { return }
             switch outcome {
             case let .authFailed(status):
-                Log.stream.error("server rejected credentials (HTTP \(status, privacy: .public)); not reconnecting until settings change")
+                Log.stream.error("server rejected credentials (HTTP \(status, privacy: .public)); not reconnecting until settings change, a wake or a network change")
+                isTerminal = true
                 set(.authFailed(status: status))
                 runTask = nil
                 return
             case let .redirected(status):
                 Log.stream.error("server answered with a redirect (HTTP \(status, privacy: .public)); not following it")
+                isTerminal = true
                 set(.redirected(status: status))
                 runTask = nil
                 return
@@ -229,6 +236,7 @@ public final class NtfyStream {
             case let .open(time):
                 openTime = time
                 attempt = 0
+                isTerminal = false
                 set(.connected)
             case let .message(msg, raw):
                 guard let topicId = topicIds[msg.topic] else { continue }

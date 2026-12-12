@@ -12,6 +12,7 @@ uses [Semantic Versioning](https://semver.org/).
 - The bug report's title hint no longer shows another app's example.
 
 ### Changed
+- If the server turns NtfyBar away (sign-in rejected or a redirect), NtfyBar now tries again when the Mac wakes or the network changes, so a short proxy or server hiccup no longer stops messages until you restart the app. It tries at most 5 times in 10 minutes, so a wrong password is far less likely to get your Mac blocked by the server; past that limit it skips wakes and network changes until the 10 minutes pass or you change the server settings. It still never follows a redirect.
 - The daily usage report also says which of my other apps are installed on the same Mac (app names from a fixed list, nothing else), so I can see which apps are used together.
 
 ## [1.13.0] - 2026-12-12

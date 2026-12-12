@@ -66,9 +66,12 @@ final class EngineStreamTests {
         defer { e.stop() }
         #expect(await eventually { e.streamStates.values.first == .authFailed(status: status) })
         try await Task.sleep(for: .milliseconds(400))
+        #expect(StubProtocol.requests(host).count == 1, "no retry on its own")
         e.reconnectAll()
+        #expect(await eventually { StubProtocol.requests(self.host).count == 2 })
+        #expect(await eventually { e.streamStates.values.first == .authFailed(status: status) })
         try await Task.sleep(for: .milliseconds(300))
-        #expect(StubProtocol.requests(host).count == 1, "no retries, not even on wake/network change")
+        #expect(StubProtocol.requests(host).count == 2, "one retry per wake/network change, no loop")
     }
 
     @Test func reconnectAsksSinceLastMessageAndDedupes() async throws {
@@ -151,7 +154,7 @@ final class EngineStreamTests {
         #expect(e.supportPrompt.delivered == 1, "a replayed duplicate is not delivered twice")
     }
 
-    @Test func redirectIsTerminalAndNotFollowed() async throws {
+    @Test func redirectIsNotFollowedAndRetriedOnlyOnReconnectAll() async throws {
         let other = uniqueHost()
         StubProtocol.register(host) { _, _ in [.status(302, ["Location": "https://\(other)/x/json"]), .end] }
         StubProtocol.register(other) { _, _ in [.status(200)] }
@@ -160,9 +163,12 @@ final class EngineStreamTests {
         defer { e.stop() }
         #expect(await eventually { e.streamStates.values.first == .redirected(status: 302) })
         try await Task.sleep(for: .milliseconds(300))
+        #expect(StubProtocol.requests(host).count == 1, "no retry on its own")
         e.reconnectAll()
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(StubProtocol.requests(host).count == 1, "no retry until the URL is fixed")
+        #expect(await eventually { StubProtocol.requests(self.host).count == 2 })
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(StubProtocol.requests(host).count == 2, "one retry per wake/network change, no loop")
+        #expect(e.streamStates.values.first == .redirected(status: 302))
         #expect(StubProtocol.requests(other).isEmpty, "credentials never sent to the redirect target")
         #expect(StatusSummary.line(config: e.config, states: e.streamStates, now: Date()).contains("redirects"))
     }

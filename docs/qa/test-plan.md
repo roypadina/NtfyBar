@@ -49,7 +49,7 @@ Timing words:
 - live message → stored → cursor = max(cursor, time) → effects.
 - failed insert → cursor held at or below the failed message until the next connect → refetched by that `since=`.
 - reconnect → `since=<cursor>` → server replays time ≥ cursor → `.duplicate` for what history still has; anything history no longer has (cleared, purged) is `.inserted` again (suspect, D-04).
-- network change / wake → `reconnectAll` → each non-terminal stream reconnects at once; a second call inside 1 s collapses into one trailing reconnect at the end of that second (F-2, R-02).
+- network change / wake → `reconnectAll` → each stream reconnects at once; one stopped by 401/403/3xx tries once, at most 5 times per 10 min (PD-2); a second call inside 1 s collapses into one trailing reconnect at the end of that second (F-2, R-02).
 
 **Invariants (what the scenarios defend)**
 1. Every message the server accepted ends up in history exactly once, unless the user cleared it.
@@ -69,7 +69,7 @@ Timing words:
 | `EngineStreamTests.failedInsertDoesNotAdvanceTheCursor` | ONE failed insert alone keeps the cursor (closed DB; replay not checked) |
 | `EngineStreamTests.duplicateDeliveryProducesNoSecondEffect` | same id twice → one effect |
 | `EngineStreamTests.keepaliveTimeoutReconnects`, `steadyMessagesKeepTheWatchdogQuiet` | watchdog trips on silence, not on steady messages |
-| `EngineStreamTests.authFailureStopsReconnecting`, `redirectIsTerminalAndNotFollowed`, `configEditRebuildsStreamAndClearsAuthFailure` | 401/403/3xx terminal, ignored by `reconnectAll`, cleared by a config edit (see PD-2: R-04 contradicts the "not even on wake" asserts if PD-2 = B) |
+| `EngineStreamTests.authFailureStopsReconnecting`, `redirectIsTerminalAndNotFollowed`, `configEditRebuildsStreamAndClearsAuthFailure` | 401/403/3xx stop the stream; one retry per `reconnectAll`, at most 5 per 10 min per stream, no loop; cleared by a config edit |
 | `EngineStreamTests.reconnectNowCutsABackoffSleepShort`, `backoffResetsAfterEachOpenEvent` | `reconnectAll` cuts a backoff sleep; backoff growth/reset |
 | `EngineStreamTests.addingATopicReconnectsWithSince`, `replacingATopicWithTheSameNameRebuildsTheStream`, `sameTopicNameOnTwoServersStaysSeparate` | stream rebuild on config change keeps the cursor; per-server separation |
 | `DispatcherTests.processMissedTreatsCatchUpAsLive`, `processMissedReplayIsFloodGuarded` | `processMissed` on → catch-up runs as live, flood-guarded |
@@ -163,20 +163,25 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 - Then: exactly 2 requests in total, checked once request 2 arrives and again 300 ms later (a reconnect on the first or the unsatisfied update would make 3).
 - Evidence: `Engine.pathChanged`, untested (forensics S3).
 
-#### R-04 | P1 | it | DECISION | A transient 401 recovers on the next wake or network change (PD-2)
+#### R-04 | P1 | it | GUARD | A transient 401 recovers on the next wake or network change (PD-2)
 - Given: attempt 0 answers 401; later attempts answer 200 + `open`.
 - When: state is `.authFailed(401)`, then `reconnectAll()` is called once.
 - Then: request 2 arrives and the stream reaches `.connected`; no further requests without a new event (no retry loop).
-- Today: terminal; `reconnectNow` returns early (`NtfyStream.reconnectNow`), so only a config edit or relaunch recovers (forensics S2). Wrapped in `knownBug("R-04", "PD-2 open")`.
-- If PD-2 = B, the fix also edits the "no retries, not even on wake/network change" asserts in `EngineStreamTests.authFailureStopsReconnecting` and `redirectIsTerminalAndNotFollowed` (the PD-2 decision covers that change).
+- Was: terminal; `reconnectNow` returned early, so only a config edit or relaunch recovered (forensics S2); wrapped in `knownBug`. F-5 (PD-2 = B) lets a stopped stream retry on a wake or network change and edits the "no retries, not even on wake/network change" asserts in `EngineStreamTests.authFailureStopsReconnecting` and `redirectIsNotFollowedAndRetriedOnlyOnReconnectAll` (renamed).
 
-#### R-07 | P1 | it | XFAIL-S | A stream stopped by 401 retries at most 5 times per 10 minutes on wake or network change (PD-2 retry budget)
-- Status when built: XFAIL-S, asserts in `knownBug("R-07", "F-5")`; F-5 removes the wrapper and the header becomes GUARD.
+#### R-07 | P1 | it | GUARD | A stream stopped by 401 retries at most 5 times per 10 minutes on wake or network change (PD-2 retry budget)
+- Status when built: XFAIL-S, asserts in `knownBug`; F-5 removed the wrapper.
 - Given: engine on `QAClock` (H3); the server answers every attempt with 401; request 1 arrived and the stream is `.authFailed(401)` (HARNESS).
 - When: six times: clock +2 s, then `reconnectAll()` (each call more than 1 s after the last: a direct reconnect, never a trailing one). After each call, a bounded wait (about 0.5 s; no HARNESS assert, today nothing arrives) until requests == calls so far + 1 AND the state is `.authFailed(401)` again. Waiting for `.authFailed` alone is not enough: right after the call the state is still the old `.authFailed`, and a next call that meets `.connecting` bypasses the budget. Record per call whether a new request arrived.
-- Then: sent == `[true, true, true, true, true, false]`; 0.5 s (real) after call 6, requests == 6 (1 initial + 5 retries; a fix without a budget gives 7). Then clock +600 s (safe despite H3's small-step rule: a 401 stream has no open connection, so no watchdog runs) and one more `reconnectAll()`: request 7 arrives (the budget is 5 per 10 min, not 5 for ever). These asserts sit in the knownBug; the final state `.authFailed(401)` stays outside.
-- Today: `NtfyStream.reconnectNow` (`NtfyStream.swift:104-105`) returns early on a terminal stream: 1 request in total.
+- Then: sent == `[true, true, true, true, true, false]`; 0.5 s (real) after call 6, requests == 6 (1 initial + 5 retries; a fix without a budget gives 7). Then clock +600 s (safe despite H3's small-step rule: a 401 stream has no open connection, so no watchdog runs) and one more `reconnectAll()`: request 7 arrives (the budget is 5 per 10 min, not 5 for ever). The final state stays `.authFailed(401)`.
+- Was: `NtfyStream.reconnectNow` returned early on a terminal stream: 1 request in total. F-5 lets it retry within `RateLimiter(limit: 5, window: 600)`.
 - Evidence: PD-2 decision (retry budget, `terminalRetries = RateLimiter(limit: 5, window: 600)` per stream): ntfy's per-IP auth-failure limit answers 429 to every client behind that address once used up, so one retry per network flap could cut off the user's other devices. No harness task: the stream's `now` is the engine's injected clock (`Engine.swift:500`), and `RateLimiter.allow(_:at:)` (`Publish/Publisher.swift:28-43`) takes that time; F-5 adds the limiter.
+
+#### R-07b | P1 | it | GUARD | A wake or network change during a slow 401 retry still uses the retry budget
+- Given: engine on `QAClock`; every request answers `[.delay(0.5), .status(401), .end]`; request 1 arrived and the stream is `.authFailed(401)` (HARNESS).
+- When: six times: clock +2 s, `reconnectAll()`. After calls 1-5 wait only until the request count rises to k+1 (the retry is in flight and the state is `.connecting`, 0.5 s before its 401); never wait for `.authFailed`, which is still the old state right after the call.
+- Then: after call 6 and 0.3 s (real), requests == 6 (1 initial + 5 budgeted retries); the stream then ends in `.authFailed(401)`.
+- Evidence: negative test of the sticky `isTerminal` flag (set when the server stops the stream, cleared at the next `open`). With a computed `isTerminal` (true only in `.authFailed`/`.redirected`), call 2 meets `.connecting`, skips the budget and every later call goes through: 7 requests. Same for a retry that dies on a 5xx, a transport error or ntfy's own 429.
 
 #### R-08 | P2 | it | GUARD | The retry budget never limits a healthy stream: every wake or network change reconnects it
 - Status when built: GUARD (true today).
@@ -258,4 +263,4 @@ Each batch = one implementer run + one local commit. `qa.sh` runs the plan↔tes
 | B3 | M-01, M-02, R-04, T-01 (P-01 stays DEFERRED) | `MissedQATests.swift` (new), `ReconnectQATests.swift`, `TopicsQATests.swift` (new); `TopicsTab.swift` + core rules file (H6) | H6 | T-01 PASS; M-01, M-02, R-04 XFAIL under `PD-n open` until the PD is decided. Not on the first fix batch's path. |
 | B4 | R-07, R-08, M-03, M-04; D-04 gets one plain assert (no new ID, stays XFAIL-S) | `ReconnectQATests.swift`, `MissedQATests.swift`, `DeliveryQATests.swift` | none: `QAClock`, `makeQAEngine(now:configure:)`, `replay`, `Flag` and `Engine.update` suffice; no Sources change | M-03, R-08 PASS (header GUARD); R-07, M-04 XFAIL (header XFAIL-S); D-04 stays XFAIL, its new assert passes. Built before the fixers: F-5 (R-04, R-07), then F-4 (M-01, M-02, M-04). |
 
-Totals: 21 scenarios — GUARD 12 (D-01, D-02, D-03, D-05, D-06, D-07, R-01, R-02, R-03, R-05, R-06, T-01), XFAIL-S 1 (D-04), DECISION 3 (M-01, M-02, R-04), DEFERRED 5 (P-01; B4: R-07, R-08, M-03, M-04), XFAIL-C 0. After B4: GUARD 14 (+M-03, R-08), XFAIL-S 3 (+R-07, M-04), DEFERRED 1 (P-01). P0: D-01, D-02, D-06, M-01; P1: D-05, R-01–R-07, M-02, M-03, M-04, T-01, P-01; P2: D-03, D-04, D-07, R-08.
+Totals: 22 scenarios — GUARD 17 (D-01, D-02, D-03, D-05, D-06, D-07, R-01, R-02, R-03, R-04, R-05, R-06, R-07, R-07b, R-08, M-03, T-01), XFAIL-S 2 (D-04, M-04), DECISION 2 (M-01, M-02), DEFERRED 1 (P-01), XFAIL-C 0. P0: D-01, D-02, D-06, M-01; P1: D-05, R-01–R-07, R-07b, M-02, M-03, M-04, T-01, P-01; P2: D-03, D-04, D-07, R-08.
