@@ -4,7 +4,7 @@
 
 # NtfyBar: stream delivery QA test plan
 - Baseline: branch qa/trial @ 744eb2d, v1.13.0 (269 Swift Testing + 45 XCTest green). Evidence: forensics (classes S1–S5, G1–G9) of this QA run, code read of `Engine.swift` (receive, advanceCursor, reconnectAll, pathChanged), `Stream/NtfyStream.swift`, `Stream/StreamEvent.swift` (StreamURL), `Dispatch/Dispatcher.swift`, `History/HistoryStore.swift`, `Config/ConfigStore.swift`, `Tests/NtfyBarCoreTests/{Support,EngineStreamTests,DispatcherTests,PopupContentTests}.swift`.
-- Amendment 1 (2026-12-12): the owner decided PD-1 and PD-2 (§4). Batch B4 adds R-07, R-08, M-03, M-04 and one plain assert in D-04. Sources unchanged since 099d836.
+- Amendment 1 (2026-12-12): the owner decided PD-1 and PD-2 (§4). Batch B4 adds R-07, R-08, M-03, M-04 and one plain assert in D-04.
 
 ## 0. How to read
 
@@ -254,7 +254,7 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 
 ## 5. Batches
 
-Each batch = one implementer run + one local commit. `qa.sh` runs the plan↔test coverage check on every run, `--filter` included, so a run before the plan's last batch landed exited 1 with the not-yet-written IDs listed as `missing`. B1–B3 are in; B4 (amendment 1) IDs stay DEFERRED until its implementer flips them.
+Each batch = one local commit. `qa.sh` runs the plan↔test coverage check on every run, `--filter` included: a plan ID without a test is listed as `missing` and fails the run. B1–B4 are in.
 
 | Batch | IDs | Files | Harness | Expected first run |
 |---|---|---|---|---|
