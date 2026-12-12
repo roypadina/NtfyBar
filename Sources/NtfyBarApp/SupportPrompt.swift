@@ -58,12 +58,18 @@ final class SupportPrompt {
     func handled(_ m: Message, action: Bool) {
         if action { engine.supportPrompt.actions += 1; UsageData.count("actions") }
         pending?.cancel()
-        guard m.priority < 4 else { return }
+        guard Self.isMoment(m) else { return }
         pending = Task { [weak self] in
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }
             self?.maybeShow()
         }
+    }
+
+    /// Not high-priority or urgent, and fresh: a message up to 5 min late is handled live since 1.14.0
+    /// (after wake, a network change or a restart) — the user is catching up then. 60 s allows for clock drift.
+    static func isMoment(_ m: Message) -> Bool {
+        m.priority < 4 && m.receivedAt.timeIntervalSince1970 - Double(m.ntfy.time) < 60
     }
 
     private func maybeShow() {

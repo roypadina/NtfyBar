@@ -120,3 +120,18 @@ final class UsageDataTests: XCTestCase {
         XCTAssertEqual(UsageData.bucket(50), "11+")
     }
 }
+
+final class SupportMomentTests: XCTestCase {
+    private func msg(priority: Int, sentAgo: TimeInterval) -> Message {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let n = NtfyMessage(id: "m", time: Int64(now.timeIntervalSince1970 - sentAgo), topic: "t", message: "x", priority: priority)
+        return Message(topicId: UUID(), ntfy: n, receivedAt: now, isCatchUp: false, raw: "{}")
+    }
+
+    @MainActor func test_onlyFreshNormalMessagesAreAMoment() {
+        XCTAssertTrue(SupportPrompt.isMoment(msg(priority: 3, sentAgo: 2)))
+        XCTAssertFalse(SupportPrompt.isMoment(msg(priority: 4, sentAgo: 2)))
+        XCTAssertFalse(SupportPrompt.isMoment(msg(priority: 3, sentAgo: 240)))  // late, handled live after a reconnect
+    }
+}
+
