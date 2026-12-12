@@ -103,9 +103,18 @@ struct StreamParserTests {
     }
 
     @Test func catchUpUsesServerTimeOnly() {
-        #expect(StreamURL.isCatchUp(messageTime: 99, openTime: 100))
-        #expect(!StreamURL.isCatchUp(messageTime: 100, openTime: 100))
-        #expect(!StreamURL.isCatchUp(messageTime: 101, openTime: 100))
-        #expect(!StreamURL.isCatchUp(messageTime: 1, openTime: nil), "no open event yet → treat as live")
+        // window: 300 s before open is live, 301 s is catch-up
+        #expect(StreamURL.isCatchUp(messageTime: 99, openTime: 400, since: nil))
+        #expect(!StreamURL.isCatchUp(messageTime: 100, openTime: 400, since: nil))
+        #expect(!StreamURL.isCatchUp(messageTime: 400, openTime: 400, since: nil))
+        #expect(!StreamURL.isCatchUp(messageTime: 401, openTime: 400, since: nil))
+        // since rule: at or before the cursor the message was delivered once already, even inside the window
+        #expect(StreamURL.isCatchUp(messageTime: 150, openTime: 400, since: 150))
+        #expect(!StreamURL.isCatchUp(messageTime: 151, openTime: 400, since: 150))
+        // no window: today's rule (< open) plus the since rule
+        #expect(StreamURL.isCatchUp(messageTime: 399, openTime: 400, since: nil, liveWindow: false))
+        #expect(!StreamURL.isCatchUp(messageTime: 400, openTime: 400, since: nil, liveWindow: false))
+        #expect(StreamURL.isCatchUp(messageTime: 150, openTime: 400, since: 150, liveWindow: false))
+        #expect(!StreamURL.isCatchUp(messageTime: 1, openTime: nil, since: 5), "no open event yet → treat as live")
     }
 }

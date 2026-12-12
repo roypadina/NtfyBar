@@ -56,7 +56,7 @@ Timing words:
 2. The cursor never passes a message that is not stored.
 3. A message the user already got (or cleared) never fires effects again.
 4. After the last network change, every non-terminal stream has a connection opened after that change.
-5. A topic with an effect never loses a message silently (PD-1).
+5. A topic with an effect never loses a message silently. A message at most 5 min old runs as live, unless it was delivered before (at or before the cursor) or its topic was just added or re-enabled (PD-1).
 
 ## 2. Scenario catalogue
 
@@ -126,8 +126,8 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 - When: the stream reconnects with `since=t0`; attempt 1 = `open(t0+20)`, `qa-m` (t0, replayed: time ≥ since), live sentinel `qa-z` (t0+20).
 - HARNESS (outside knownBug): `history.count() == 0` right after the clear.
 - Then: after `qa-z` is stored and the catch-up flush (0.3 s) passes: `qa-m` is not in history and no `.summaryNotification` was emitted.
-- Then (amendment 1, B4), OUTSIDE the knownBug: `XCTAssertEqual(log.notified.filter { $0 == "qa-m" }.count, 1)`. The replayed `qa-m` sits on `since` (time == cursor), so it must never run live again. Passes today; guards the PD-1 since rule (F-4: the live window applies only to messages strictly newer than the connection's `since`).
-- Today: dedupe lives only in history (`HistoryStore.swift:13-15`), so the cleared `qa-m` inserts as new, as catch-up → back in History plus a false "1 message while away" notice; with `processMissed` on it would re-run copy/command. The same path re-delivers a message removed by the retention purge when several share the cursor's second.
+- Then (amendment 1, B4), OUTSIDE the knownBug: `XCTAssertEqual(log.notified.filter { $0 == "qa-m" }.count, 1)`. The replayed `qa-m` sits on `since` (time == cursor), so it must never run live again. Passes today and after F-4 (the live window applies only to messages strictly newer than the connection's `since`); red only under a window without the since rule.
+- Today: dedupe lives only in history (`HistoryStore.swift:13-15`), so the cleared `qa-m` inserts as new → back in History plus a false "1 message while away" notice. It never runs live again: a message at or before the reconnect's `since` is always catch-up (F-4); with `processMissed` on it would re-run copy/command. The same path re-delivers a message removed by the retention purge when several share the cursor's second.
 - Evidence: `Engine.receive` (insert, then `isCatchUp`), `Dispatcher.swift:53-56`. knownBug wraps the two Then asserts; `qa-m`'s first notify stays outside.
 
 ### R — Reconnect on network change and wake
@@ -192,17 +192,17 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 
 ### M — Messages missed during a reconnect gap (catch-up, `processMissed` off)
 
-#### M-01 | P0 | it | DECISION | A topic whose only effect is the clipboard still tells the user about messages it missed (PD-1)
+#### M-01 | P0 | it | GUARD | A topic whose only effect is the clipboard still tells the user about messages it missed (PD-1)
 - Given: topic with `alerts` keys "1"…"5" all set explicitly to `AlertBand(show: .nothing)` (a missing key defaults to a notification), `copyToClipboard = true`, `processMissed = false`; cursor t0 in state.json.
-- When: the server sends `open(t0+700)`, then `qa-m` (t0+100, i.e. 600 s before `open`: outside any grace window).
+- When: the server sends `open(t0+700)`, then `qa-m` (t0+100, i.e. 600 s before `open`: outside the 300 s window).
 - Then: after the 0.2 s catch-up flush: exactly one `.summaryNotification(topicId:, label:, count: 1)` for the topic; no `.copy` effect for `qa-m` (outside knownBug: holds today and after); `qa-m` is in history.
-- Today: `flushCatchUp` drops topics that neither notify nor pop up (`Dispatcher.swift:79`) → no effect at all; the message is only in History (forensics S1). Wrapped in `knownBug("M-01", "PD-1 open")`.
+- Was: `flushCatchUp` dropped topics that neither notify nor pop up (`Dispatcher.swift:79`) → no effect at all; the message was only in History (forensics S1). F-4 widens the notice to copy, download and a non-blank command (`actsOnMessages`).
 
-#### M-02 | P1 | it | DECISION | A message sent a few seconds before a reconnect is handled as live (PD-1 grace window, 60 s)
+#### M-02 | P1 | it | GUARD | A message at most 5 min (300 s) older than a reconnect is handled as live; one 301 s older is not (PD-1 grace window)
 - Given: same clipboard-only topic, cursor t0.
-- When: the server sends `open(t0+100)`, then `qa-g` (t0+80, 20 s before `open`).
-- Then: one `.copy("<qa-g body>")` effect, and no `.summaryNotification` counting `qa-g`.
-- Today: `qa-g` is catch-up (`StreamEvent.swift:94-96`) → `Dispatcher.swift:53-56` returns no effects → the push the sender saw accepted (HTTP 200) is never copied: the incident symptom for single messages (forensics S1). Wrapped in `knownBug("M-02", "PD-1 open")`. Retired (DEFERRED) if PD-1 = A or B.
+- When: the server sends `open(t0+400)`, then `qa-o` (t0+99: 301 s before `open`), then `qa-g` (t0+100: exactly 300 s). Both are newer than `since` = t0.
+- Then: exactly one `.copy("<qa-g body>")` effect; `log.summaries == [1]` (only `qa-o`); `qa-g` stored with `isCatchUp == false`, `qa-o` with `true`.
+- Was: every message older than `open` was catch-up (`StreamEvent.swift:94-96`) → no effects → the push the sender saw accepted (HTTP 200) was never copied: the incident symptom for single messages (forensics S1). F-4 adds the 300 s window (`liveGraceSec`); the 300/301 pair pins both edges.
 
 #### M-03 | P1 | it | GUARD | A topic with no effect at all stays silent about messages it missed (no "while away" notice)
 - Status when built: GUARD (true today; the negative of M-01 once F-4 widens the notice rule).
@@ -211,15 +211,15 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 - Then: `qa-s` is in history (HARNESS); 0.7 s later `log.summaries` is empty and `log.all` is empty.
 - Evidence: `Dispatcher.flushCatchUp` (`Dispatcher.swift:79`) keeps notify/popup topics only; F-4 widens it to copy, download and a non-blank command, with the same trim check as `plan()` (`Dispatcher.swift:107`). A widened rule that forgets the trim, or counts every topic, turns this red.
 
-#### M-04 | P1 | it | XFAIL-S | A newly added topic gets its cached messages as missed (notice only) on its first connection; from the next connection on, the 5-minute live window applies (PD-1)
-- Status when built: XFAIL-S, half (b) in `knownBug("M-04", "F-4")`; F-4 removes the wrapper and the header becomes GUARD.
+#### M-04 | P1 | it | GUARD | A newly added topic gets its cached messages as missed (notice only) on its first connection; from the next connection on, the 5-minute live window applies (PD-1)
+- Status when built: XFAIL-S, half (b) in `knownBug`; F-4 removed the wrapper.
 - Given: cursor t0 (state.json); topic A (default); attempt 0 = `open(t0+50)`, stays open, no messages; `.connected` (HARNESS). Topic B, added later: default alerts (notifies), `copyToClipboard = true`, `processMissed` false. Do not reuse the clipboard-only topic: it gets no summary today, so (a) would be red.
 - When (a): `engine.update` adds topic B (`applyStreams` rebuilds the stream: request 2 has B in its path and `since=t0`, HARNESS). Attempt 1 = `open(t0+100)`, `qa-b1` on B (t0+90: 10 s before `open`, strictly newer than `since`), then an `.until` gate, then `.end`.
 - Then (a), plain asserts, before the gate is released: `qa-b1` stored; 0.7 s later `log.notified` has no `qa-b1`, `log.copies` is empty, `log.summaries == [1]`.
 - When (b): the test releases the gate (attempt 1 ends after its `open`); the stream reconnects with `since=t0+90`; attempt 2 = `open(t0+200)`, the replay of `qa-b1` (time ≥ since, deduped), then `qa-b2` on B (t0+190: 10 s before `open`, strictly newer than `since`); stays open.
-- Then (b): after `qa-b2` is stored (HARNESS) and 0.7 s: `qa-b2` notified exactly once and `log.copies == ["qa-b2 body"]`. Only these asserts sit in the knownBug.
-- Today: every message older than `open` is catch-up (`StreamEvent.swift:94-96`): (a) holds; (b) is counted in a second summary instead.
-- Evidence: PD-1 decision (a new or re-enabled topic gets catch-up only; the flag is cleared once a connection that got `open` has ended). (a) guards the flag: without it F-4's window runs `qa-b1` live (10 s < 300 s, and `qa-b1` > `since`, so the since rule does not mask it). (b) catches a flag that is never cleared: every edited topic would lose the live window until relaunch. A re-enabled topic takes the same `applyStreams` path: not tested separately. A stream built by `start()` keeps the window on its first connection: M-02 covers that.
+- Then (b): after `qa-b2` is stored (HARNESS) and 0.7 s: `qa-b2` notified exactly once and `log.copies == ["qa-b2 body"]`. 
+- Was: every message older than `open` was catch-up (`StreamEvent.swift:94-96`): (a) held; (b) was counted in a second summary. F-4: `liveWindow` flag on a stream rebuilt by a config edit, cleared once a connection that got `open` has ended.
+- Evidence: PD-1 decision (a new or re-enabled topic gets catch-up only; the flag is cleared once a connection that got `open` has ended). (a) guards the flag: without it F-4's window runs `qa-b1` live (10 s < 300 s, and `qa-b1` > `since`, so the since rule does not mask it). (b) catches a flag that is never cleared: every edited topic would lose the live window until relaunch. A re-enabled topic takes the same `applyStreams` path: not tested separately. A stream built by `start()` keeps the window on its first connection: M-02 covers that. Accepted edge: a first rebuilt connection cut right after `open` but before the new topic's backlog fully arrived lets the rest of that backlog run live on the next connection.
 
 ### T — Topics and rules
 
@@ -249,7 +249,7 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 
 | PD | Question | Options | Recommended default (tests assert this) | Scenarios |
 |----|----------|---------|------------------------------------------|-----------|
-| PD-1 | A message reaches the server while NtfyBar is reconnecting, on a topic with "process missed" off. What does the user get? | A: today: History only; a "N messages while away" notice only if the topic notifies or pops up. B: every topic with any effect (clipboard, command, attachment) gets the notice. C: B, plus messages at most 60 s older than the reconnect run as live (copy, rules, command). | Decided: C, 5-minute (300 s) window, since rule, new/re-enabled topic catch-up only (owner, 2026-12-12) | M-01 (B part), M-02 (C part), M-03, M-04, D-04 (since rule) |
+| PD-1 | A message reaches the server while NtfyBar is reconnecting, on a topic with "process missed" off. What does the user get? | A: today: History only; a "N messages while away" notice only if the topic notifies or pops up. B: every topic with any effect (clipboard, command, attachment) gets the notice. C: B, plus messages at most 5 min (300 s) older than the reconnect run as live (copy, rules, command). | Decided: C, 5-minute (300 s) window, since rule, new/re-enabled topic catch-up only (owner, 2026-12-12) | M-01 (B part), M-02 (C part), M-03, M-04, D-04 (since rule) |
 | PD-2 | A stream stopped by 401/403 or a redirect: when does it try again? | A: today: only after a settings edit or relaunch. B: also once on every wake / network change (no loop). C: B plus once every 15 min. | Decided: B with a retry budget of 5 per 10 min per stream (owner, 2026-12-12) | R-04, R-07, R-08 |
 
 ## 5. Batches
@@ -263,4 +263,4 @@ Each batch = one implementer run + one local commit. `qa.sh` runs the plan↔tes
 | B3 | M-01, M-02, R-04, T-01 (P-01 stays DEFERRED) | `MissedQATests.swift` (new), `ReconnectQATests.swift`, `TopicsQATests.swift` (new); `TopicsTab.swift` + core rules file (H6) | H6 | T-01 PASS; M-01, M-02, R-04 XFAIL under `PD-n open` until the PD is decided. Not on the first fix batch's path. |
 | B4 | R-07, R-08, M-03, M-04; D-04 gets one plain assert (no new ID, stays XFAIL-S) | `ReconnectQATests.swift`, `MissedQATests.swift`, `DeliveryQATests.swift` | none: `QAClock`, `makeQAEngine(now:configure:)`, `replay`, `Flag` and `Engine.update` suffice; no Sources change | M-03, R-08 PASS (header GUARD); R-07, M-04 XFAIL (header XFAIL-S); D-04 stays XFAIL, its new assert passes. Built before the fixers: F-5 (R-04, R-07), then F-4 (M-01, M-02, M-04). |
 
-Totals: 22 scenarios — GUARD 17 (D-01, D-02, D-03, D-05, D-06, D-07, R-01, R-02, R-03, R-04, R-05, R-06, R-07, R-07b, R-08, M-03, T-01), XFAIL-S 2 (D-04, M-04), DECISION 2 (M-01, M-02), DEFERRED 1 (P-01), XFAIL-C 0. P0: D-01, D-02, D-06, M-01; P1: D-05, R-01–R-07, R-07b, M-02, M-03, M-04, T-01, P-01; P2: D-03, D-04, D-07, R-08.
+Totals: 22 scenarios — GUARD 20 (D-01, D-02, D-03, D-05, D-06, D-07, R-01, R-02, R-03, R-04, R-05, R-06, R-07, R-07b, R-08, M-01, M-02, M-03, M-04, T-01), XFAIL-S 1 (D-04), DECISION 0, DEFERRED 1 (P-01), XFAIL-C 0. P0: D-01, D-02, D-06, M-01; P1: D-05, R-01–R-07, R-07b, M-02, M-03, M-04, T-01, P-01; P2: D-03, D-04, D-07, R-08.

@@ -32,28 +32,29 @@ final class MissedQATests: QACase {
         try await Task.sleep(for: .milliseconds(700))
         XCTAssertTrue(log.copies.isEmpty, "stale qa-m must not be copied, got \(log.copies)")
         let summaries = log.summaries
-        knownBug("M-01", "PD-1 open") {
-            XCTAssertEqual(summaries, [1], "one missed-messages summary for the topic")
-        }
+        XCTAssertEqual(summaries, [1], "one missed-messages summary for the topic")
     }
 
-    /// M-02 (PD-1 grace window): a message 20 s before the reconnect's open is handled as live.
-    func test_M02_messageInsideGraceWindowIsCopied() async throws {
+    /// M-02 (PD-1 window, 300 s): a message 300 s before the reconnect's open is live; one 301 s before is missed.
+    func test_M02_messageInsideGraceWindowIsCopiedOutsideIsNot() async throws {
         StubProtocol.register(host) { [topic, t0] _, _ in
-            [.status(200), .line(openLine(time: t0 + 100, topic: topic)),
-             .line(ntfyLine(id: "qa-g", time: t0 + 80, topic: topic, message: "qa-g body"))]
+            [.status(200), .line(openLine(time: t0 + 400, topic: topic)),
+             .line(ntfyLine(id: "qa-o", time: t0 + 99, topic: topic, message: "qa-o body")),
+             .line(ntfyLine(id: "qa-g", time: t0 + 100, topic: topic, message: "qa-g body"))]
         }
         let (e, log) = try clipboardOnlyEngine()
         e.start()
         defer { e.stop() }
-        let stored = await eventually { e.history.message(topicId: self.topicId, id: "qa-g") != nil }
-        XCTAssertTrue(stored, "HARNESS: qa-g not stored")
+        let stored = await eventually {
+            e.history.message(topicId: self.topicId, id: "qa-o") != nil && e.history.message(topicId: self.topicId, id: "qa-g") != nil
+        }
+        XCTAssertTrue(stored, "HARNESS: qa-o / qa-g not stored")
         try await Task.sleep(for: .milliseconds(700))
         let copies = log.copies, summaries = log.summaries
-        knownBug("M-02", "PD-1 open") {
-            XCTAssertEqual(copies, ["qa-g body"], "qa-g must be copied as live")
-            XCTAssertTrue(summaries.isEmpty, "qa-g must not be counted in a missed summary, got \(summaries)")
-        }
+        XCTAssertEqual(copies, ["qa-g body"], "qa-g (300 s before open) must be copied as live; qa-o (301 s) must not")
+        XCTAssertEqual(summaries, [1], "only qa-o is counted as missed")
+        XCTAssertEqual(e.history.message(topicId: topicId, id: "qa-g")?.isCatchUp, false)
+        XCTAssertEqual(e.history.message(topicId: topicId, id: "qa-o")?.isCatchUp, true)
     }
 
     /// M-03 (PD-1): a topic with no effect at all stays silent about missed messages.
@@ -122,9 +123,7 @@ final class MissedQATests: QACase {
         XCTAssertTrue(b2, "HARNESS: qa-b2 not stored")
         try await Task.sleep(for: .milliseconds(700))
         let b2Notified = log.notified.filter { $0 == "qa-b2" }.count, copies = log.copies
-        knownBug("M-04", "F-4") {
-            XCTAssertEqual(b2Notified, 1, "(b) qa-b2 notified exactly once")
-            XCTAssertEqual(copies, ["qa-b2 body"], "(b) qa-b2 copied as live")
-        }
+        XCTAssertEqual(b2Notified, 1, "(b) qa-b2 notified exactly once")
+        XCTAssertEqual(copies, ["qa-b2 body"], "(b) qa-b2 copied as live")
     }
 }

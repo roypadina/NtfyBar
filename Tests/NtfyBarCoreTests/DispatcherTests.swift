@@ -94,6 +94,22 @@ struct DispatcherTests {
         c.topics[0].alerts["1"]?.show = .popup
         _ = d.handle(makeMessage(topicId: topicId, isCatchUp: true), config: c, now: now)
         #expect(d.flushCatchUp(config: c, now: now) == [.summaryNotification(topicId: topicId, label: "Builds", count: 1)])
+        // a topic whose only effect is the clipboard, a download or a command is told about missed messages too (PD-1)
+        c.topics[0].alerts["1"]?.show = .nothing
+        let summary = [Effect.summaryNotification(topicId: topicId, label: "Builds", count: 1)]
+        var effectful = [c.topics[0], c.topics[0], c.topics[0]]
+        effectful[0].copyToClipboard = true
+        effectful[1].downloadAttachments = true
+        effectful[2].command = CommandSettings(command: "say hi")
+        for topic in effectful {
+            var cc = c
+            cc.topics[0] = topic
+            _ = d.handle(makeMessage(topicId: topicId, isCatchUp: true), config: cc, now: now)
+            #expect(d.flushCatchUp(config: cc, now: now) == summary)
+        }
+        c.topics[0].command = CommandSettings(command: "  ")
+        _ = d.handle(makeMessage(topicId: topicId, isCatchUp: true), config: c, now: now)
+        #expect(d.flushCatchUp(config: c, now: now).isEmpty, "a whitespace command is no effect")
     }
 
     @Test func unknownTopicDoesNothing() {

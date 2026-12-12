@@ -115,7 +115,7 @@ public final class Engine {
     // MARK: lifecycle
 
     public func start() {
-        applyStreams()
+        applyStreams(liveWindow: true)
         purgeAll()
         dailyTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -477,7 +477,7 @@ public final class Engine {
 
     // MARK: streams
 
-    private func applyStreams() {
+    private func applyStreams(liveWindow: Bool = false) {
         var wanted: [UUID: (server: ServerConfig, topics: [String: UUID])] = [:]
         for topic in config.topics where topic.enabled && TopicConfig.isValidTopicName(topic.topic) {
             guard let server = config.server(topic.serverId), server.baseURL != nil else { continue }
@@ -497,7 +497,7 @@ public final class Engine {
             guard let base = w.server.baseURL else { continue }
             let stream = NtfyStream(
                 serverId: serverId, baseURL: base, authHeader: w.server.auth.headerValue, topics: w.topics,
-                lastEventTime: streams[serverId]?.lastEventTime ?? state.lastEventTime[serverId.uuidString], session: session, timing: timing, now: now,
+                lastEventTime: streams[serverId]?.lastEventTime ?? state.lastEventTime[serverId.uuidString], liveWindow: liveWindow, session: session, timing: timing, now: now,
                 onMessage: { [weak self] in self?.receive($0, serverId: serverId) },
                 onState: { [weak self] in self?.streamStates[serverId] = $0 })
             streams[serverId] = stream

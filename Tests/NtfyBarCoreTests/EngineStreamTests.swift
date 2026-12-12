@@ -80,11 +80,11 @@ final class EngineStreamTests {
                 return [.status(200), .line(openLine(time: t0, topic: topic)),
                         .line(ntfyLine(id: "m1", time: t0, topic: topic)), .delay(0.05), .end]
             }
-            // The server replays m1 (time >= since) plus one missed message, then a live one.
-            return [.status(200), .line(openLine(time: t0 + 100, topic: topic)),
+            // The server replays m1 (time >= since) plus one missed message (350 s before open: outside the 300 s window), then a live one.
+            return [.status(200), .line(openLine(time: t0 + 400, topic: topic)),
                     .line(ntfyLine(id: "m1", time: t0, topic: topic)),
                     .line(ntfyLine(id: "m2", time: t0 + 50, topic: topic)),
-                    .line(ntfyLine(id: "m3", time: t0 + 100, topic: topic))]
+                    .line(ntfyLine(id: "m3", time: t0 + 400, topic: topic))]
         }
         let e = try engine()
         e.start()
@@ -99,13 +99,13 @@ final class EngineStreamTests {
         })
         #expect(e.recent.contains { $0.ntfy.id == "m2" && $0.isCatchUp })
         e.saveState()  // state.json writes are debounced
-        #expect(e.store.loadState().lastEventTime.values.first == t0 + 100)
+        #expect(e.store.loadState().lastEventTime.values.first == t0 + 400)
     }
 
     @Test func sinceSurvivesRestartAndCatchUpIgnoresLocalClock() async throws {
         let dir = tempDir()
         StubProtocol.register(host) { [topic] _, _ in
-            [.status(200), .line(openLine(time: 500, topic: topic)), .line(ntfyLine(id: "old", time: 400, topic: topic))]
+            [.status(200), .line(openLine(time: 800, topic: topic)), .line(ntfyLine(id: "old", time: 400, topic: topic))]
         }
         let store = ConfigStore(directory: dir)
         var c = Config()

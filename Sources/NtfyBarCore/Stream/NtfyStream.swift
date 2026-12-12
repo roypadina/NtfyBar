@@ -52,6 +52,9 @@ public final class NtfyStream {
     /// the next connect); sent as `since` on the next connect. nil = first-ever connect.
     public var lastEventTime: Int64?
     private var cursorHeld = false
+    /// false on a stream built by a config edit until its first connection that got `open` has ended: a newly added or
+    /// re-enabled topic's backlog is "missed", never run live (PD-1). Streams built at launch keep the window.
+    private var liveWindow: Bool
 
     private let baseURL: URL
     private let authHeader: String?
@@ -74,7 +77,7 @@ public final class NtfyStream {
     /// Longest gap seen between keepalives; a self-hosted server may send them less often than 45 s.
     private var keepaliveGap: Double = 0
 
-    public init(serverId: UUID, baseURL: URL, authHeader: String?, topics: [String: UUID], lastEventTime: Int64?,
+    public init(serverId: UUID, baseURL: URL, authHeader: String?, topics: [String: UUID], lastEventTime: Int64?, liveWindow: Bool = true,
                 session: URLSession, timing: Timing = Timing(),
                 now: @escaping @Sendable () -> Date = { Date() },
                 jitter: @escaping @Sendable () -> Double = { Double.random(in: 0..<1) },
@@ -85,6 +88,7 @@ public final class NtfyStream {
         self.authHeader = authHeader
         self.topicIds = topics
         self.lastEventTime = lastEventTime
+        self.liveWindow = liveWindow
         self.session = session
         self.timing = timing
         self.now = now
@@ -175,7 +179,8 @@ public final class NtfyStream {
     private enum Outcome { case ended, authFailed(Int), redirected(Int) }
 
     private func connectOnce() async -> Outcome {
-        guard let url = StreamURL.make(server: baseURL, topics: Array(topicIds.keys), since: lastEventTime) else {
+        let since = lastEventTime  // lastEventTime moves during the connection: classify against the one we asked for
+        guard let url = StreamURL.make(server: baseURL, topics: Array(topicIds.keys), since: since) else {
             return .ended
         }
         cursorHeld = false  // this `since` covers the failed message, so the cursor may move again
@@ -188,7 +193,7 @@ public final class NtfyStream {
         keepaliveGap = 0
         let reader = Task { [weak self] () -> Outcome in
             guard let self else { return .ended }
-            return try await self.read(request)
+            return try await self.read(request, since: since)
         }
         let watchdog = Task { [weak self, timing] in
             while !Task.isCancelled {
@@ -217,7 +222,7 @@ public final class NtfyStream {
         }
     }
 
-    private func read(_ request: URLRequest) async throws -> Outcome {
+    private func read(_ request: URLRequest, since: Int64?) async throws -> Outcome {
         let (bytes, response) = try await session.bytes(for: request, delegate: NoRedirect.shared)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401 || status == 403 { return .authFailed(status) }
@@ -229,6 +234,7 @@ public final class NtfyStream {
         lastActivity = now()
         var splitter = LineSplitter()
         var openTime: Int64?
+        defer { if openTime != nil { liveWindow = true } }  // this connection got `open`: from the next one on, the window applies
         for try await byte in bytes {
             guard let line = splitter.push(byte) else { continue }
             lastActivity = now()
@@ -241,7 +247,7 @@ public final class NtfyStream {
             case let .message(msg, raw):
                 guard let topicId = topicIds[msg.topic] else { continue }
                 onMessage(Received(topicId: topicId, message: msg, raw: raw,
-                                   isCatchUp: StreamURL.isCatchUp(messageTime: msg.time, openTime: openTime)))
+                                   isCatchUp: StreamURL.isCatchUp(messageTime: msg.time, openTime: openTime, since: since, liveWindow: liveWindow)))
             case .keepalive:
                 let t = now()
                 if let last = lastKeepalive { keepaliveGap = max(keepaliveGap, t.timeIntervalSince(last)) }
