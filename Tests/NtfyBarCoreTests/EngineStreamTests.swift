@@ -66,9 +66,12 @@ final class EngineStreamTests {
         defer { e.stop() }
         #expect(await eventually { e.streamStates.values.first == .authFailed(status: status) })
         try await Task.sleep(for: .milliseconds(400))
+        #expect(StubProtocol.requests(host).count == 1, "no retry on its own")
         e.reconnectAll()
+        #expect(await eventually { StubProtocol.requests(self.host).count == 2 })
+        #expect(await eventually { e.streamStates.values.first == .authFailed(status: status) })
         try await Task.sleep(for: .milliseconds(300))
-        #expect(StubProtocol.requests(host).count == 1, "no retries, not even on wake/network change")
+        #expect(StubProtocol.requests(host).count == 2, "one retry per wake/network change, no loop")
     }
 
     @Test func reconnectAsksSinceLastMessageAndDedupes() async throws {
@@ -77,11 +80,11 @@ final class EngineStreamTests {
                 return [.status(200), .line(openLine(time: t0, topic: topic)),
                         .line(ntfyLine(id: "m1", time: t0, topic: topic)), .delay(0.05), .end]
             }
-            // The server replays m1 (time >= since) plus one missed message, then a live one.
-            return [.status(200), .line(openLine(time: t0 + 100, topic: topic)),
+            // The server replays m1 (time >= since) plus one missed message (350 s before open: outside the 300 s window), then a live one.
+            return [.status(200), .line(openLine(time: t0 + 400, topic: topic)),
                     .line(ntfyLine(id: "m1", time: t0, topic: topic)),
                     .line(ntfyLine(id: "m2", time: t0 + 50, topic: topic)),
-                    .line(ntfyLine(id: "m3", time: t0 + 100, topic: topic))]
+                    .line(ntfyLine(id: "m3", time: t0 + 400, topic: topic))]
         }
         let e = try engine()
         e.start()
@@ -96,13 +99,13 @@ final class EngineStreamTests {
         })
         #expect(e.recent.contains { $0.ntfy.id == "m2" && $0.isCatchUp })
         e.saveState()  // state.json writes are debounced
-        #expect(e.store.loadState().lastEventTime.values.first == t0 + 100)
+        #expect(e.store.loadState().lastEventTime.values.first == t0 + 400)
     }
 
     @Test func sinceSurvivesRestartAndCatchUpIgnoresLocalClock() async throws {
         let dir = tempDir()
         StubProtocol.register(host) { [topic] _, _ in
-            [.status(200), .line(openLine(time: 500, topic: topic)), .line(ntfyLine(id: "old", time: 400, topic: topic))]
+            [.status(200), .line(openLine(time: 800, topic: topic)), .line(ntfyLine(id: "old", time: 400, topic: topic))]
         }
         let store = ConfigStore(directory: dir)
         var c = Config()
@@ -151,7 +154,7 @@ final class EngineStreamTests {
         #expect(e.supportPrompt.delivered == 1, "a replayed duplicate is not delivered twice")
     }
 
-    @Test func redirectIsTerminalAndNotFollowed() async throws {
+    @Test func redirectIsNotFollowedAndRetriedOnlyOnReconnectAll() async throws {
         let other = uniqueHost()
         StubProtocol.register(host) { _, _ in [.status(302, ["Location": "https://\(other)/x/json"]), .end] }
         StubProtocol.register(other) { _, _ in [.status(200)] }
@@ -160,9 +163,12 @@ final class EngineStreamTests {
         defer { e.stop() }
         #expect(await eventually { e.streamStates.values.first == .redirected(status: 302) })
         try await Task.sleep(for: .milliseconds(300))
+        #expect(StubProtocol.requests(host).count == 1, "no retry on its own")
         e.reconnectAll()
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(StubProtocol.requests(host).count == 1, "no retry until the URL is fixed")
+        #expect(await eventually { StubProtocol.requests(self.host).count == 2 })
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(StubProtocol.requests(host).count == 2, "one retry per wake/network change, no loop")
+        #expect(e.streamStates.values.first == .redirected(status: 302))
         #expect(StubProtocol.requests(other).isEmpty, "credentials never sent to the redirect target")
         #expect(StatusSummary.line(config: e.config, states: e.streamStates, now: Date()).contains("redirects"))
     }

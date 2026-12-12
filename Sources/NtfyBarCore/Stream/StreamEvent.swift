@@ -89,10 +89,16 @@ public enum StreamURL {
         return comps?.url
     }
 
-    /// Live vs replayed: a message older than the server's own `open` event time was cached on the
-    /// server while we were away. Server time on both sides, so a skewed local clock can't flip it.
-    public static func isCatchUp(messageTime: Int64, openTime: Int64?) -> Bool {
+    /// Messages at most this much older than the server's `open` count as live: a reconnect gap of seconds or minutes is
+    /// not "away". 300 s = the ceiling of the dead-connection watchdog. Owner decision PD-1, 2026-12-12.
+    public static let liveGraceSec: Int64 = 300
+
+    /// Live vs replayed, on server time only (a skewed local clock can't flip it). Catch-up when the message is more than
+    /// `liveGraceSec` older than `open` (0 s when `liveWindow` is false), or is at or before the `since` this connection
+    /// asked for: that one was delivered once already, so if History no longer has it (cleared, purged, failed) it must
+    /// not act again.
+    public static func isCatchUp(messageTime: Int64, openTime: Int64?, since: Int64?, liveWindow: Bool = true) -> Bool {
         guard let openTime else { return false }
-        return messageTime < openTime
+        return messageTime < openTime - (liveWindow ? liveGraceSec : 0) || (since.map { messageTime <= $0 } ?? false)
     }
 }

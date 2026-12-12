@@ -222,6 +222,7 @@ final class DeliveryQATests: QACase {
         try await Task.sleep(for: .seconds(0.6))  // catch-up flush is 0.2 s
         let mBack = e.history.message(topicId: topicId, id: "qa-m") != nil
         let summaries = log.summaries
+        XCTAssertEqual(log.notified.filter { $0 == "qa-m" }.count, 1, "replayed qa-m must never run live again")
         knownBug("D-04", "forensics: dedupe lives only in history") {
             XCTAssertFalse(mBack, "cleared qa-m came back into History")
             XCTAssertTrue(summaries.isEmpty, "false 'while away' summary: \(summaries)")

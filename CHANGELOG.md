@@ -7,11 +7,14 @@ uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- Topics that only copy to the clipboard, download attachments or run a command now also get the "N messages while away" notice instead of missing messages silently.
 - A quick second network change (for example a VPN coming up right after Wi-Fi) now reconnects the stream again, so it ends up on the newest connection.
 - A message that failed to save is fetched again on the next connection, even when a later message saved fine or it arrived on the very first connection.
 - The bug report's title hint no longer shows another app's example.
 
 ### Changed
+- A message that arrives while NtfyBar is reconnecting (after sleep, a network change or a restart) and is at most 5 minutes old is now handled like a live one: it is copied, its rules and command run, and it shows as usual. Older ones are still summed up in one notice. Unless a topic has "Also run all this for messages missed while away" on, two kinds are always summed up, never run: a message NtfyBar already received once (for example one you cleared from History), and messages a topic received before you added it or switched it on.
+- If the server turns NtfyBar away (sign-in rejected or a redirect), NtfyBar now tries again when the Mac wakes or the network changes, so a short proxy or server hiccup no longer stops messages until you restart the app. It tries at most 5 times in 10 minutes, so a wrong password is far less likely to get your Mac blocked by the server; past that limit it skips wakes and network changes until the 10 minutes pass or you change the server settings. It still never follows a redirect.
 - The daily usage report also says which of my other apps are installed on the same Mac (app names from a fixed list, nothing else), so I can see which apps are used together.
 
 ## [1.13.0] - 2026-12-12

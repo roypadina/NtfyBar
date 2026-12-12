@@ -76,9 +76,15 @@ public final class Dispatcher {
         defer { catchUpCounts.removeAll() }
         guard !config.isPaused(at: now) else { return [] }
         return catchUpCounts.sorted { $0.key.uuidString < $1.key.uuidString }.compactMap { topicId, count in
-            guard let topic = config.topic(topicId), topic.notifiesSomewhere || topic.popsUpSomewhere else { return nil }
+            guard let topic = config.topic(topicId), Self.actsOnMessages(topic) else { return nil }
             return .summaryNotification(topicId: topicId, label: topic.displayLabel, count: count)
         }
+    }
+
+    /// Any topic-level effect at all: a topic that does nothing but keep History stays silent.
+    private static func actsOnMessages(_ t: TopicConfig) -> Bool {
+        t.notifiesSomewhere || t.popsUpSomewhere || t.copyToClipboard || t.downloadAttachments
+            || !(t.command?.command.trimmingCharacters(in: .whitespaces).isEmpty ?? true)
     }
 
     public var hasPendingCatchUp: Bool { !catchUpCounts.isEmpty }

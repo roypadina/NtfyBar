@@ -21,7 +21,7 @@ final class LiveTests {
         #expect((resp as? HTTPURLResponse)?.statusCode == 200)
     }
 
-    @Test func streamReceivesLiveThenCatchUpAfterReconnect() async throws {
+    @Test func streamReceivesLiveThenRecentMissedAsLiveAfterReconnect() async throws {
         let store = ConfigStore(directory: tempDir())
         var c = Config()
         c.topics = [TopicConfig(id: topicId, serverId: c.servers[0].id, topic: topic, label: "Live test")]
@@ -38,17 +38,16 @@ final class LiveTests {
         #expect(Date().timeIntervalSince(sent) < 5)
         #expect(e.recent.first?.isCatchUp == false)
 
-        // Disconnect, publish while away, reconnect: the replay arrives as catch-up, summarised.
+        // Disconnect, publish while away, reconnect: a message a few seconds old is handled as live (PD-1, 300 s window).
         e.stop()
-        try await Task.sleep(for: .seconds(2))  // ntfy times are whole seconds
+        try await Task.sleep(for: .seconds(2))  // ntfy times are whole seconds; load-bearing: in the same second as "live one" the since rule makes it catch-up
         try await publish("while away")
         try await Task.sleep(for: .seconds(1))
         e.start()
-        #expect(await eventually(timeout: 10) { e.recent.contains { $0.ntfy.message == "while away" && $0.isCatchUp } })
+        #expect(await eventually(timeout: 10) { e.recent.contains { $0.ntfy.message == "while away" && !$0.isCatchUp } })
         #expect(e.history.count() == 2, "the live one replayed via since= was deduped")
-        #expect(await eventually(timeout: 3) {
-            self.effects.contains(.summaryNotification(topicId: self.topicId, label: "Live test", count: 1))
-        })
+        try await Task.sleep(for: .seconds(1))
+        #expect(!self.effects.contains { if case .summaryNotification = $0 { true } else { false } }, "no missed-messages summary")
         e.stop()
     }
 
