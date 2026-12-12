@@ -342,6 +342,7 @@ Tipped on [Ko-fi](https://ko-fi.com/roypadina)? Add your Ko-fi name to the reque
 
 - a random ID made on your Mac (not tied to you, your Mac or your Apple ID), the day, the app version and build, the macOS major version (for example 27), Apple Silicon or Intel, and your language;
 - how long ago NtfyBar was installed, in ranges (0, 1, 2–7, 8–30, 31–90, 91+ days);
+- which of my other apps are installed on this Mac: only their names, checked against a fixed list of my apps (for example MeetAlert or PullPing);
 - which features are on: booleans, choices and count ranges (0, 1–2, 3–5, 6–10, 11+), how many topics (and how many are on), servers, rules and plugins you have; whether a server is self-hosted or needs a login; whether any topic runs a command, copies to the clipboard, downloads attachments, catches up on missed messages or has a shortcut (and how many shortcuts); whether quiet hours are on and their highest priority; whether notifications are paused; whether groups are always expanded; open at login; whether macOS notifications are allowed; and the popup style per priority ([the full list](Sources/NtfyBarApp/FeedbackWiring.swift), `UsageSettings.snapshot`);
 - counts since the last report: notifications and popups shown, popup and notification buttons used, messages you published, shortcuts pressed, and which button you chose on the feedback and Ko-fi cards.
 

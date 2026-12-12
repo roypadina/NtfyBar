@@ -9,6 +9,9 @@ uses [Semantic Versioning](https://semver.org/).
 ### Fixed
 - The bug report's title hint no longer shows another app's example.
 
+### Changed
+- The daily usage report also says which of my other apps are installed on the same Mac (app names from a fixed list, nothing else), so I can see which apps are used together.
+
 ## [1.13.0] - 2026-12-12
 
 ### Added
