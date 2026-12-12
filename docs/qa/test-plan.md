@@ -18,7 +18,7 @@
 Timing words:
 - **cursor**: `lastEventTime` per server: the newest ntfy message time (server clock, unix s) safely stored, held at or below a message whose insert failed until the next connect. Sent as `since=<cursor>` on every connect. ntfy's `since` is inclusive (messages with time ≥ since), the repo's own assumption (`EngineStreamTests.swift:80`); with no `since`, the server sends no cached messages.
 - **catch-up**: a message whose time is older than the server's `open` event time of that connection (`StreamURL.isCatchUp`, `StreamEvent.swift:94`).
-- **reconnect throttle**: `Engine.reconnectAll` ignores a call within 1 s of the previous one (`Engine.swift:139`).
+- **reconnect throttle**: calls to `Engine.reconnectAll` within 1 s of the last reconnect collapse into one trailing reconnect at the end of that second.
 - `t0` = now − 1000 s (server time), as in `EngineStreamTests`: older times are purged at once by the 30-day retention.
 - Test timing (all `it` scenarios): watchdog 0.05 s, backoff 0.05–0.2 s, catch-up flush debounce 0.2 s (same as `EngineStreamTests.engine`). No scenario here is `it-slow`.
 
@@ -136,12 +136,24 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 - Then: 2.5 s (real) later the server has seen at least 2 and at most 3 requests (one burst → at most one immediate and one trailing reconnect).
 - Evidence: throttle `Engine.swift:138-141` exists to collapse wake + path-change bursts; this bounds any R-02 fix. Proves `QAClock` and the open-connection stub pattern used by R-02/R-03. HARNESS: request 1 arrived and the stream is `.connected` before the first call.
 
-#### R-02 | P1 | it | XFAIL-S | A second network change within 1 s is dropped, so the stream stays on the connection opened before it
+#### R-02 | P1 | it | GUARD | A second network change within 1 s is dropped, so the stream stays on the connection opened before it
 - Given: engine on the injected `QAClock`; one server, connections stay open, `.connected`, 1 request.
 - When: `reconnectAll()`; once request 2 arrives (HARNESS: it must, else `XCTFail("HARNESS: first reconnect missing")`), the clock advances 0.1 s and `reconnectAll()` runs again (e.g. VPN interface up right after Wi-Fi). Engine time, not wall time, decides the throttle, so a slow machine cannot turn the test green.
-- Then: within 3 s a third request arrives (a connection opened after the last change).
-- Today: the second call returns at `Engine.swift:139` and is never replayed; only the watchdog (90–300 s, and only if that route goes silent) moves the stream. Matches the shape of the 2026-11-01 incident (new task on the wrong interface), not proven to be its cause (forensics S3).
-- Evidence: correctness, not a product choice: the throttle's purpose is to collapse a burst, and "coalesce to a trailing reconnect" keeps that while honouring the last change (R-01 bounds it). knownBug wraps the "third request" assert.
+- Then: within 3 s a third request arrives (a connection opened after the last change), and a second burst after it (clock +0.1 s, `reconnectAll()`) gets its own trailing reconnect: a 4th request within 3 s.
+- Today: fixed by F-2 (trailing reconnect). Before the fix the second call returned at the throttle guard and was never replayed; only the watchdog (90–300 s, and only if that route goes silent) moves the stream. Matches the shape of the 2026-11-01 incident (new task on the wrong interface), not proven to be its cause (forensics S3).
+- Evidence: correctness, not a product choice: the throttle's purpose is to collapse a burst, and "coalesce to a trailing reconnect" keeps that while honouring the last change (R-01 bounds it). Was knownBug; now a plain assert.
+
+#### R-05 | P1 | it | GUARD | A single network change or wake reconnects exactly once (no trailing reconnect)
+- Given: engine on `QAClock`; one server, connection stays open, `.connected`, 1 request.
+- When: `reconnectAll()` is called once; 1.5 s (real) pass.
+- Then: the server has seen exactly 2 requests.
+- Evidence: negative test for the "not throttled, no trailing" branch of F-2; R-03 waits only 300 ms and R-01 allows 3, so an always-trailing fix would pass both.
+
+#### R-06 | P1 | it | GUARD | A direct reconnect after the 1 s window cancels a pending trailing reconnect
+- Given: as R-05; `reconnectAll()` called and request 2 arrived (HARNESS).
+- When: clock +0.1 s and `reconnectAll()` (throttled, schedules the trailing one); clock +1.5 s and `reconnectAll()` (direct, request 3) with no wait between; 1.5 s (real) pass.
+- Then: exactly 3 requests (4 if the direct call leaves the trailing task alive).
+- Evidence: covers `trailingReconnect?.cancel()` in `reconnectStreams`.
 
 #### R-03 | P1 | it | GUARD | Path monitor: the first update is ignored, a later satisfied one reconnects, an unsatisfied one does not
 - Given: real clock (only one call can reach `reconnectAll`, and `lastReconnectAll` starts at `distantPast`, so the throttle cannot interfere); connections stay open; 1 request; `pathChanged` callable (H5).
@@ -211,4 +223,4 @@ Each batch = one implementer run + one local commit. `qa.sh` runs the plan↔tes
 | B2 | D-02, D-03, D-04, R-02, R-03 | `DeliveryQATests.swift`, `ReconnectQATests.swift`; `Engine.swift` (H5 only) | H5 | R-03 PASS; D-02, D-03, D-04, R-02 XFAIL (4 deterministic red candidates). Suggested fix groups: F-1 cursor vs failed inserts (D-02, D-03), F-2 trailing reconnect (R-02, bounded by R-01); D-04 after the maintainer sees it (fix may touch dedupe beyond history). |
 | B3 | M-01, M-02, R-04, T-01 (P-01 stays DEFERRED) | `MissedQATests.swift` (new), `ReconnectQATests.swift`, `TopicsQATests.swift` (new); `TopicsTab.swift` + core rules file (H6) | H6 | T-01 PASS; M-01, M-02, R-04 XFAIL under `PD-n open` until the PD is decided. Not on the first fix batch's path. |
 
-Totals: 15 scenarios — GUARD 9 (D-01, D-02, D-03, D-05, D-06, D-07, R-01, R-03, T-01), XFAIL-S 2 (D-04, R-02), DECISION 3 (M-01, M-02, R-04), DEFERRED 1 (P-01), XFAIL-C 0. P0: D-01, D-02, D-06, M-01; P1: D-05, R-01–R-04, M-02, T-01, P-01; P2: D-03, D-04, D-07.
+Totals: 17 scenarios — GUARD 12 (D-01, D-02, D-03, D-05, D-06, D-07, R-01, R-02, R-03, R-05, R-06, T-01), XFAIL-S 1 (D-04), DECISION 3 (M-01, M-02, R-04), DEFERRED 1 (P-01), XFAIL-C 0. P0: D-01, D-02, D-06, M-01; P1: D-05, R-01–R-06, M-02, T-01, P-01; P2: D-03, D-04, D-07.

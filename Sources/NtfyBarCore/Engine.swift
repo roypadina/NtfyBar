@@ -38,6 +38,7 @@ public final class Engine {
     @ObservationIgnored private var pathMonitor: NWPathMonitor?
     @ObservationIgnored private var seenFirstPath = false
     @ObservationIgnored private var lastReconnectAll = Date.distantPast
+    @ObservationIgnored private var trailingReconnect: Task<Void, Never>?
     @ObservationIgnored public let commands = CommandQueue()
     @ObservationIgnored private let publisher: Publisher
     /// Loop guard: ids ntfy returned for our own publishes, and signatures of publishes still in
@@ -132,11 +133,30 @@ public final class Engine {
         signatures.removeAll()
         dailyTask?.cancel()
         pathMonitor?.cancel()
+        trailingReconnect?.cancel()
+        trailingReconnect = nil
     }
 
     /// Network change or wake: every stream reconnects now instead of waiting for its watchdog.
+    /// Calls within 1 s collapse into one more reconnect at the end of that second, so the last change still wins.
+    /// `stop()` cancels a pending one.
     public func reconnectAll() {
-        guard now().timeIntervalSince(lastReconnectAll) > 1 else { return }
+        let elapsed = now().timeIntervalSince(lastReconnectAll)
+        guard elapsed > 1 else {
+            guard trailingReconnect == nil else { return }
+            trailingReconnect = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(min(1, 1 - elapsed)))  // clock stepped back: wait at most 1 s
+                guard !Task.isCancelled else { return }
+                self?.reconnectStreams()
+            }
+            return
+        }
+        reconnectStreams()
+    }
+
+    private func reconnectStreams() {
+        trailingReconnect?.cancel()
+        trailingReconnect = nil
         lastReconnectAll = now()
         streams.values.forEach { $0.reconnectNow() }
     }

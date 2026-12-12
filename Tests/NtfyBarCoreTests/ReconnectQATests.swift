@@ -40,9 +40,48 @@ final class ReconnectQATests: QACase {
         clock.advance(by: 0.1)
         e.reconnectAll()
         let third = await eventually(timeout: 3) { StubProtocol.requests(self.host).count >= 3 }
-        knownBug("R-02", "forensics S3: throttled call is dropped, not deferred") {
-            XCTAssertTrue(third, "second change inside 1 s produced no new connection")
-        }
+        XCTAssertTrue(third, "second change inside 1 s produced no new connection")
+        // the trailing slot must be freed: a second burst gets its own trailing reconnect
+        clock.advance(by: 0.1)
+        e.reconnectAll()
+        let fourth = await eventually(timeout: 3) { StubProtocol.requests(self.host).count >= 4 }
+        XCTAssertTrue(fourth, "a throttled call after a fired trailing reconnect was dropped")
+    }
+
+    /// R-05: a single call reconnects exactly once (no trailing reconnect without a throttled call).
+    func test_R05_singleCallReconnectsOnce() async throws {
+        StubProtocol.register(host) { [topic] _, _ in [.status(200), .line(openLine(time: 1, topic: topic))] }
+        let clock = QAClock()
+        let (e, _) = try makeQAEngine(dir: sandbox, host: host, topic: topic, topicId: topicId, now: { clock.now })
+        e.start()
+        defer { e.stop() }
+        let up = await eventually { StubProtocol.requests(self.host).count == 1 && e.streamStates.values.first == .connected }
+        XCTAssertTrue(up, "HARNESS: request 1 / connected missing")
+        e.reconnectAll()
+        try await Task.sleep(for: .seconds(1.5))
+        let n = StubProtocol.requests(host).count
+        XCTAssertEqual(n, 2, "one call: expected exactly 2 requests, got \(n)")
+    }
+
+    /// R-06: a direct reconnect after the window cancels a pending trailing reconnect.
+    func test_R06_directCallCancelsPendingTrailing() async throws {
+        StubProtocol.register(host) { [topic] _, _ in [.status(200), .line(openLine(time: 1, topic: topic))] }
+        let clock = QAClock()
+        let (e, _) = try makeQAEngine(dir: sandbox, host: host, topic: topic, topicId: topicId, now: { clock.now })
+        e.start()
+        defer { e.stop() }
+        let up = await eventually { StubProtocol.requests(self.host).count == 1 && e.streamStates.values.first == .connected }
+        XCTAssertTrue(up, "HARNESS: request 1 / connected missing")
+        e.reconnectAll()
+        let second = await eventually { StubProtocol.requests(self.host).count >= 2 }
+        if !second { XCTFail("HARNESS: first reconnect missing") }
+        clock.advance(by: 0.1)
+        e.reconnectAll()  // throttled: schedules the trailing reconnect
+        clock.advance(by: 1.5)
+        e.reconnectAll()  // outside the window: direct, must cancel the trailing one
+        try await Task.sleep(for: .seconds(1.5))
+        let n = StubProtocol.requests(host).count
+        XCTAssertEqual(n, 3, "direct call must cancel the pending trailing reconnect: expected 3 requests, got \(n)")
     }
 
     /// R-03: path monitor ignores the first update and unsatisfied ones; a later satisfied one reconnects.

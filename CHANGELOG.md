@@ -7,6 +7,7 @@ uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- A quick second network change (for example a VPN coming up right after Wi-Fi) now reconnects the stream again, so it ends up on the newest connection.
 - A message that failed to save is fetched again on the next connection, even when a later message saved fine or it arrived on the very first connection.
 - The bug report's title hint no longer shows another app's example.
 
