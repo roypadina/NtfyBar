@@ -26,7 +26,7 @@ Timing words:
 ## 1. Model
 
 **Actors**
-- `NtfyStream` (one per server, `@MainActor`): one long GET `/{topics}/json?since=<cursor>`; reconnects with backoff; watchdog cancels a silent connection (90 s, up to 300 s); 401/403/3xx = terminal state, ignored by `reconnectNow` (`NtfyStream.reconnectNow`, `isTerminal`).
+- `NtfyStream` (one per server, `@MainActor`): one long GET `/{topics}/json?since=<cursor>`; reconnects with backoff; watchdog cancels a silent connection (90 s, up to 300 s); 401/403/3xx stop the stream (sticky `isTerminal`, cleared at the next `open`); `reconnectNow` retries it at most 5 times per 10 min (`terminalRetries`).
 - `Engine` (`@MainActor`): `Engine.receive` = history insert → advance cursor unless the insert failed → dedupe (only `.inserted` continues) → purge by retention → own-echo check → dispatch. `reconnectAll` (throttled), `pathChanged` (first update skipped, then reconnect on satisfied).
 - `HistoryStore` (SQLite): primary key (topic_id, id) is the ONLY dedupe. `insert` → `.inserted | .duplicate | .failed` (step error → `.failed`, `HistoryStore.swift:205-209`).
 - `Dispatcher`: catch-up with `processMissed` off → no effects, counted; `flushCatchUp` emits one `.summaryNotification` per topic, only for topics that notify or pop up (`Dispatcher.swift:53-56,75-80`).
@@ -69,7 +69,7 @@ Timing words:
 | `EngineStreamTests.failedInsertDoesNotAdvanceTheCursor` | ONE failed insert alone keeps the cursor (closed DB; replay not checked) |
 | `EngineStreamTests.duplicateDeliveryProducesNoSecondEffect` | same id twice → one effect |
 | `EngineStreamTests.keepaliveTimeoutReconnects`, `steadyMessagesKeepTheWatchdogQuiet` | watchdog trips on silence, not on steady messages |
-| `EngineStreamTests.authFailureStopsReconnecting`, `redirectIsTerminalAndNotFollowed`, `configEditRebuildsStreamAndClearsAuthFailure` | 401/403/3xx stop the stream; one retry per `reconnectAll`, at most 5 per 10 min per stream, no loop; cleared by a config edit |
+| `EngineStreamTests.authFailureStopsReconnecting`, `redirectIsNotFollowedAndRetriedOnlyOnReconnectAll`, `configEditRebuildsStreamAndClearsAuthFailure` | 401/403/3xx stop the stream; one retry per `reconnectAll`, at most 5 per 10 min per stream, no loop; cleared by a config edit |
 | `EngineStreamTests.reconnectNowCutsABackoffSleepShort`, `backoffResetsAfterEachOpenEvent` | `reconnectAll` cuts a backoff sleep; backoff growth/reset |
 | `EngineStreamTests.addingATopicReconnectsWithSince`, `replacingATopicWithTheSameNameRebuildsTheStream`, `sameTopicNameOnTwoServersStaysSeparate` | stream rebuild on config change keeps the cursor; per-server separation |
 | `DispatcherTests.processMissedTreatsCatchUpAsLive`, `processMissedReplayIsFloodGuarded` | `processMissed` on → catch-up runs as live, flood-guarded |
@@ -217,7 +217,7 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 - When (a): `engine.update` adds topic B (`applyStreams` rebuilds the stream: request 2 has B in its path and `since=t0`, HARNESS). Attempt 1 = `open(t0+100)`, `qa-b1` on B (t0+90: 10 s before `open`, strictly newer than `since`), then an `.until` gate, then `.end`.
 - Then (a), plain asserts, before the gate is released: `qa-b1` stored; 0.7 s later `log.notified` has no `qa-b1`, `log.copies` is empty, `log.summaries == [1]`.
 - When (b): the test releases the gate (attempt 1 ends after its `open`); the stream reconnects with `since=t0+90`; attempt 2 = `open(t0+200)`, the replay of `qa-b1` (time ≥ since, deduped), then `qa-b2` on B (t0+190: 10 s before `open`, strictly newer than `since`); stays open.
-- Then (b): after `qa-b2` is stored (HARNESS) and 0.7 s: `qa-b2` notified exactly once and `log.copies == ["qa-b2 body"]`. 
+- Then (b): after `qa-b2` is stored (HARNESS) and 0.7 s: `qa-b2` notified exactly once and `log.copies == ["qa-b2 body"]`.
 - Was: every message older than `open` was catch-up (`StreamEvent.swift:94-96`): (a) held; (b) was counted in a second summary. F-4: `liveWindow` flag on a stream rebuilt by a config edit, cleared once a connection that got `open` has ended.
 - Evidence: PD-1 decision (a new or re-enabled topic gets catch-up only; the flag is cleared once a connection that got `open` has ended). (a) guards the flag: without it F-4's window runs `qa-b1` live (10 s < 300 s, and `qa-b1` > `since`, so the since rule does not mask it). (b) catches a flag that is never cleared: every edited topic would lose the live window until relaunch. A re-enabled topic takes the same `applyStreams` path: not tested separately. A stream built by `start()` keeps the window on its first connection: M-02 covers that. Accepted edge: a first rebuilt connection cut right after `open` but before the new topic's backlog fully arrived lets the rest of that backlog run live on the next connection.
 
