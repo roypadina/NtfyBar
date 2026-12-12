@@ -49,13 +49,7 @@ struct TopicsTab: View {
         guard let id = selection else { return }
         try? engine.update { $0.topics.removeAll { $0.id == id } }
         engine.clearHistory(topicId: id)
-        try? engine.updateRules { rules in
-            // A rule left with no topics would apply to every topic: switch it off instead.
-            for i in rules.indices where rules[i].topicIds.contains(id) {
-                rules[i].topicIds.removeAll { $0 == id }
-                if rules[i].topicIds.isEmpty { rules[i].enabled = false }
-            }
-        }
+        try? engine.updateRules { RulesFile.detachTopic(id, from: &$0) }
         selection = engine.config.topics.first?.id
     }
 

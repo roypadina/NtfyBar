@@ -61,4 +61,26 @@ final class ReconnectQATests: QACase {
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertEqual(StubProtocol.requests(host).count, 2, "first and unsatisfied updates must not reconnect")
     }
+
+    /// R-04 (PD-2): a transient 401 recovers on the next wake or network change, with no retry loop.
+    func test_R04_transient401RecoversOnReconnectAll() async throws {
+        StubProtocol.register(host) { [topic] _, attempt in
+            attempt == 0 ? [.status(401), .end] : [.status(200), .line(openLine(time: 1, topic: topic))]
+        }
+        let (e, _) = try makeQAEngine(dir: sandbox, host: host, topic: topic, topicId: topicId)
+        e.start()
+        defer { e.stop() }
+        let failed = await eventually { e.streamStates.values.first == .authFailed(status: 401) }
+        XCTAssertTrue(failed, "HARNESS: .authFailed(401) not reached")
+        e.reconnectAll()
+        let second = await eventually(timeout: 2) { StubProtocol.requests(self.host).count >= 2 }
+        let connected = await eventually(timeout: 2) { e.streamStates.values.first == .connected }
+        try await Task.sleep(for: .milliseconds(500))
+        let n = StubProtocol.requests(host).count
+        knownBug("R-04", "PD-2 open") {
+            XCTAssertTrue(second, "reconnectAll after a 401 sent no request")
+            XCTAssertTrue(connected, "stream did not reach .connected")
+            XCTAssertEqual(n, 2, "exactly one request per event, no retry loop")
+        }
+    }
 }

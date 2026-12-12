@@ -71,6 +71,15 @@ public struct RulesFile: Codable, Equatable, Sendable {
         self.rules = rules
     }
 
+    /// A topic was removed: drop it from every rule.
+    public static func detachTopic(_ id: UUID, from rules: inout [Rule]) {
+        // A rule left with no topics would apply to every topic: switch it off instead.
+        for i in rules.indices where rules[i].topicIds.contains(id) {
+            rules[i].topicIds.removeAll { $0 == id }
+            if rules[i].topicIds.isEmpty { rules[i].enabled = false }
+        }
+    }
+
     private enum CodingKeys: String, CodingKey { case schemaVersion, rules }
 
     public init(from decoder: Decoder) throws {
