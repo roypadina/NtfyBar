@@ -170,7 +170,7 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 - Today: terminal; `reconnectNow` returns early (`NtfyStream.reconnectNow`), so only a config edit or relaunch recovers (forensics S2). Wrapped in `knownBug("R-04", "PD-2 open")`.
 - If PD-2 = B, the fix also edits the "no retries, not even on wake/network change" asserts in `EngineStreamTests.authFailureStopsReconnecting` and `redirectIsTerminalAndNotFollowed` (the PD-2 decision covers that change).
 
-#### R-07 | P1 | it | DEFERRED | A stream stopped by 401 retries at most 5 times per 10 minutes on wake or network change (PD-2 retry budget)
+#### R-07 | P1 | it | XFAIL-S | A stream stopped by 401 retries at most 5 times per 10 minutes on wake or network change (PD-2 retry budget)
 - Status when built: XFAIL-S, asserts in `knownBug("R-07", "F-5")`; F-5 removes the wrapper and the header becomes GUARD.
 - Given: engine on `QAClock` (H3); the server answers every attempt with 401; request 1 arrived and the stream is `.authFailed(401)` (HARNESS).
 - When: six times: clock +2 s, then `reconnectAll()` (each call more than 1 s after the last: a direct reconnect, never a trailing one). After each call, a bounded wait (about 0.5 s; no HARNESS assert, today nothing arrives) until requests == calls so far + 1 AND the state is `.authFailed(401)` again. Waiting for `.authFailed` alone is not enough: right after the call the state is still the old `.authFailed`, and a next call that meets `.connecting` bypasses the budget. Record per call whether a new request arrived.
@@ -178,7 +178,7 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 - Today: `NtfyStream.reconnectNow` (`NtfyStream.swift:104-105`) returns early on a terminal stream: 1 request in total.
 - Evidence: PD-2 decision (retry budget, `terminalRetries = RateLimiter(limit: 5, window: 600)` per stream): ntfy's per-IP auth-failure limit answers 429 to every client behind that address once used up, so one retry per network flap could cut off the user's other devices. No harness task: the stream's `now` is the engine's injected clock (`Engine.swift:500`), and `RateLimiter.allow(_:at:)` (`Publish/Publisher.swift:28-43`) takes that time; F-5 adds the limiter.
 
-#### R-08 | P2 | it | DEFERRED | The retry budget never limits a healthy stream: every wake or network change reconnects it
+#### R-08 | P2 | it | GUARD | The retry budget never limits a healthy stream: every wake or network change reconnects it
 - Status when built: GUARD (true today).
 - Given: engine on `QAClock`; every attempt answers 200 + `open` and stays open; request 1 arrived and the stream is `.connected` (HARNESS).
 - When: seven times: clock +2 s, `reconnectAll()`, then wait until request k+1 arrives and the state is `.connected`.
@@ -199,14 +199,14 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 - Then: one `.copy("<qa-g body>")` effect, and no `.summaryNotification` counting `qa-g`.
 - Today: `qa-g` is catch-up (`StreamEvent.swift:94-96`) → `Dispatcher.swift:53-56` returns no effects → the push the sender saw accepted (HTTP 200) is never copied: the incident symptom for single messages (forensics S1). Wrapped in `knownBug("M-02", "PD-1 open")`. Retired (DEFERRED) if PD-1 = A or B.
 
-#### M-03 | P1 | it | DEFERRED | A topic with no effect at all stays silent about messages it missed (no "while away" notice)
+#### M-03 | P1 | it | GUARD | A topic with no effect at all stays silent about messages it missed (no "while away" notice)
 - Status when built: GUARD (true today; the negative of M-01 once F-4 widens the notice rule).
 - Given: topic with `alerts` "1"…"5" all `AlertBand(show: .nothing)`, `copyToClipboard` false, `downloadAttachments` false, `command = CommandSettings(command: "   ")` (whitespace only), `processMissed` false; cursor t0.
 - When: the server sends `open(t0+700)`, then `qa-s` (t0+100: 600 s before `open`, catch-up under any PD-1 window).
 - Then: `qa-s` is in history (HARNESS); 0.7 s later `log.summaries` is empty and `log.all` is empty.
 - Evidence: `Dispatcher.flushCatchUp` (`Dispatcher.swift:79`) keeps notify/popup topics only; F-4 widens it to copy, download and a non-blank command, with the same trim check as `plan()` (`Dispatcher.swift:107`). A widened rule that forgets the trim, or counts every topic, turns this red.
 
-#### M-04 | P1 | it | DEFERRED | A newly added topic gets its cached messages as missed (notice only) on its first connection; from the next connection on, the 5-minute live window applies (PD-1)
+#### M-04 | P1 | it | XFAIL-S | A newly added topic gets its cached messages as missed (notice only) on its first connection; from the next connection on, the 5-minute live window applies (PD-1)
 - Status when built: XFAIL-S, half (b) in `knownBug("M-04", "F-4")`; F-4 removes the wrapper and the header becomes GUARD.
 - Given: cursor t0 (state.json); topic A (default); attempt 0 = `open(t0+50)`, stays open, no messages; `.connected` (HARNESS). Topic B, added later: default alerts (notifies), `copyToClipboard = true`, `processMissed` false. Do not reuse the clipboard-only topic: it gets no summary today, so (a) would be red.
 - When (a): `engine.update` adds topic B (`applyStreams` rebuilds the stream: request 2 has B in its path and `since=t0`, HARNESS). Attempt 1 = `open(t0+100)`, `qa-b1` on B (t0+90: 10 s before `open`, strictly newer than `since`), then an `.until` gate, then `.end`.
