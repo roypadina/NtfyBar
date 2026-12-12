@@ -4,6 +4,7 @@
 
 # NtfyBar: stream delivery QA test plan
 - Baseline: branch qa/trial @ 744eb2d, v1.13.0 (269 Swift Testing + 45 XCTest green). Evidence: forensics (classes S1–S5, G1–G9) of this QA run, code read of `Engine.swift` (receive, advanceCursor, reconnectAll, pathChanged), `Stream/NtfyStream.swift`, `Stream/StreamEvent.swift` (StreamURL), `Dispatch/Dispatcher.swift`, `History/HistoryStore.swift`, `Config/ConfigStore.swift`, `Tests/NtfyBarCoreTests/{Support,EngineStreamTests,DispatcherTests,PopupContentTests}.swift`.
+- Amendment 1 (2026-12-12): the owner decided PD-1 and PD-2 (§4). Batch B4 adds R-07, R-08, M-03, M-04 and one plain assert in D-04. Sources unchanged since 099d836.
 
 ## 0. How to read
 
@@ -125,6 +126,7 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 - When: the stream reconnects with `since=t0`; attempt 1 = `open(t0+20)`, `qa-m` (t0, replayed: time ≥ since), live sentinel `qa-z` (t0+20).
 - HARNESS (outside knownBug): `history.count() == 0` right after the clear.
 - Then: after `qa-z` is stored and the catch-up flush (0.3 s) passes: `qa-m` is not in history and no `.summaryNotification` was emitted.
+- Then (amendment 1, B4), OUTSIDE the knownBug: `XCTAssertEqual(log.notified.filter { $0 == "qa-m" }.count, 1)`. The replayed `qa-m` sits on `since` (time == cursor), so it must never run live again. Passes today; guards the PD-1 since rule (F-4: the live window applies only to messages strictly newer than the connection's `since`).
 - Today: dedupe lives only in history (`HistoryStore.swift:13-15`), so the cleared `qa-m` inserts as new, as catch-up → back in History plus a false "1 message while away" notice; with `processMissed` on it would re-run copy/command. The same path re-delivers a message removed by the retention purge when several share the cursor's second.
 - Evidence: `Engine.receive` (insert, then `isCatchUp`), `Dispatcher.swift:53-56`. knownBug wraps the two Then asserts; `qa-m`'s first notify stays outside.
 
@@ -168,6 +170,21 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 - Today: terminal; `reconnectNow` returns early (`NtfyStream.reconnectNow`), so only a config edit or relaunch recovers (forensics S2). Wrapped in `knownBug("R-04", "PD-2 open")`.
 - If PD-2 = B, the fix also edits the "no retries, not even on wake/network change" asserts in `EngineStreamTests.authFailureStopsReconnecting` and `redirectIsTerminalAndNotFollowed` (the PD-2 decision covers that change).
 
+#### R-07 | P1 | it | DEFERRED | A stream stopped by 401 retries at most 5 times per 10 minutes on wake or network change (PD-2 retry budget)
+- Status when built: XFAIL-S, asserts in `knownBug("R-07", "F-5")`; F-5 removes the wrapper and the header becomes GUARD.
+- Given: engine on `QAClock` (H3); the server answers every attempt with 401; request 1 arrived and the stream is `.authFailed(401)` (HARNESS).
+- When: six times: clock +2 s, then `reconnectAll()` (each call more than 1 s after the last: a direct reconnect, never a trailing one). After each call, a bounded wait (about 0.5 s; no HARNESS assert, today nothing arrives) until requests == calls so far + 1 AND the state is `.authFailed(401)` again. Waiting for `.authFailed` alone is not enough: right after the call the state is still the old `.authFailed`, and a next call that meets `.connecting` bypasses the budget. Record per call whether a new request arrived.
+- Then: sent == `[true, true, true, true, true, false]`; 0.5 s (real) after call 6, requests == 6 (1 initial + 5 retries; a fix without a budget gives 7). Then clock +600 s (safe despite H3's small-step rule: a 401 stream has no open connection, so no watchdog runs) and one more `reconnectAll()`: request 7 arrives (the budget is 5 per 10 min, not 5 for ever). These asserts sit in the knownBug; the final state `.authFailed(401)` stays outside.
+- Today: `NtfyStream.reconnectNow` (`NtfyStream.swift:104-105`) returns early on a terminal stream: 1 request in total.
+- Evidence: PD-2 decision (retry budget, `terminalRetries = RateLimiter(limit: 5, window: 600)` per stream): ntfy's per-IP auth-failure limit answers 429 to every client behind that address once used up, so one retry per network flap could cut off the user's other devices. No harness task: the stream's `now` is the engine's injected clock (`Engine.swift:500`), and `RateLimiter.allow(_:at:)` (`Publish/Publisher.swift:28-43`) takes that time; F-5 adds the limiter.
+
+#### R-08 | P2 | it | DEFERRED | The retry budget never limits a healthy stream: every wake or network change reconnects it
+- Status when built: GUARD (true today).
+- Given: engine on `QAClock`; every attempt answers 200 + `open` and stays open; request 1 arrived and the stream is `.connected` (HARNESS).
+- When: seven times: clock +2 s, `reconnectAll()`, then wait until request k+1 arrives and the state is `.connected`.
+- Then: 8 requests in total, still 8 after 0.5 s (real).
+- Evidence: the PD-2 budget applies only to a stopped stream (`if isTerminal && !terminalRetries.allow(…)` in `NtfyStream.reconnectNow`). A budget on every reconnect would leave a healthy stream on a dead connection after the 5th network change in 10 min, until the watchdog trips (90–300 s). R-01, R-02, R-05 and R-06 never call more than 5 times, so they would not catch it.
+
 ### M — Messages missed during a reconnect gap (catch-up, `processMissed` off)
 
 #### M-01 | P0 | it | DECISION | A topic whose only effect is the clipboard still tells the user about messages it missed (PD-1)
@@ -181,6 +198,23 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 - When: the server sends `open(t0+100)`, then `qa-g` (t0+80, 20 s before `open`).
 - Then: one `.copy("<qa-g body>")` effect, and no `.summaryNotification` counting `qa-g`.
 - Today: `qa-g` is catch-up (`StreamEvent.swift:94-96`) → `Dispatcher.swift:53-56` returns no effects → the push the sender saw accepted (HTTP 200) is never copied: the incident symptom for single messages (forensics S1). Wrapped in `knownBug("M-02", "PD-1 open")`. Retired (DEFERRED) if PD-1 = A or B.
+
+#### M-03 | P1 | it | DEFERRED | A topic with no effect at all stays silent about messages it missed (no "while away" notice)
+- Status when built: GUARD (true today; the negative of M-01 once F-4 widens the notice rule).
+- Given: topic with `alerts` "1"…"5" all `AlertBand(show: .nothing)`, `copyToClipboard` false, `downloadAttachments` false, `command = CommandSettings(command: "   ")` (whitespace only), `processMissed` false; cursor t0.
+- When: the server sends `open(t0+700)`, then `qa-s` (t0+100: 600 s before `open`, catch-up under any PD-1 window).
+- Then: `qa-s` is in history (HARNESS); 0.7 s later `log.summaries` is empty and `log.all` is empty.
+- Evidence: `Dispatcher.flushCatchUp` (`Dispatcher.swift:79`) keeps notify/popup topics only; F-4 widens it to copy, download and a non-blank command, with the same trim check as `plan()` (`Dispatcher.swift:107`). A widened rule that forgets the trim, or counts every topic, turns this red.
+
+#### M-04 | P1 | it | DEFERRED | A newly added topic gets its cached messages as missed (notice only) on its first connection; from the next connection on, the 5-minute live window applies (PD-1)
+- Status when built: XFAIL-S, half (b) in `knownBug("M-04", "F-4")`; F-4 removes the wrapper and the header becomes GUARD.
+- Given: cursor t0 (state.json); topic A (default); attempt 0 = `open(t0+50)`, stays open, no messages; `.connected` (HARNESS). Topic B, added later: default alerts (notifies), `copyToClipboard = true`, `processMissed` false. Do not reuse the clipboard-only topic: it gets no summary today, so (a) would be red.
+- When (a): `engine.update` adds topic B (`applyStreams` rebuilds the stream: request 2 has B in its path and `since=t0`, HARNESS). Attempt 1 = `open(t0+100)`, `qa-b1` on B (t0+90: 10 s before `open`, strictly newer than `since`), then an `.until` gate, then `.end`.
+- Then (a), plain asserts, before the gate is released: `qa-b1` stored; 0.7 s later `log.notified` has no `qa-b1`, `log.copies` is empty, `log.summaries == [1]`.
+- When (b): the test releases the gate (attempt 1 ends after its `open`); the stream reconnects with `since=t0+90`; attempt 2 = `open(t0+200)`, the replay of `qa-b1` (time ≥ since, deduped), then `qa-b2` on B (t0+190: 10 s before `open`, strictly newer than `since`); stays open.
+- Then (b): after `qa-b2` is stored (HARNESS) and 0.7 s: `qa-b2` notified exactly once and `log.copies == ["qa-b2 body"]`. Only these asserts sit in the knownBug.
+- Today: every message older than `open` is catch-up (`StreamEvent.swift:94-96`): (a) holds; (b) is counted in a second summary instead.
+- Evidence: PD-1 decision (a new or re-enabled topic gets catch-up only; the flag is cleared once a connection that got `open` has ended). (a) guards the flag: without it F-4's window runs `qa-b1` live (10 s < 300 s, and `qa-b1` > `since`, so the since rule does not mask it). (b) catches a flag that is never cleared: every edited topic would lose the live window until relaunch. A re-enabled topic takes the same `applyStreams` path: not tested separately. A stream built by `start()` keeps the window on its first connection: M-02 covers that.
 
 ### T — Topics and rules
 
@@ -210,17 +244,18 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 
 | PD | Question | Options | Recommended default (tests assert this) | Scenarios |
 |----|----------|---------|------------------------------------------|-----------|
-| PD-1 | A message reaches the server while NtfyBar is reconnecting, on a topic with "process missed" off. What does the user get? | A: today: History only; a "N messages while away" notice only if the topic notifies or pops up. B: every topic with any effect (clipboard, command, attachment) gets the notice. C: B, plus messages at most 60 s older than the reconnect run as live (copy, rules, command). | C, because a reconnect gap of seconds is not "away": the sender saw HTTP 200 and expects the copy (forensics S1); 60 s covers a wake, a network change and a backoff step, and is too short for a stale command or clipboard to matter. | M-01 (B part), M-02 (C part) |
-| PD-2 | A stream stopped by 401/403 or a redirect: when does it try again? | A: today: only after a settings edit or relaunch. B: also once on every wake / network change (no loop). C: B plus once every 15 min. | B, because proxy, NAS restart and captive-portal answers (302) are transient and coincide with network changes; one request per event cannot hammer a server. Needs the two existing "not even on wake" asserts changed (R-04 note). | R-04 |
+| PD-1 | A message reaches the server while NtfyBar is reconnecting, on a topic with "process missed" off. What does the user get? | A: today: History only; a "N messages while away" notice only if the topic notifies or pops up. B: every topic with any effect (clipboard, command, attachment) gets the notice. C: B, plus messages at most 60 s older than the reconnect run as live (copy, rules, command). | Decided: C, 5-minute (300 s) window, since rule, new/re-enabled topic catch-up only (owner, 2026-12-12) | M-01 (B part), M-02 (C part), M-03, M-04, D-04 (since rule) |
+| PD-2 | A stream stopped by 401/403 or a redirect: when does it try again? | A: today: only after a settings edit or relaunch. B: also once on every wake / network change (no loop). C: B plus once every 15 min. | Decided: B with a retry budget of 5 per 10 min per stream (owner, 2026-12-12) | R-04, R-07, R-08 |
 
 ## 5. Batches
 
-Each batch = one implementer run + one local commit. `qa.sh` runs the plan↔test coverage check on every run, `--filter` included, so a run before the plan's last batch landed exited 1 with the not-yet-written IDs listed as `missing`. All batches are in; every run now exits 0 apart from real failures.
+Each batch = one implementer run + one local commit. `qa.sh` runs the plan↔test coverage check on every run, `--filter` included, so a run before the plan's last batch landed exited 1 with the not-yet-written IDs listed as `missing`. B1–B3 are in; B4 (amendment 1) IDs stay DEFERRED until its implementer flips them.
 
 | Batch | IDs | Files | Harness | Expected first run |
 |---|---|---|---|---|
 | B1 | D-01, R-01 | `Tests/NtfyBarCoreTests/QASupport.swift` (new), `DeliveryQATests.swift` (new), `ReconnectQATests.swift` (new) | H1, H2 (done), H3, H4 | 2 PASS. A `HARNESS:` failure = stop and fix the harness. |
 | B2 | D-02, D-03, D-04, R-02, R-03 | `DeliveryQATests.swift`, `ReconnectQATests.swift`; `Engine.swift` (H5 only) | H5 | R-03 PASS; D-02, D-03, D-04, R-02 XFAIL (4 deterministic red candidates). Suggested fix groups: F-1 cursor vs failed inserts (D-02, D-03), F-2 trailing reconnect (R-02, bounded by R-01); D-04 after the maintainer sees it (fix may touch dedupe beyond history). |
 | B3 | M-01, M-02, R-04, T-01 (P-01 stays DEFERRED) | `MissedQATests.swift` (new), `ReconnectQATests.swift`, `TopicsQATests.swift` (new); `TopicsTab.swift` + core rules file (H6) | H6 | T-01 PASS; M-01, M-02, R-04 XFAIL under `PD-n open` until the PD is decided. Not on the first fix batch's path. |
+| B4 | R-07, R-08, M-03, M-04; D-04 gets one plain assert (no new ID, stays XFAIL-S) | `ReconnectQATests.swift`, `MissedQATests.swift`, `DeliveryQATests.swift` | none: `QAClock`, `makeQAEngine(now:configure:)`, `replay`, `Flag` and `Engine.update` suffice; no Sources change | M-03, R-08 PASS (header GUARD); R-07, M-04 XFAIL (header XFAIL-S); D-04 stays XFAIL, its new assert passes. Built before the fixers: F-5 (R-04, R-07), then F-4 (M-01, M-02, M-04). |
 
-Totals: 17 scenarios — GUARD 12 (D-01, D-02, D-03, D-05, D-06, D-07, R-01, R-02, R-03, R-05, R-06, T-01), XFAIL-S 1 (D-04), DECISION 3 (M-01, M-02, R-04), DEFERRED 1 (P-01), XFAIL-C 0. P0: D-01, D-02, D-06, M-01; P1: D-05, R-01–R-06, M-02, T-01, P-01; P2: D-03, D-04, D-07.
+Totals: 21 scenarios — GUARD 12 (D-01, D-02, D-03, D-05, D-06, D-07, R-01, R-02, R-03, R-05, R-06, T-01), XFAIL-S 1 (D-04), DECISION 3 (M-01, M-02, R-04), DEFERRED 5 (P-01; B4: R-07, R-08, M-03, M-04), XFAIL-C 0. After B4: GUARD 14 (+M-03, R-08), XFAIL-S 3 (+R-07, M-04), DEFERRED 1 (P-01). P0: D-01, D-02, D-06, M-01; P1: D-05, R-01–R-07, M-02, M-03, M-04, T-01, P-01; P2: D-03, D-04, D-07, R-08.
