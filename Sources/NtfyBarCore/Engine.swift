@@ -151,7 +151,7 @@ public final class Engine {
         pathMonitor = monitor
     }
 
-    private func pathChanged(satisfied: Bool) {
+    func pathChanged(satisfied: Bool) {
         guard seenFirstPath else { seenFirstPath = true; return }  // the first update just reports the current path
         if satisfied { reconnectAll() }
     }
