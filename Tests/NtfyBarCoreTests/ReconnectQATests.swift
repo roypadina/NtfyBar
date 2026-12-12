@@ -193,4 +193,28 @@ final class ReconnectQATests: QACase {
         try await Task.sleep(for: .milliseconds(500))
         XCTAssertEqual(StubProtocol.requests(host).count, 8, "7 calls on a healthy stream: 8 requests, never fewer")
     }
+
+    /// R-09: a stream that recovered from a 401 is a normal stream again, not budgeted.
+    func test_R09_recoveredStreamIsNotBudgeted() async throws {
+        StubProtocol.register(host) { [topic] _, attempt in
+            attempt == 0 ? [.status(401), .end] : [.status(200), .line(openLine(time: 1, topic: topic))]
+        }
+        let clock = QAClock()
+        let (e, _) = try makeQAEngine(dir: sandbox, host: host, topic: topic, topicId: topicId, now: { clock.now })
+        e.start()
+        defer { e.stop() }
+        let failed = await eventually { StubProtocol.requests(self.host).count == 1 && e.streamStates.values.first == .authFailed(status: 401) }
+        XCTAssertTrue(failed, "HARNESS: request 1 / .authFailed(401) missing")
+        clock.advance(by: 2)
+        e.reconnectAll()
+        let back = await eventually { StubProtocol.requests(self.host).count == 2 && e.streamStates.values.first == .connected }
+        XCTAssertTrue(back, "HARNESS: recovery request 2 / .connected missing")
+        for k in 1...7 {
+            clock.advance(by: 2)
+            e.reconnectAll()
+            let ok = await eventually(timeout: 2) { StubProtocol.requests(self.host).count == k + 2 && e.streamStates.values.first == .connected }
+            XCTAssertTrue(ok, "reconnect \(k) after recovery did not produce request \(k + 2) and .connected")
+        }
+        XCTAssertEqual(StubProtocol.requests(host).count, 9, "1 failed + 1 recovery + 7 healthy reconnects")
+    }
 }

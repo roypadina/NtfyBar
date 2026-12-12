@@ -1,6 +1,6 @@
 > Runner: Scripts/qa.sh fast|full. Plan IDs ↔ tests are checked strictly (a test ID not in the plan, or a
 > plan ID with no test and not DEFERRED, fails the run).
-> Release gate: qa.sh full green, every P0 GUARD passes, every open P0 XFAIL named in the release notes.
+> Release gate: qa.sh full green, every P0 GUARD passes, every open P0 XFAIL named in the release notes; before the release that ships PD-1 and PD-2: one `NTFYBAR_LIVE_TEST=1 swift test --filter Live` run (owner), a pre-release check, not a merge blocker.
 
 # NtfyBar: stream delivery QA test plan
 - Baseline: branch qa/trial @ 744eb2d, v1.13.0 (269 Swift Testing + 45 XCTest green). Evidence: forensics (classes S1–S5, G1–G9) of this QA run, code read of `Engine.swift` (receive, advanceCursor, reconnectAll, pathChanged), `Stream/NtfyStream.swift`, `Stream/StreamEvent.swift` (StreamURL), `Dispatch/Dispatcher.swift`, `History/HistoryStore.swift`, `Config/ConfigStore.swift`, `Tests/NtfyBarCoreTests/{Support,EngineStreamTests,DispatcherTests,PopupContentTests}.swift`.
@@ -192,6 +192,12 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 
 ### M — Messages missed during a reconnect gap (catch-up, `processMissed` off)
 
+#### R-09 | P1 | it | GUARD | A stream that recovered from a 401 is a normal stream again: later wakes and network changes are not budgeted
+- Given: engine on `QAClock`; attempt 0 answers 401, every later attempt 200 + `open` and stays open; `.authFailed(401)` reached (HARNESS).
+- When: clock +2 s, `reconnectAll()` -> request 2 and `.connected` (HARNESS). Then seven times: clock +2 s, `reconnectAll()`, wait for request k+2 and `.connected`.
+- Then: every one of the seven sends a request; 9 requests in total.
+- Evidence: negative test of the clear at `open` (`isTerminal = false` in `NtfyStream.read`). Without it the recovered stream still counts as stopped: reconnects 5-7 send nothing and the total is 6, so a healthy stream waits for the watchdog again. R-07/R-07b/R-08 never recover first.
+
 #### M-01 | P0 | it | GUARD | A topic whose only effect is the clipboard still tells the user about messages it missed (PD-1)
 - Given: topic with `alerts` keys "1"…"5" all set explicitly to `AlertBand(show: .nothing)` (a missing key defaults to a notification), `copyToClipboard = true`, `processMissed = false`; cursor t0 in state.json.
 - When: the server sends `open(t0+700)`, then `qa-m` (t0+100, i.e. 600 s before `open`: outside the 300 s window).
@@ -263,4 +269,4 @@ Each batch = one local commit. `qa.sh` runs the plan↔test coverage check on ev
 | B3 | M-01, M-02, R-04, T-01 (P-01 stays DEFERRED) | `MissedQATests.swift` (new), `ReconnectQATests.swift`, `TopicsQATests.swift` (new); `TopicsTab.swift` + core rules file (H6) | H6 | T-01 PASS; M-01, M-02, R-04 XFAIL under `PD-n open` until the PD is decided. Not on the first fix batch's path. |
 | B4 | R-07, R-08, M-03, M-04; D-04 gets one plain assert (no new ID, stays XFAIL-S) | `ReconnectQATests.swift`, `MissedQATests.swift`, `DeliveryQATests.swift` | none: `QAClock`, `makeQAEngine(now:configure:)`, `replay`, `Flag` and `Engine.update` suffice; no Sources change | M-03, R-08 PASS (header GUARD); R-07, M-04 XFAIL (header XFAIL-S); D-04 stays XFAIL, its new assert passes. Built before the fixers: F-5 (R-04, R-07), then F-4 (M-01, M-02, M-04). |
 
-Totals: 22 scenarios — GUARD 20 (D-01, D-02, D-03, D-05, D-06, D-07, R-01, R-02, R-03, R-04, R-05, R-06, R-07, R-07b, R-08, M-01, M-02, M-03, M-04, T-01), XFAIL-S 1 (D-04), DECISION 0, DEFERRED 1 (P-01), XFAIL-C 0. P0: D-01, D-02, D-06, M-01; P1: D-05, R-01–R-07, R-07b, M-02, M-03, M-04, T-01, P-01; P2: D-03, D-04, D-07, R-08.
+Totals: 23 scenarios — GUARD 21 (D-01, D-02, D-03, D-05, D-06, D-07, R-01, R-02, R-03, R-04, R-05, R-06, R-07, R-07b, R-08, R-09, M-01, M-02, M-03, M-04, T-01), XFAIL-S 1 (D-04), DECISION 0, DEFERRED 1 (P-01), XFAIL-C 0. P0: D-01, D-02, D-06, M-01; P1: D-05, R-01–R-07, R-07b, R-09, M-02, M-03, M-04, T-01, P-01; P2: D-03, D-04, D-07, R-08.
