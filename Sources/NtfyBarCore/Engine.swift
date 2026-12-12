@@ -38,6 +38,7 @@ public final class Engine {
     @ObservationIgnored private var pathMonitor: NWPathMonitor?
     @ObservationIgnored private var seenFirstPath = false
     @ObservationIgnored private var lastReconnectAll = Date.distantPast
+    @ObservationIgnored private var trailingReconnect: Task<Void, Never>?
     @ObservationIgnored public let commands = CommandQueue()
     @ObservationIgnored private let publisher: Publisher
     /// Loop guard: ids ntfy returned for our own publishes, and signatures of publishes still in
@@ -132,11 +133,30 @@ public final class Engine {
         signatures.removeAll()
         dailyTask?.cancel()
         pathMonitor?.cancel()
+        trailingReconnect?.cancel()
+        trailingReconnect = nil
     }
 
     /// Network change or wake: every stream reconnects now instead of waiting for its watchdog.
+    /// Calls within 1 s collapse into one more reconnect at the end of that second, so the last change still wins.
+    /// `stop()` cancels a pending one.
     public func reconnectAll() {
-        guard now().timeIntervalSince(lastReconnectAll) > 1 else { return }
+        let elapsed = now().timeIntervalSince(lastReconnectAll)
+        guard elapsed > 1 else {
+            guard trailingReconnect == nil else { return }
+            trailingReconnect = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(min(1, 1 - elapsed)))  // clock stepped back: wait at most 1 s
+                guard !Task.isCancelled else { return }
+                self?.reconnectStreams()
+            }
+            return
+        }
+        reconnectStreams()
+    }
+
+    private func reconnectStreams() {
+        trailingReconnect?.cancel()
+        trailingReconnect = nil
         lastReconnectAll = now()
         streams.values.forEach { $0.reconnectNow() }
     }
@@ -151,7 +171,7 @@ public final class Engine {
         pathMonitor = monitor
     }
 
-    private func pathChanged(satisfied: Bool) {
+    func pathChanged(satisfied: Bool) {
         guard seenFirstPath else { seenFirstPath = true; return }  // the first update just reports the current path
         if satisfied { reconnectAll() }
     }
@@ -477,7 +497,7 @@ public final class Engine {
             guard let base = w.server.baseURL else { continue }
             let stream = NtfyStream(
                 serverId: serverId, baseURL: base, authHeader: w.server.auth.headerValue, topics: w.topics,
-                lastEventTime: state.lastEventTime[serverId.uuidString], session: session, timing: timing, now: now,
+                lastEventTime: streams[serverId]?.lastEventTime ?? state.lastEventTime[serverId.uuidString], session: session, timing: timing, now: now,
                 onMessage: { [weak self] in self?.receive($0, serverId: serverId) },
                 onState: { [weak self] in self?.streamStates[serverId] = $0 })
             streams[serverId] = stream
@@ -493,6 +513,7 @@ public final class Engine {
         // insert must be replayed by the next `since=`.
         guard result != .failed else {
             Log.history.error("could not store a message; it will be fetched again on reconnect")
+            streams[serverId]?.holdCursor(at: r.message.time)
             return
         }
         advanceCursor(serverId: serverId, time: r.message.time)
@@ -546,8 +567,10 @@ public final class Engine {
     private func advanceCursor(serverId: UUID, time: Int64) {
         streams[serverId]?.advanceCursor(to: time)
         let key = serverId.uuidString
-        guard time > state.lastEventTime[key] ?? 0 else { return }
-        state.lastEventTime[key] = time
+        // the stream's cursor, not `time`: the disk cursor must not pass a held message
+        let t = streams[serverId]?.lastEventTime ?? time
+        guard t > state.lastEventTime[key] ?? 0 else { return }
+        state.lastEventTime[key] = t
         saveStateSoon()
     }
 

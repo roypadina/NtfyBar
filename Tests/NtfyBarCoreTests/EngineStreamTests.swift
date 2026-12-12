@@ -220,6 +220,26 @@ final class EngineStreamTests {
         #expect(e.store.loadState().lastEventTime.isEmpty, "the next since= will fetch it again")
     }
 
+    @Test func holdCursorKeepsTheMinimumAndFreezesTheCursor() {
+        func stream(_ cursor: Int64?) -> NtfyStream {
+            NtfyStream(serverId: UUID(), baseURL: URL(string: "https://\(host)")!, authHeader: nil, topics: [topic: topicId],
+                       lastEventTime: cursor, session: StubProtocol.session(),
+                       timing: .init(keepaliveTimeout: 90, watchdogInterval: 1, backoff: Backoff(base: 0.05, cap: 0.2)),
+                       onMessage: { _ in }, onState: { _ in })
+        }
+        let none = stream(nil)
+        none.holdCursor(at: 40)
+        #expect(none.lastEventTime == 40)
+        let low = stream(50)
+        low.holdCursor(at: 40)
+        #expect(low.lastEventTime == 40)
+        let high = stream(50)
+        high.holdCursor(at: 60)
+        #expect(high.lastEventTime == 50)
+        high.advanceCursor(to: 70)
+        #expect(high.lastEventTime == 50, "frozen while held")
+    }
+
     @Test func addingATopicReconnectsWithSince() async throws {
         StubProtocol.register(host) { [topic, t0] _, attempt in
             attempt == 0 ? [.status(200), .line(openLine(time: t0, topic: topic)), .line(ntfyLine(id: "a1", time: t0, topic: topic))]

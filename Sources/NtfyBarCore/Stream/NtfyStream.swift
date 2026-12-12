@@ -47,8 +47,10 @@ public final class NtfyStream {
 
     public let serverId: UUID
     public private(set) var state: State = .stopped
-    /// Newest message time seen; sent as `since` on the next connect. nil = first-ever connect.
+    /// Newest message time safely stored, or the time of a message that failed to store (held until
+    /// the next connect); sent as `since` on the next connect. nil = first-ever connect.
     public var lastEventTime: Int64?
+    private var cursorHeld = false
 
     private let baseURL: URL
     private let authHeader: String?
@@ -121,7 +123,14 @@ public final class NtfyStream {
 
     /// The engine moves the cursor only after the message is safely in history.
     public func advanceCursor(to time: Int64) {
+        guard !cursorHeld else { return }  // a message of this connection failed: the next since= must still reach it
         lastEventTime = max(lastEventTime ?? 0, time)
+    }
+
+    /// A message could not be stored: the next connect asks `since` <= its time, whatever stores after it.
+    public func holdCursor(at time: Int64) {
+        lastEventTime = min(lastEventTime ?? time, time)
+        cursorHeld = true
     }
 
     private func set(_ new: State) {
@@ -162,6 +171,7 @@ public final class NtfyStream {
         guard let url = StreamURL.make(server: baseURL, topics: Array(topicIds.keys), since: lastEventTime) else {
             return .ended
         }
+        cursorHeld = false  // this `since` covers the failed message, so the cursor may move again
         var request = URLRequest(url: url)
         request.timeoutInterval = timing.keepaliveTimeout + 30
         if let authHeader { request.setValue(authHeader, forHTTPHeaderField: "Authorization") }
