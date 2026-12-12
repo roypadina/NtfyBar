@@ -133,5 +133,11 @@ final class SupportMomentTests: XCTestCase {
         XCTAssertFalse(SupportPrompt.isMoment(msg(priority: 4, sentAgo: 2)))
         XCTAssertFalse(SupportPrompt.isMoment(msg(priority: 3, sentAgo: 240)))  // late, handled live after a reconnect
     }
+
+    @MainActor func test_serverErrorBlocksTheCard() {
+        XCTAssertFalse(SupportPrompt.serverError([NtfyStream.State.connected, .reconnecting(at: Date())]))
+        XCTAssertTrue(SupportPrompt.serverError([NtfyStream.State.connected, .authFailed(status: 401)]))
+        XCTAssertTrue(SupportPrompt.serverError([NtfyStream.State.redirected(status: 301)]))
+    }
 }
 
