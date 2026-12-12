@@ -13,7 +13,7 @@ TEST_DIR=Tests
 # Environment a developer's or agent's session may carry that must never reach the tests
 # (it would point them at real state). Add the app's own variables (e.g. MYAPP_STATE_DIR).
 SCRUB_RE='^((CLAUDE_CODE_|SESSIONHOPPER_|GHOSTEX_|NTFYBAR_|RENDER_)[A-Za-z0-9_]*|CLAUDECODE|CLAUDE_CONFIG_DIR|LIVE_DEMO)='
-run_tests() {   # $1 = tier, $2 = filter (may be empty); output goes to the log
+run_tests() {   # $1 = tier, $2 = filter (may be empty); output goes to the log. Exclude a GUI/app-hosted target: add `--skip <Target>`.
     # Safety net: a ConfigStore() without a directory lands in the sandbox, never the real Application Support.
     NTFYBAR_CONFIG_DIR="$QA_SANDBOX/cfg" swift test --parallel --num-workers "${QA_WORKERS:-4}" ${2:+--filter "$2"}
 }
@@ -27,7 +27,7 @@ filter=
 if [ $# -gt 0 ] && [[ "$1" != -* ]]; then tier=$1; shift; fi
 while [ $# -gt 0 ]; do
     case "$1" in
-        --filter) filter=${2:-}; shift 2 ;;
+        --filter) [ $# -ge 2 ] || { echo "--filter needs a value" >&2; exit 2; }; filter=$2; shift 2 ;;
         *) echo "usage: Scripts/qa.sh [fast|full] [--filter <regex>]" >&2; exit 2 ;;
     esac
 done
@@ -63,7 +63,7 @@ awk -v tier="$tier" -v rc="$rc" -v secs="$secs" -v st="$st" '
             if (length(list) > 120) list = substr(list, 1, 120) " ..."
             printf "  %-6s %3d%s  %s\n", k, c[k] + 0, list, note[k]
         }
-    }' "$QA_RESULTS"
+    }' <(sort "$QA_RESULTS")
 bad=$(awk -v st="$st" '($2 == "XPASS" || $2 == "FAIL") && !($1 ~ /^ZZ-/ && st != "1")' "$QA_RESULTS" | wc -l | tr -d ' ')
 
 # Strict coverage: plan headers "#### <ID> | P0 | layer | STATUS | title" vs test IDs.
@@ -73,17 +73,34 @@ if [ -f "$PLAN" ]; then
     sed -nE 's/^#### ([A-Z]+-[0-9]+[a-z]?) \|.*/\1/p' "$PLAN" | sort -u > "$t.plan"
     sed -nE 's/^#### ([A-Z]+-[0-9]+[a-z]?) \|[^|]*\|[^|]*\|[[:space:]]*DEFERRED[[:space:]]*\|.*/\1/p' "$PLAN" | sort -u > "$t.def"
     test_ids | grep -v '^ZZ-' | sort -u > "$t.tests"
-    orphans=$(comm -13 "$t.plan" "$t.tests" | tr '\n' ' ')
-    missing=$(comm -23 "$t.plan" "$t.tests" | comm -23 - "$t.def" | tr '\n' ' ')
-    echo "  coverage: $(comm -12 "$t.plan" "$t.tests" | wc -l | tr -d ' ')/$(wc -l < "$t.plan" | tr -d ' ') plan IDs have a test; missing: ${missing:-none}; orphans: ${orphans:-none}"
+    orphans=$(comm -13 "$t.plan" "$t.tests" | tr '\n' ' ' | sed 's/ $//')
+    missing=$(comm -23 "$t.plan" "$t.tests" | comm -23 - "$t.def" | tr '\n' ' ' | sed 's/ $//')
+    echo "  coverage: $(comm -12 "$t.plan" "$t.tests" | wc -l | tr -d ' ')/$(wc -l < "$t.plan" | tr -d ' ') plan IDs have a test; missing: ${missing:-none}; orphans: ${orphans:-none}; deferred: $(tr '\n' ' ' < "$t.def" | sed 's/ $//' | grep . || echo none)"
     [ -n "$orphans$missing" ] && cov_err=1
+    # Every test ID must have produced a result line (unfiltered runs): catches tests that never ran,
+    # are not a QACase, or lost their line (tearDown without super).
+    awk '{ print $1 }' "$QA_RESULTS" | sort -u > "$t.ran"
+    if [ -z "$filter" ]; then
+        norun=$(comm -23 "$t.tests" "$t.ran" | tr '\n' ' ' | sed 's/ $//')
+        [ -n "$norun" ] && { echo "  no result: $norun (did not run, or not a QACase test)"; cov_err=1; }
+    elif [ ! -s "$t.ran" ]; then
+        echo "  WARNING: the filter matched no scenario test"; cov_err=1
+    fi
+    # Plan label vs result: a label that no longer matches what the test does fails the run.
+    sed -nE 's/^#### ([A-Z]+-[0-9]+[a-z]?) \|[^|]*\|[^|]*\|[[:space:]]*([A-Z-]+)[[:space:]]*\|.*/\1 \2/p' "$PLAN" | sort -u > "$t.labels"
+    drift=$(awk '{ print $1, $2 }' "$QA_RESULTS" | sort -u | join "$t.labels" - | awk '
+        ($2 == "GUARD" || $2 == "CONTRACT") && $3 == "XFAIL" { printf "%s(%s but XFAIL) ", $1, $2 }
+        $2 ~ /^XFAIL/ && $3 == "PASS" { printf "%s(%s but PASS) ", $1, $2 }
+        $2 == "DEFERRED" { printf "%s(DEFERRED but has a test) ", $1 }')
+    [ -n "$drift" ] && { echo "  label drift: $drift"; cov_err=1; }
 else
     echo "  coverage: no plan at $PLAN"; cov_err=1
 fi
 
 if [ "$rc" -ne 0 ]; then
     grep -E 'error:|failed \(|Test .* failed' "$log" | head -40
-    echo "log: $log"
 fi
-[ "$rc" -ne 0 ] || [ "$bad" -gt 0 ] || [ "$cov_err" -ne 0 ] && exit 1
+# The log is kept (and printed) only when something is red; a clean run leaves nothing in $TMPDIR.
+if [ "$rc" -ne 0 ] || [ "$bad" -gt 0 ] || [ "$cov_err" -ne 0 ]; then echo "log: $log"; exit 1; fi
+rm -f "$log"
 exit 0

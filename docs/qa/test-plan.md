@@ -25,8 +25,8 @@ Timing words:
 ## 1. Model
 
 **Actors**
-- `NtfyStream` (one per server, `@MainActor`): one long GET `/{topics}/json?since=<cursor>`; reconnects with backoff; watchdog cancels a silent connection (90 s, up to 300 s); 401/403/3xx = terminal state, ignored by `reconnectNow` (`NtfyStream.swift:102-103,139-148`).
-- `Engine` (`@MainActor`): `receive` (`Engine.swift:489-528`) = history insert → advance cursor unless the insert failed → dedupe (only `.inserted` continues) → purge by retention → own-echo check → dispatch. `reconnectAll` (throttled), `pathChanged` (first update skipped, then reconnect on satisfied).
+- `NtfyStream` (one per server, `@MainActor`): one long GET `/{topics}/json?since=<cursor>`; reconnects with backoff; watchdog cancels a silent connection (90 s, up to 300 s); 401/403/3xx = terminal state, ignored by `reconnectNow` (`NtfyStream.reconnectNow`, `isTerminal`).
+- `Engine` (`@MainActor`): `Engine.receive` = history insert → advance cursor unless the insert failed → dedupe (only `.inserted` continues) → purge by retention → own-echo check → dispatch. `reconnectAll` (throttled), `pathChanged` (first update skipped, then reconnect on satisfied).
 - `HistoryStore` (SQLite): primary key (topic_id, id) is the ONLY dedupe. `insert` → `.inserted | .duplicate | .failed` (step error → `.failed`, `HistoryStore.swift:205-209`).
 - `Dispatcher`: catch-up with `processMissed` off → no effects, counted; `flushCatchUp` emits one `.summaryNotification` per topic, only for topics that notify or pop up (`Dispatcher.swift:53-56,75-80`).
 - Server: simulated by `StubProtocol` (scripted per connection attempt).
@@ -34,7 +34,7 @@ Timing words:
 **State (who writes / reads / clears)**
 | State | Path | Writer | Reader | Cleared by | Redirectable |
 |---|---|---|---|---|---|
-| cursor (memory) | `NtfyStream.lastEventTime` | `Engine.advanceCursor` | `connectOnce` (`since=`) | never (max only) | n/a |
+| cursor (memory) | `NtfyStream.lastEventTime` | `Engine.advanceCursor` | `connectOnce` (`since=`) | `holdCursor` lowers it to a failed message's time (F-1); otherwise max only | n/a |
 | cursor (disk) | `state.json` → `lastEventTime[serverId]` | `saveStateSoon` (5 s debounce), `saveState`, `stop` | Engine init | — | yes, `ConfigStore(directory:)` |
 | history | `history.sqlite` table `messages` | `receive`, purge, `clearHistory` | dedupe, UI | retention purge, `clearHistory` | yes, `store.historyURL` |
 | config / rules | `config.json`, `rules.json` | `update`, `updateRules`, file watcher | Engine | — | yes |
@@ -48,7 +48,7 @@ Timing words:
 - live message → stored → cursor = max(cursor, time) → effects.
 - failed insert → cursor held at or below the failed message until the next connect → refetched by that `since=`.
 - reconnect → `since=<cursor>` → server replays time ≥ cursor → `.duplicate` for what history still has; anything history no longer has (cleared, purged) is `.inserted` again (suspect, D-04).
-- network change / wake → `reconnectAll` → each non-terminal stream reconnects at once; a second call inside 1 s is dropped, not deferred (suspect, R-02).
+- network change / wake → `reconnectAll` → each non-terminal stream reconnects at once; a second call inside 1 s collapses into one trailing reconnect at the end of that second (F-2, R-02).
 
 **Invariants (what the scenarios defend)**
 1. Every message the server accepted ends up in history exactly once, unless the user cleared it.
@@ -84,23 +84,23 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 - When: the stream reconnects; before the server answers, the test drops the trigger; the server (honouring `since`, H3) replays `qa-a`, then a live sentinel `qa-z` (t0+30).
 - Then: request 2 has `since` ≤ t0+1; after `qa-z` is stored, `qa-a` is in history exactly once (`history.count()` == 2).
 - HARNESS checks (outside any knownBug): with the trigger in place, `engine.history.insert(<message qa-a>)` returns `.failed` (`XCTFail("HARNESS: trigger did not fail the insert")` otherwise).
-- Evidence: comment `Engine.swift:492-493`; existing test covers the cursor only, never the replay. Proves H3 + H4 and that a `@MainActor` QACase subclass compiles in Swift 6 mode.
+- Evidence: the comment in `Engine.receive` (cursor moves only after a stored message); existing test covers the cursor only, never the replay. Proves H3 + H4 and that a `@MainActor` QACase subclass compiles in Swift 6 mode.
 
-#### D-02 | P0 | it | GUARD | The cursor jumps past a failed message when a later one stores fine; the failed one is never refetched
+#### D-02 | P0 | it | GUARD | A failed message is refetched even when a later one stores fine (the cursor does not jump past it)
 - Given: cursor = t0−10; trigger fails id `qa-a` only; server sends `open(t0)`, `qa-a` (t0+1, fails), `qa-b` (t0+5, stores), then ends.
 - When: the stream reconnects; the test drops the trigger before the server answers; the server replays everything with time ≥ `since`, then the live sentinel `qa-z` (t0+30).
 - Then: request 2 has `since` ≤ t0+1; once `qa-z` is stored, `qa-a` is in history; `qa-b` produced exactly one notify.
-- Was: `advanceCursor(t0+5)` after `qa-b` (`Engine.swift:498`, `NtfyStream.swift:123-125` takes the max) → `since=t0+5` → the server never resent `qa-a`: lost for good, no error beyond one log line. Fixed in F-1 (cursor hold).
+- Was: `advanceCursor(t0+5)` after `qa-b` (`Engine.advanceCursor`, `NtfyStream.advanceCursor` takes the max) → `since=t0+5` → the server never resent `qa-a`: lost for good, no error beyond one log line. Fixed in F-1 (cursor hold).
 - HARNESS (outside knownBug): once request 2 arrives, `qa-a` is absent from history and `qa-b` is present (else the trigger did not bite and the test would read as "fixed").
-- Evidence: lead suspicion, confirmed by code read (`receive` returns on `.failed` without recording it, `Engine.swift:494-498`). A and B are in different seconds on purpose (inclusive `since` would hide the bug). The `since` and `qa-a stored` asserts are plain (knownBug removed in F-1).
+- Evidence: lead suspicion, confirmed by code read (before F-1, `receive` returned on `.failed` without recording it). A and B are in different seconds on purpose (inclusive `since` would hide the bug). The `since` and `qa-a stored` asserts are plain (knownBug removed in F-1).
 
-#### D-03 | P2 | it | GUARD | With no cursor yet, a failed insert is never refetched (the next connect asks no `since`)
+#### D-03 | P2 | it | GUARD | With no cursor yet, a failed insert is refetched (the next connect asks a `since`)
 - Given: empty state.json (first-ever connect, or a lost/reset state file); trigger fails id `qa-a`; server sends `open(t0)`, `qa-a` (t0+1), ends.
 - When: reconnect; trigger dropped before the server answers; server honours `since` (no `since` → no cached messages), then sends the live sentinel `qa-z`.
 - Then: request 2 carries `since` ≤ t0+1; after `qa-z`, `qa-a` is in history.
 - HARNESS (outside knownBug): once request 2 arrives, `qa-a` is absent from history.
-- Was: cursor stayed nil → `StreamURL.make(since: nil)` (`StreamEvent.swift:88`) → no `since` → `qa-a` never came back. Fixed in F-1 (cursor hold).
-- Evidence: `Engine.swift:494-497` (no record of the failed time), `NtfyStream.swift:51` ("nil = first-ever connect"). Same fix area as D-02.
+- Was: cursor stayed nil → `StreamURL.make(since: nil)` (`StreamURL.make`) → no `since` → `qa-a` never came back. Fixed in F-1 (cursor hold).
+- Evidence: `Engine.receive` (before F-1: no record of the failed time), `NtfyStream.lastEventTime` ("nil = first-ever connect"). Same fix area as D-02.
 
 #### D-05 | P1 | it | GUARD | The cursor hold ends after the refetch: the next connect asks since = the last stored message
 - Given: D-02 shape (cursor t0−10, `qa-a` fails, `qa-b` stores); the server heals, replays, sends `qa-z` (t0+30), ends; request 3 is answered with `open(t0+40)`.
@@ -126,7 +126,7 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 - HARNESS (outside knownBug): `history.count() == 0` right after the clear.
 - Then: after `qa-z` is stored and the catch-up flush (0.3 s) passes: `qa-m` is not in history and no `.summaryNotification` was emitted.
 - Today: dedupe lives only in history (`HistoryStore.swift:13-15`), so the cleared `qa-m` inserts as new, as catch-up → back in History plus a false "1 message while away" notice; with `processMissed` on it would re-run copy/command. The same path re-delivers a message removed by the retention purge when several share the cursor's second.
-- Evidence: `Engine.swift:491,499`, `Dispatcher.swift:53-56`. knownBug wraps the two Then asserts; `qa-m`'s first notify stays outside.
+- Evidence: `Engine.receive` (insert, then `isCatchUp`), `Dispatcher.swift:53-56`. knownBug wraps the two Then asserts; `qa-m`'s first notify stays outside.
 
 ### R — Reconnect on network change and wake
 
@@ -134,13 +134,13 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 - Given: one server, connection stays open (stub never ends it), stream `.connected`, 1 request so far.
 - When: `reconnectAll()` is called 5 times, the injected `QAClock` (H3) advanced 0.1 s before each call (all inside 1 s of engine time, whatever the machine load).
 - Then: 2.5 s (real) later the server has seen at least 2 and at most 3 requests (one burst → at most one immediate and one trailing reconnect).
-- Evidence: throttle `Engine.swift:138-141` exists to collapse wake + path-change bursts; this bounds any R-02 fix. Proves `QAClock` and the open-connection stub pattern used by R-02/R-03. HARNESS: request 1 arrived and the stream is `.connected` before the first call.
+- Evidence: the throttle in `Engine.reconnectAll` exists to collapse wake + path-change bursts; this bounds any R-02 fix. Proves `QAClock` and the open-connection stub pattern used by R-02/R-03. HARNESS: request 1 arrived and the stream is `.connected` before the first call.
 
-#### R-02 | P1 | it | GUARD | A second network change within 1 s is dropped, so the stream stays on the connection opened before it
+#### R-02 | P1 | it | GUARD | A second network change within 1 s still reconnects (trailing), so the stream does not stay on the connection opened before it
 - Given: engine on the injected `QAClock`; one server, connections stay open, `.connected`, 1 request.
 - When: `reconnectAll()`; once request 2 arrives (HARNESS: it must, else `XCTFail("HARNESS: first reconnect missing")`), the clock advances 0.1 s and `reconnectAll()` runs again (e.g. VPN interface up right after Wi-Fi). Engine time, not wall time, decides the throttle, so a slow machine cannot turn the test green.
 - Then: within 3 s a third request arrives (a connection opened after the last change), and a second burst after it (clock +0.1 s, `reconnectAll()`) gets its own trailing reconnect: a 4th request within 3 s.
-- Today: fixed by F-2 (trailing reconnect). Before the fix the second call returned at the throttle guard and was never replayed; only the watchdog (90–300 s, and only if that route goes silent) moves the stream. Matches the shape of the 2026-11-01 incident (new task on the wrong interface), not proven to be its cause (forensics S3).
+- Was: fixed by F-2 (trailing reconnect). Before the fix the second call returned at the throttle guard and was never replayed; only the watchdog (90–300 s, and only if that route goes silent) moves the stream. Matches the shape of the 2026-11-01 incident (new task on the wrong interface), not proven to be its cause (forensics S3).
 - Evidence: correctness, not a product choice: the throttle's purpose is to collapse a burst, and "coalesce to a trailing reconnect" keeps that while honouring the last change (R-01 bounds it). Was knownBug; now a plain assert.
 
 #### R-05 | P1 | it | GUARD | A single network change or wake reconnects exactly once (no trailing reconnect)
@@ -159,13 +159,13 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 - Given: real clock (only one call can reach `reconnectAll`, and `lastReconnectAll` starts at `distantPast`, so the throttle cannot interfere); connections stay open; 1 request; `pathChanged` callable (H5).
 - When: `pathChanged(satisfied: true)` (first update) → `pathChanged(satisfied: false)` → `pathChanged(satisfied: true)`.
 - Then: exactly 2 requests in total, checked once request 2 arrives and again 300 ms later (a reconnect on the first or the unsatisfied update would make 3).
-- Evidence: `Engine.swift:154-157`, untested (forensics S3).
+- Evidence: `Engine.pathChanged`, untested (forensics S3).
 
 #### R-04 | P1 | it | DECISION | A transient 401 recovers on the next wake or network change (PD-2)
 - Given: attempt 0 answers 401; later attempts answer 200 + `open`.
 - When: state is `.authFailed(401)`, then `reconnectAll()` is called once.
 - Then: request 2 arrives and the stream reaches `.connected`; no further requests without a new event (no retry loop).
-- Today: terminal; `reconnectNow` returns early (`NtfyStream.swift:102-103`), so only a config edit or relaunch recovers (forensics S2). Wrapped in `knownBug("R-04", "PD-2 open")`.
+- Today: terminal; `reconnectNow` returns early (`NtfyStream.reconnectNow`), so only a config edit or relaunch recovers (forensics S2). Wrapped in `knownBug("R-04", "PD-2 open")`.
 - If PD-2 = B, the fix also edits the "no retries, not even on wake/network change" asserts in `EngineStreamTests.authFailureStopsReconnecting` and `redirectIsTerminalAndNotFollowed` (the PD-2 decision covers that change).
 
 ### M — Messages missed during a reconnect gap (catch-up, `processMissed` off)
@@ -199,11 +199,11 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 
 | # | Piece | Where | Notes |
 |---|---|---|---|
-| H1 | `QACase.swift` | `Tests/NtfyBarCoreTests/QACase.swift` | Already copied (untracked). Scenario classes: `final class <Area>QATests: QACase`, test methods `@MainActor func test_D01_…() async throws` (mark the methods, or the class if Swift 6 accepts a `@MainActor` subclass of the nonisolated `QACase`; B1 settles which and the rest follow). `knownBug` takes a synchronous closure: `await eventually {…}` runs outside it, its Bool is asserted inside. |
+| H1 | `QACase.swift` | `Tests/NtfyBarCoreTests/QACase.swift` | Copied from the plugin template. Scenario classes: `final class <Area>QATests: QACase`, test methods `@MainActor func test_D01_…() async throws` (`@MainActor` on the class works in Swift 6 mode). `knownBug` takes a synchronous closure: `await eventually {…}` runs outside it, its Bool is asserted inside. |
 | H2 | `Scripts/qa.sh` CONFIG | `Scripts/qa.sh` | Already done: scrubs `NTFYBAR_*`, `RENDER_*`, `LIVE_DEMO`; `NTFYBAR_CONFIG_DIR="$QA_SANDBOX/cfg"` safety net. `LiveTests` stay off (gated on the scrubbed `NTFYBAR_LIVE_TEST`). |
 | H3 | `QASupport.swift` (test file, no app change) | `Tests/NtfyBarCoreTests/QASupport.swift` | (a) `makeQAEngine(dir:host:topic:topicId:cursor:now:configure:)` = the `EngineStreamTests.engine` pattern as a free `@MainActor` function: `ConfigStore(directory: dir)` (always the test's `sandbox`), optional `state.json` cursor seeded via `store.saveState`, fast timing (watchdog 0.05, backoff 0.05/0.2, catch-up 0.2), returns the engine plus an `EffectLog` class collecting `onEffects` (`notified` ids, `copies`, `summaries`). (b) `since(_ request:) -> Int64?` parsed from the URL query. (c) `replay(_ request:, _ messages: [(id, time)])` → the `.line`s with time ≥ since, none when there is no `since` (the ntfy contract the scenarios rely on). (d) `QAClock` (`@unchecked Sendable`, lock-protected `Date`, `advance(by:)`) passed as `now:`; keep every step far below the keepalive timeout or the watchdog trips. Use `uniqueHost()` per test; `Flag` (in `NtfyBarCore`, `@testable`) for `.until` gates; index request arrays with `[safe:]`. |
 | H4 | `HistoryFault` (test file) | `QASupport.swift` | Opens `store.historyURL` with its own `sqlite3` connection (`import SQLite3`) AFTER the engine exists; `failInserts(id:)` runs `CREATE TRIGGER qa_fail BEFORE INSERT ON messages WHEN NEW.id = '<id>' BEGIN SELECT RAISE(ABORT, 'qa'); END`; `heal()` runs `DROP TRIGGER qa_fail`; close the connection after each call, before releasing any `.until` gate (no lock contention can fake a `.failed`). Verified on a scratch DB: `INSERT OR IGNORE` still errors on `RAISE(ABORT)`, and `HistoryStore.each` reports a step error as `.failed` (`HistoryStore.swift:205-209`). D-01 asserts it once with a `HARNESS:` message. |
-| H5 | `pathChanged` reachable from tests | `Engine.swift:154` | One-word app change: `private func pathChanged` → `func pathChanged` (internal; tests use `@testable`). No behaviour change. |
+| H5 | `pathChanged` reachable from tests | `Engine.pathChanged` | One-word app change: `private func pathChanged` → `func pathChanged` (internal; tests use `@testable`). No behaviour change. |
 | H6 | Topic-removal rule update in core | new `static func` next to `Rule`/`RulesFile` in `NtfyBarCore`, called from `TopicsTab.removeSelected` | Move the 4-line loop (`TopicsTab.swift:52-57`) verbatim into e.g. `RulesFile.detachTopic(_ id: UUID, from rules: inout [Rule])`; the view calls it inside `engine.updateRules`. No behaviour change. |
 
 ## 4. Product decisions
@@ -215,7 +215,7 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 
 ## 5. Batches
 
-Each batch = one implementer run + one local commit. `qa.sh` runs the plan↔test coverage check on every run, `--filter` included, so until B3 lands it exits 1 with B2/B3 IDs listed as `missing`: implementers judge their batch by the per-ID result lines, not the exit code. The first run that must be clean on coverage is phase 4, after B3.
+Each batch = one implementer run + one local commit. `qa.sh` runs the plan↔test coverage check on every run, `--filter` included, so a run before the plan's last batch landed exited 1 with the not-yet-written IDs listed as `missing`. All batches are in; every run now exits 0 apart from real failures.
 
 | Batch | IDs | Files | Harness | Expected first run |
 |---|---|---|---|---|

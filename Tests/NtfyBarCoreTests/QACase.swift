@@ -7,6 +7,8 @@ import XCTest
 class QACase: XCTestCase {
     /// "XFAIL" | "XPASS" | "SKIP" | "HARNESS", set by the helpers below.
     var qaMark: String?
+    /// knownBug blocks whose asserts all passed; XCTest records one "expected failure" failure for each.
+    private var qaFixed = 0
 
     /// Per-test temp dir under $QA_SANDBOX (qa.sh) or $TMPDIR. Point every state path of the app here.
     lazy var sandbox: URL = {
@@ -18,8 +20,10 @@ class QACase: XCTestCase {
 
     override func tearDown() {
         let failures = testRun?.totalFailureCount ?? 0
-        // XPASS only when "expected failure did not occur" is the test's only failure; anything else failing is FAIL.
-        let result = failures > 0 ? (qaMark == "XPASS" && failures == 1 ? "XPASS" : "FAIL") : (qaMark ?? "PASS")
+        // XPASS only when the fixed knownBug blocks are the test's only failures; anything else failing is FAIL.
+        // A test skipped by any XCTSkip is SKIP, never PASS.
+        let result = failures > 0 ? (qaMark == "XPASS" && failures == qaFixed ? "XPASS" : "FAIL")
+            : (testRun?.hasBeenSkipped == true ? "SKIP" : (qaMark ?? "PASS"))
         QAResults.record(name, result)
         super.tearDown()
     }
@@ -49,6 +53,7 @@ class QACase: XCTestCase {
             return true
         }
         XCTExpectFailure("\(id): \(ref)", options: options) { asserts() }
+        if !f.harness && !f.bug { qaFixed += 1 }
         bump(f.harness ? "HARNESS" : f.bug ? "XFAIL" : "XPASS")
     }
 }
