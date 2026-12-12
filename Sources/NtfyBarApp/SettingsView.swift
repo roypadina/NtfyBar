@@ -114,7 +114,7 @@ struct GeneralTab: View {
                 } header: {
                     Text("Usage Data")
                 } footer: {
-                    FormFooter("Once a day: app version, macOS version, which features are on and counts such as notifications shown, with a random ID that isn't tied to you or your Mac. Never topics, servers, messages or rules. Turning this off deletes the ID.")
+                    FormFooter("Once a day: app version, macOS version, which features are on, counts such as notifications shown and which of my other apps are installed, with a random ID that isn't tied to you or your Mac. Never topics, servers, messages or rules. Turning this off deletes the ID.")
                 }
             }
             Section("Files") {

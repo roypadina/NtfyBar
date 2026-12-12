@@ -6,7 +6,7 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [1.14.0] - 2026-12-12
+## [1.14.0] - 2026-12-13
 
 ### Fixed
 - Topics that only copy to the clipboard, download attachments or run a command now also get the "N messages while away" notice instead of missing messages silently.
