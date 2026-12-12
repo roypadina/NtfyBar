@@ -176,7 +176,8 @@ final class EffectPerformer {
             }
         case .dismiss:
             markRead()
-            if PopupPanel.bulkClose { model.support.bulkDismissed() } else { handled(false) }
+            // A failed button is not a moment for the Ko-fi card either.
+            if PopupPanel.bulkClose || state.failed != nil { model.support.bulkDismissed() } else { handled(false) }
             PopupPanel.dismiss(state)
         case .showHistory:
             HistoryWindow.show(model: model)
