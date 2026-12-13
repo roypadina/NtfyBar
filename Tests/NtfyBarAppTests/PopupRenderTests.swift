@@ -18,6 +18,9 @@ final class PopupRenderTests: XCTestCase {
 
     @discardableResult
     static func png<V: View>(_ view: V, size: CGSize? = nil, name: String, dark: Bool, dir: URL, settle: TimeInterval = 0.05) throws -> (NSBitmapImageRep, CGSize) {
+        if PopupSourceTag.iconOverride == nil {  // the test runner has no app icon: show NtfyBar's
+            PopupSourceTag.iconOverride = NSImage(contentsOf: repo.appendingPathComponent("Assets/icons/AppIcon.icns"))
+        }
         let host = NSHostingView(rootView: view)
         let size = size ?? host.fittingSize
         host.frame = CGRect(origin: .zero, size: size)
