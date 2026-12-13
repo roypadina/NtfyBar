@@ -131,7 +131,9 @@ struct PopupCardView<Details: View>: View {
         let shape = RoundedRectangle(cornerRadius: theme.hairlineRadius, style: .continuous)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                stateLabel(theme.stateFont).foregroundStyle(theme.signal(card.level))
+                PopupSourceTag()
+                PopupSourceTag.dot(12)
+                stateLabel(theme.stateFont).foregroundStyle(theme.signal(card.level)).fixedSize()
                 Text(card.meta).font(theme.metaFont).foregroundStyle(theme.secondaryInk).lineLimit(1)
                 Spacer(minLength: 0)
                 trailing(card)
@@ -154,6 +156,8 @@ struct PopupCardView<Details: View>: View {
         let visible = VisibleShape(size: isOpen ? nil : size, radius: theme.capsuleRadius)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
+                PopupSourceTag()
+                PopupSourceTag.divider(22)
                 HStack(spacing: 7) {
                     Text(Image(systemName: card.stateSymbol)).font(theme.capsuleSymbolFont)
                     if let word = card.stateWord { Text(word.uppercased()).font(theme.wordFont).tracking(0.9) }
@@ -234,6 +238,8 @@ struct PopupCardView<Details: View>: View {
         let sidePad = isOpen ? 22 : 18 + (PopupShape.width - size.width) / 2
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
+                PopupSourceTag()
+                PopupSourceTag.dot(13)
                 // Inside Text: a bare Image tints with the window's appearance, not the dark override.
                 Text(Image(systemName: card.stateSymbol)).font(t.islandSymbolFont).foregroundStyle(t.signal(card.level))
                 if let word = card.stateWord {
@@ -283,7 +289,7 @@ struct PopupCardView<Details: View>: View {
     /// stays put at the top right.
     private var thread: some View {
         let shape = RoundedRectangle(cornerRadius: theme.hairlineRadius, style: .continuous)
-        let feed = threadFeed(Self.threadGroups(cards)).padding(.top, 4).padding(.bottom, 10)
+        let feed = threadFeed(Self.threadGroups(cards), tag: true).padding(.top, 4).padding(.bottom, 10)
         return ViewThatFits(in: .vertical) {
             feed
             ScrollView { feed }.defaultScrollAnchor(.top)
@@ -305,12 +311,16 @@ struct PopupCardView<Details: View>: View {
     }
 
     /// Topic groups of bubbles (the Thread's body; the block's lower part).
-    private func threadFeed(_ groups: [ThreadGroup]) -> some View {
+    private func threadFeed(_ groups: [ThreadGroup], tag: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(groups.enumerated()), id: \.element.id) { n, group in
                 VStack(alignment: .leading, spacing: 6) {
                     if n > 0 { Rectangle().fill(theme.stroke).frame(height: theme.strokeWidth).padding(.bottom, 4) }
                     HStack(spacing: 7) {
+                        if tag && n == 0 {
+                            PopupSourceTag()
+                            PopupSourceTag.divider(14)
+                        }
                         Image(systemName: "tray").font(theme.stateFont).foregroundStyle(theme.secondaryInk)
                         Text(cards[group.indices[0]].meta).font(theme.topicFont).foregroundStyle(theme.ink).lineLimit(1)
                         Text("· \(group.indices.count) message\(group.indices.count == 1 ? "" : "s")")
@@ -392,6 +402,8 @@ struct PopupCardView<Details: View>: View {
         }
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
+                PopupSourceTag()
+                PopupSourceTag.dot(13)
                 Image(systemName: "square.stack").font(theme.stateFont).foregroundStyle(theme.secondaryInk).accessibilityHidden(true)
                 Text(b.header).font(theme.compactTitleFont).foregroundStyle(theme.ink).lineLimit(1)
                     .accessibilityAddTraits(.isHeader)

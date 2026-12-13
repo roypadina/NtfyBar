@@ -6,6 +6,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Every pop-up now shows the app's icon and name at its top left, so you can tell which app it comes from.
+
 ## [1.14.0] - 2026-12-13
 
 ### Fixed
