@@ -167,6 +167,18 @@ final class PopupStyleTests: XCTestCase {
         XCTAssertEqual(groups.map(\.indices), [[4, 1], [3], [2, 0]])
     }
 
+    /// "Dismiss All" runs every card's close except a disabled one; each block row has its own ✕ for the last one.
+    func test_dismissAllRunsEveryEnabledClose() {
+        var closed: [String] = []
+        func card(_ id: String, disabled: Bool = false) -> PopupCard {
+            PopupCard(id: id, title: id, meta: "", stateSymbol: "bell", level: .info,
+                      close: PopupCard.Action(id: "close", label: "Dismiss", disabled: disabled, perform: { closed.append(id) }),
+                      actions: [])
+        }
+        PopupCardView<EmptyView>.dismissAll([card("a"), card("b", disabled: true), card("c"), PopupCard(id: "d", title: "d", meta: "", stateSymbol: "bell", level: .info, actions: [])])
+        XCTAssertEqual(closed, ["a", "c"])
+    }
+
     /// A message that stays keeps the whole Thread; otherwise the longest timeout wins.
     func test_threadTimeout() {
         XCTAssertEqual(PopupPanel.timeout([20]), 20)

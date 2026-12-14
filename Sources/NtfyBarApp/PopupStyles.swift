@@ -36,6 +36,7 @@ struct PopupCard: Identifiable {
         var isDismiss = false    // last, on the right; Thread's × replaces it
         var help = ""
         var accessibilityLabel: String? = nil
+        var disabled = false     // "Dismiss All" skips it
         var perform: () -> Void
     }
 
@@ -47,6 +48,7 @@ struct PopupCard: Identifiable {
     var stateWord: String?
     var stateSymbol: String
     var level: PopupLevel
+    var close: Action? = nil   // the block row's ✕ and "Dismiss All": its own dismiss (nil: none)
     var actions: [Action]
 
     /// The filled button, kept in Capsule's top row.
@@ -99,6 +101,11 @@ struct PopupCardView<Details: View>: View {
     /// Set: draw the group block instead of `shape`.
     var block: PopupBlock? = nil
     @ViewBuilder var details: (_ index: Int, _ signal: Color) -> Details
+
+    /// "Dismiss All": every card's `close`, the ones that can't be dismissed right now (disabled) left alone.
+    static func dismissAll(_ cards: [PopupCard]) {
+        for card in cards { if let close = card.close, !close.disabled { close.perform() } }
+    }
 
     @Environment(\.popupTheme) private var theme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -408,7 +415,9 @@ struct PopupCardView<Details: View>: View {
                 Text(b.header).font(theme.compactTitleFont).foregroundStyle(theme.ink).lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 4)
-                closeButton
+                Button("Dismiss All", action: onClose)
+                    .buttonStyle(PopupButtonStyle(level: card.level, plain: true))
+                    .help("Dismiss every message")
             }
             .padding(.leading, 15).padding(.trailing, 8)
             .frame(height: 38)
@@ -449,13 +458,20 @@ struct PopupCardView<Details: View>: View {
                 }
                 trailing(c)
                 if !open { rowButtons(c) }
+                if let close = c.close {  // the ✕ stays in the top line, open or closed
+                    Button(action: close.perform) { Label("Dismiss \(c.title)", systemImage: "xmark") }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(PopupButtonStyle(level: c.level, plain: true, compact: true))
+                        .disabled(close.disabled)
+                        .help(close.help)
+                }
             }
             .frame(minHeight: 36)
             if open {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(c.meta).font(theme.metaFont).foregroundStyle(theme.secondaryInk).lineLimit(1)
                     details(i, theme.signal(c.level))
-                    actionRow(c, compact: true).padding(.top, 2)
+                    actionRow(c, compact: true, skipDismiss: c.close != nil).padding(.top, 2)
                 }
                 .padding(.leading, b.alwaysOpen ? 0 : 19)
                 .padding(.bottom, 10)
@@ -480,10 +496,11 @@ struct PopupCardView<Details: View>: View {
                     .contentShape(Rectangle())
     }
 
-    /// A closed row's buttons: its primary (unfilled: one row is not the whole card) and "…" with the rest.
+    /// A closed row's buttons: its primary (unfilled: one row is not the whole card) and "…" with the rest; Dismiss is the ✕.
     private func rowButtons(_ c: PopupCard) -> some View {
-        var primary = c.actions.first { $0.prominent } ?? c.actions.first { !$0.isDismiss }
-        let rest = c.actions.filter { $0.id != primary?.id }
+        let actions = c.actions.filter { !$0.isDismiss }
+        var primary = actions.first { $0.prominent } ?? actions.first
+        let rest = actions.filter { $0.id != primary?.id }
         primary?.prominent = false
         return HStack(spacing: 6) {
             if let primary { actionButton(primary, level: c.level, compact: true) }

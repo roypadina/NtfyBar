@@ -74,6 +74,20 @@ final class PopupRenderTests: XCTestCase {
 
     // MARK: renders
 
+    /// The group block with "Dismiss All" in the header and a ✕ on every row, closed and one open, light and dark:
+    /// RENDER_DISMISS=<dir>. Offscreen only.
+    func testRenderDismissControls() throws {
+        guard let out = ProcessInfo.processInfo.environment["RENDER_DISMISS"] else { throw XCTSkip("set RENDER_DISMISS=<dir> to render") }
+        let dir = URL(fileURLWithPath: out)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let group = PopupFixtures.group()
+        for dark in [false, true] {
+            let f = PopupFeed(group.prefix(3).map { PopupState($0) })
+            f.toggle(group[1].key)
+            try Self.png(PopupView(feed: f, perform: { _, _ in }, relayout: {}), name: "stack-\(dark ? "dark" : "light")", dark: dark, dir: dir)
+        }
+    }
+
     func testRenderStyles() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["RENDER_STYLES"] == "1", "dev-only")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

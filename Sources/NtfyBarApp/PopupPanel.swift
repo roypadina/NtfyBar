@@ -470,17 +470,9 @@ struct PopupView: View {
                           maxHeight: feed.maxHeight, onMore: { PopupPanel.openHistory() }, onToggle: { feed.toggle($0) })
     }
 
-    /// Thread's and the block's ×: every message's own Dismiss (marks it read), else just closes it.
+    /// Thread's × and the block's "Dismiss All": every message's own Dismiss (marks it read), else just closes it.
     func closeAll() {
-        let all = {
-            for state in feed.items {
-                if let dismiss = state.content.buttons.first(where: { $0.action == .dismiss }) {
-                    perform(dismiss, state)
-                } else {
-                    PopupPanel.dismiss(state)
-                }
-            }
-        }
+        let all = { PopupCardView<EmptyView>.dismissAll(feed.items.map(card)) }
         // Only several at once is a bulk close; a lone Thread bubble's × is its own Dismiss.
         if feed.items.count > 1 { PopupPanel.closingAll(all) } else { all() }
     }
@@ -494,6 +486,10 @@ struct PopupView: View {
             stateWord: c.priority.map { PopupContent.priorityInfo($0).word },
             stateSymbol: c.priority.map { PopupContent.priorityInfo($0).icon } ?? c.icon,
             level: c.accent.level,
+            // The block row's ✕ and "Dismiss All": the message's own Dismiss (marks it read), else just closes it.
+            close: PopupCard.Action(id: "close", label: "Dismiss", systemImage: "xmark", help: "Dismiss", perform: {
+                if let dismiss = c.buttons.first(where: { $0.action == .dismiss }) { perform(dismiss, state) } else { PopupPanel.dismiss(state) }
+            }),
             actions: c.buttons.map { b in
                 // Sender-defined buttons carry a glyph (↗ opens a link, ⇄ sends a request) and show their host on hover.
                 let glyph: String? = b.senderHost == nil ? nil : { if case .http = b.action { "arrow.left.arrow.right" } else { "arrow.up.right" } }()
