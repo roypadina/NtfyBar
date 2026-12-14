@@ -77,6 +77,7 @@ final class PopupFeed: ObservableObject {
     /// Joins the panel. An urgent row starts open, and so does the only row; once there are two, only urgent ones stay
     /// open for the user (arrivals never close what a click opened).
     func add(_ state: PopupState) {
+        if items.count <= 1 { triaged = false }  // a fresh group starts calm
         items.append(state)
         guard state.style != .thread else { return }
         let rows = rows
@@ -132,7 +133,7 @@ enum PopupPanel {
     /// Set by the app: "+N more" opens History; the group setting.
     static var openHistory: () -> Void = {}
     static var groupRows: () -> GroupRows = { .clickToExpand }
-    /// True while × dismisses a whole Thread or block: the Ko-fi card skips that moment.
+    /// True while a Thread × or the block's Dismiss All (or a row ✕ in a group) dismisses: the Ko-fi card skips that moment.
     private(set) static var bulkClose = false
     static func closingAll(_ body: () -> Void) {
         let was = bulkClose  // re-entrant: a row ✕ inside Dismiss All
@@ -482,6 +483,13 @@ struct PopupView: View {
 
     func card(_ state: PopupState) -> PopupCard {
         let c = state.content
+        // A Dismiss used while several were up marks the group as triage (never a Ko-fi moment), the last one too,
+        // also when it is left as a lone card: the row's ✕ and that card's Dismiss button run the same closure.
+        let dismissThis = {
+            if feed.items.count > 1 { feed.triaged = true }
+            let run = { if let dismiss = c.buttons.first(where: { $0.action == .dismiss }) { perform(dismiss, state) } else { PopupPanel.dismiss(state) } }
+            if feed.triaged { PopupPanel.closingAll(run) } else { run() }
+        }
         return PopupCard(
             id: c.key, title: c.title, meta: c.header, group: c.topicId?.uuidString ?? c.header,
             trailing: c.date?.formatted(date: .omitted, time: .shortened),
@@ -490,11 +498,7 @@ struct PopupView: View {
             stateSymbol: c.priority.map { PopupContent.priorityInfo($0).icon } ?? c.icon,
             level: c.accent.level,
             // The block row's ✕ and "Dismiss All": the message's own Dismiss (marks it read), else just closes it.
-            close: PopupCard.Action(id: "close", label: "Dismiss", systemImage: "xmark", help: "Dismiss", perform: {
-                if feed.items.count > 1 { feed.triaged = true }
-                let run = { if let dismiss = c.buttons.first(where: { $0.action == .dismiss }) { perform(dismiss, state) } else { PopupPanel.dismiss(state) } }
-                if feed.triaged { PopupPanel.closingAll(run) } else { run() }
-            }),
+            close: PopupCard.Action(id: "close", label: "Dismiss", systemImage: "xmark", help: "Dismiss", perform: dismissThis),
             actions: c.buttons.map { b in
                 // Sender-defined buttons carry a glyph (↗ opens a link, ⇄ sends a request) and show their host on hover.
                 let glyph: String? = b.senderHost == nil ? nil : { if case .http = b.action { "arrow.left.arrow.right" } else { "arrow.up.right" } }()
@@ -504,7 +508,7 @@ struct PopupView: View {
                     systemImage: glyph, prominent: b.style == .prominent, isDismiss: b.action == .dismiss,
                     help: b.senderHost.map { "From the message: \($0)" } ?? "",
                     accessibilityLabel: b.senderHost.map { "\(b.label), link to \($0)" } ?? b.label,
-                    perform: { perform(b, state) })
+                    perform: { if b.action == .dismiss { dismissThis() } else { perform(b, state) } })
             })
     }
 

@@ -9,7 +9,8 @@ uses [Semantic Versioning](https://semver.org/).
 ## [1.15.0] - 2026-12-14
 
 ### Added
-- When several messages are stacked in one pop-up, the header has a Dismiss All button that clears every message in the stack, including the ones behind "+N more", and each row has its own X that dismisses just that message, without opening it first. Dismissing the last one closes the pop-up.
+
+- When several messages are stacked in one pop-up, the header has a Dismiss All button that clears every message in the stack, including the ones behind "+N more", and each row has its own ✕ that dismisses just that message, without opening it first. Dismissing the last one closes the pop-up.
 
 ### Fixed
 
