@@ -145,6 +145,16 @@ final class PopupStyleTests: XCTestCase {
         XCTAssertEqual(seen, [false], "a lone Thread bubble's × is a normal Dismiss")
     }
 
+    /// Clearing a group one ✕ at a time is triage too: every row's Dismiss, the last one included, is a bulk close.
+    func test_rowCloseOneByOneIsBulk() {
+        var seen: [Bool] = []
+        let feed = PopupFeed(states([.high, .urgent, .normal]))
+        let view = PopupView(feed: feed, perform: { _, _ in seen.append(PopupPanel.bulkClose) }, relayout: {})
+        for state in feed.items { view.card(state).close?.perform() }
+        XCTAssertEqual(seen, [true, true, true])
+        XCTAssertFalse(PopupPanel.bulkClose)
+    }
+
     /// Hover never changes a block's size, and a lone compact popup is laid out open, so hover reveals inside a fixed frame.
     func test_hoverChangesNoSize() {
         let feed = PopupFeed(states([.high, .urgent, .normal]))

@@ -44,6 +44,8 @@ final class PopupFeed: ObservableObject {
     @Published var clicked: Set<String> = []
     @Published var auto: Set<String> = []
     var alwaysExpanded = false
+    /// A row ✕ was used while several were up: the rest of this group, the last row too, is triage, never a Ko-fi moment.
+    var triaged = false
     /// Open card height, set by the panel after measuring; the block's cap, set by the panel from the room below its top.
     var cardHeight: CGFloat = 0
     var maxHeight: CGFloat = .infinity
@@ -133,8 +135,9 @@ enum PopupPanel {
     /// True while × dismisses a whole Thread or block: the Ko-fi card skips that moment.
     private(set) static var bulkClose = false
     static func closingAll(_ body: () -> Void) {
+        let was = bulkClose  // re-entrant: a row ✕ inside Dismiss All
         bulkClose = true
-        defer { bulkClose = false }
+        defer { bulkClose = was }
         body()
     }
 
@@ -477,7 +480,7 @@ struct PopupView: View {
         if feed.items.count > 1 { PopupPanel.closingAll(all) } else { all() }
     }
 
-    private func card(_ state: PopupState) -> PopupCard {
+    func card(_ state: PopupState) -> PopupCard {
         let c = state.content
         return PopupCard(
             id: c.key, title: c.title, meta: c.header, group: c.topicId?.uuidString ?? c.header,
@@ -488,7 +491,9 @@ struct PopupView: View {
             level: c.accent.level,
             // The block row's ✕ and "Dismiss All": the message's own Dismiss (marks it read), else just closes it.
             close: PopupCard.Action(id: "close", label: "Dismiss", systemImage: "xmark", help: "Dismiss", perform: {
-                if let dismiss = c.buttons.first(where: { $0.action == .dismiss }) { perform(dismiss, state) } else { PopupPanel.dismiss(state) }
+                if feed.items.count > 1 { feed.triaged = true }
+                let run = { if let dismiss = c.buttons.first(where: { $0.action == .dismiss }) { perform(dismiss, state) } else { PopupPanel.dismiss(state) } }
+                if feed.triaged { PopupPanel.closingAll(run) } else { run() }
             }),
             actions: c.buttons.map { b in
                 // Sender-defined buttons carry a glyph (↗ opens a link, ⇄ sends a request) and show their host on hover.
