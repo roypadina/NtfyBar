@@ -152,11 +152,11 @@ counts as High, critical as Urgent.
 When several popups would be on screen together, they arrive as **one group**, for every topic, where the
 first popup appeared: a single panel that says how many messages it holds, one row per message, newest first, at most five rows plus **+N more** (opens
 History). Click a row to open its message and buttons; urgent rows start open. Thread bubbles sit below the
-rows, and × dismisses everything. The panel keeps its place and only grows downward, so popups never move
+rows. **Dismiss All** in the header dismisses everything (also the rows under **+N more**), and every row has its own ✕ that works without opening it. The panel keeps its place and only grows downward, so popups never move
 each other. **Messages in a group** (Settings › General › Popup style) switches between **Click to expand**
 and **Always expanded**. A single popup still shows in its own style.
 
-<p align="center"><img src="docs/screenshots/group.png" width="520" alt="A group of four messages, newest first: two high rows closed with their buttons, an urgent row and a high row open with their text and buttons"></p>
+<p align="center"><img src="docs/screenshots/group.png" width="520" alt="A group of three messages, newest first: Dismiss All in the header, a ✕ on every row, an urgent row and a high row open with their text and buttons, and a closed high row"></p>
 
 Popups have no keyboard shortcuts: use their buttons, or **Dismiss All Popups** in the bell's menu.
 Buttons that come from the message itself show ↗ (opens a link) or ⇄ (sends a request) and their target
