@@ -83,7 +83,7 @@ enum GuideApp {
         GuidePage(news: "fixes", introduced: "1.15.1",
                   title: "Fixes in this update",
                   text: "Clearing a group of messages one ✕ at a time no longer brings up the Ko-fi card right after.",
-                  picture: "An urgent popup from the Home topic with Open dashboard, Copy and Dismiss buttons.", art: .popup)
+                  picture: "A group of four messages: three high rows closed and an urgent row open with its buttons.", art: .groupBlock)
     ]
 }
 
