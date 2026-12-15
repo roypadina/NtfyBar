@@ -6,6 +6,10 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- What's New now ends with a "Fixes in this update" page that lists the bug fixes of each release, starting with the fixes from 1.15.0.
+
 ## [1.15.0] - 2026-12-14
 
 ### Added
