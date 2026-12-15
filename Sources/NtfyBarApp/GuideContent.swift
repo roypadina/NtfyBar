@@ -80,7 +80,7 @@ enum GuideApp {
                   title: "Several popups at once, one group",
                   text: "Several popups at once share one panel where the first one appeared, newest first, a row each. Click a row to open it; urgent rows start open. Messages in a group, in Settings › General › Popup style, can keep every row open.",
                   picture: "A group of four messages: three high rows closed and an urgent row open with its buttons.", art: .groupBlock, guide: "popup-style"),
-        GuidePage(news: "fixes", introduced: "NEXT",
+        GuidePage(news: "fixes", introduced: "1.15.1",
                   title: "Fixes in this update",
                   text: "Clearing a group of messages one ✕ at a time no longer brings up the Ko-fi card right after.",
                   picture: "An urgent popup from the Home topic with Open dashboard, Copy and Dismiss buttons.", art: .popup)

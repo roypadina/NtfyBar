@@ -6,6 +6,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.15.1] - 2026-12-15
+
 ### Changed
 
 - What's New now ends with a "Fixes in this update" page that lists the bug fixes of each release, starting with the fixes from 1.15.0.
