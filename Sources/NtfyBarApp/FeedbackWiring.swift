@@ -25,7 +25,7 @@ enum FeedbackPromptStore {
 /// address, a label, a rule, a plugin name or a message. Pure, so tests can pin every key.
 enum UsageSettings {
     static func snapshot(config c: Config, rules: Int, plugins: Int, openAtLogin: Bool, notificationsAllowed: Bool,
-                         now: Date = Date()) -> [String: String] {
+                         rulesOn: Int = 0, now: Date = Date()) -> [String: String] {
         let hotkeys = c.topics.reduce(0) { n, t in n + HotkeyAction.allCases.filter { t.hotkey($0) != nil }.count }
         var out: [String: String] = [
             "topics": UsageData.bucket(c.topics.count),
@@ -46,6 +46,30 @@ enum UsageSettings {
             "groupAlwaysExpanded": String(c.groupRows == .alwaysExpanded),
             "launchAtLogin": String(openAtLogin),
             "notifications": String(notificationsAllowed),
+            "rulesOn": UsageData.bucket(rulesOn),
+            "plansCustom": String(c.topics.contains { $0.planShape == .custom }),
+            "plansImportant": String(c.topics.contains { if case .important = $0.planShape { true } else { false } }),
+            "popups": String(c.topics.contains(where: \.popsUpSomewhere)),
+            "topicsSilent": String(c.topics.contains { !$0.notifiesSomewhere && !$0.popsUpSomewhere }),
+            "sounds": String(c.topics.contains { $0.alerts.values.contains { $0.sound != nil } }),
+            "stickyPopups": String(c.topics.contains { $0.alerts.values.contains { $0.showsPopup && $0.timeoutSec == 0 } }),
+            "popupOverFull": String(c.topics.contains { $0.popup.level == .overFullScreen }),
+            "popupTopRight": String(c.topics.contains { $0.popup.position == .topRight }),
+            "popupButtonsOff": String(c.topics.contains { !$0.popup.showCopy || !$0.popup.showOpen }),
+            "pluginCard": String(c.topics.contains { $0.popup.card != nil }),
+            "copyAttachment": String(c.topics.contains(where: \.copyAttachment)),
+            "cmdFailAlertOff": String(c.topics.contains { $0.command?.notifyOnFailure == false }),
+            "cmdTimeout": c.topics.contains { ($0.command?.timeoutSec ?? 30) != 30 } ? "custom" : "default",
+            "latestCommand": String(c.topics.contains { !($0.runLatestCommand ?? "").isEmpty }),
+            "hotkeyCopy": String(c.topics.contains { $0.hotkey(.copyLatest) != nil }),
+            "hotkeyRun": String(c.topics.contains { $0.hotkey(.runLatest) != nil }),
+            "hotkeySend": String(c.topics.contains { $0.hotkey(.sendClipboard) != nil }),
+            "retentionCustom": String(c.topics.contains { $0.retention != Retention() }),
+            "quietHoursTimes": c.quietHours.start == "20:00" && c.quietHours.end == "09:00" ? "default" : "custom",
+            "publishCustom": String(c.publish.deviceTag != "ntfybar-mac" || c.publish.title != PublishSettings.computerName),
+            "pluginsOff": UsageData.bucket(c.plugins.disabledIds.count),
+            "pluginMarkets": String(c.plugins.marketplaces != [PluginSettings.officialMarketplace]),
+            "pluginFolders": UsageData.bucket(c.plugins.localFolders.count),
         ]
         for u in PopupUrgency.allCases { out["style" + u.rawValue.prefix(1).uppercased() + u.rawValue.dropFirst()] = c.alertStyle(for: u).rawValue }
         return out
@@ -70,6 +94,7 @@ extension AppModel {
         UsageData.slug = "ntfybar"
         UsageData.endpoint = { FeedbackWindow.app.endpoint }
         if isTestMode { UsageData.blocked = true }
+        UsageData.start()
         // Not at once: macOS notification permission is still being read, and the first report would say "off".
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { MainActor.assumeIsolated { AppModel.shared.sendUsageIfDue() } }
         // No tick in NtfyBar: an hourly check (and one on wake) is enough for a once-a-day report.
@@ -87,6 +112,7 @@ extension AppModel {
                                 config: engine.config, rules: engine.rules.rules.count,
                                 plugins: engine.pluginPackages.filter { $0.state == .active }.count,
                                 openAtLogin: SMAppService.mainApp.status == .enabled,
-                                notificationsAllowed: auth == .authorized || auth == .provisional))
+                                notificationsAllowed: auth == .authorized || auth == .provisional,
+                                rulesOn: engine.rules.rules.filter(\.enabled).count))
     }
 }

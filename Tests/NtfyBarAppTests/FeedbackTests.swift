@@ -95,7 +95,11 @@ final class UsageDataTests: XCTestCase {
         XCTAssertEqual(Set(settings.keys), ["topics", "topicsOn", "servers", "selfHosted", "serverAuth", "topicCommands", "hotkeys",
                                             "clipboardCopy", "attachments", "catchUp", "rules", "plugins", "quietHours", "quietMax",
                                             "paused", "groupAlwaysExpanded", "launchAtLogin", "notifications",
-                                            "styleLow", "styleDefault", "styleHigh", "styleUrgent"])
+                                            "styleLow", "styleDefault", "styleHigh", "styleUrgent", "rulesOn", "plansCustom",
+                                            "plansImportant", "popups", "topicsSilent", "sounds", "stickyPopups", "popupOverFull",
+                                            "popupTopRight", "popupButtonsOff", "pluginCard", "copyAttachment", "cmdFailAlertOff",
+                                            "cmdTimeout", "latestCommand", "hotkeyCopy", "hotkeyRun", "hotkeySend", "retentionCustom",
+                                            "quietHoursTimes", "publishCustom", "pluginsOff", "pluginMarkets", "pluginFolders"])
         XCTAssertEqual(settings["selfHosted"], "true")
         XCTAssertEqual(settings["serverAuth"], "true")
         XCTAssertEqual(settings["topicCommands"], "true")

@@ -32,6 +32,7 @@ enum SettingsOpener {
     /// `openSettings` is an environment action, so the caller has to hand it over.
     static func open(using openSettings: OpenSettingsAction) {
         action = openSettings
+        if settingsWindow()?.isVisible != true { UsageData.count("settingsOpened") }  // a click on an open window is not an open
         AccessoryWindows.shared.becomeRegular()
         openSettings()
         // The window is created during openSettings(), but ordering it front has to wait for
