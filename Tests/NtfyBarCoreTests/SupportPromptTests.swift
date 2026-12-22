@@ -54,6 +54,13 @@ struct SupportPromptTests {
         #expect(mayAsk(s, day: 376), "the first ask has rolled out of the window")
     }
 
+    @Test func shownButNeverAnsweredCountsAsASnooze() {
+        var s = state()
+        s.recordShown(install.addingTimeInterval(10 * day))
+        #expect(!mayAsk(s, day: 10.1), "cut off by a quit")
+        #expect(mayAsk(s, day: 24))
+    }
+
     @Test func oldStateFileStillLoads() throws {
         let store = ConfigStore(directory: tempDir())
         try store.ensureDirectory()
