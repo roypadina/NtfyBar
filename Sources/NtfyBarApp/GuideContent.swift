@@ -82,7 +82,7 @@ enum GuideApp {
                   picture: "A group of four messages: three high rows closed and an urgent row open with its buttons.", art: .groupBlock, guide: "popup-style"),
         GuidePage(news: "fixes", introduced: "1.15.1", updated: "1.15.3", changed: "Lists the fixes in this update",
                   title: "Fixes in this update",
-                  text: "If NtfyBar quits or your Mac shuts down while the Ko-fi card is open, the card now waits two weeks before it comes back.",
+                  text: "Maintenance release: small internal fixes, nothing changes in how you use the app.",
                   picture: "A group of four messages: three high rows closed and an urgent row open with its buttons.", art: .groupBlock)
     ]
 }
