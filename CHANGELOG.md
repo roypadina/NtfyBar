@@ -6,6 +6,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.15.3] - 2026-12-25
+
 ### Fixed
 - If NtfyBar quits or your Mac shuts down while the Ko-fi card is open, the card waits two weeks before it can come back. It could return after the next notification you handled.
 

@@ -33,7 +33,7 @@ body:
     id: version
     attributes:
       label: NtfyBar version and install method
-      placeholder: "1.15.2, Homebrew"
+      placeholder: "1.15.3, Homebrew"
     validations:
       required: true
   - type: dropdown

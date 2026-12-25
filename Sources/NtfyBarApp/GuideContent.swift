@@ -80,9 +80,9 @@ enum GuideApp {
                   title: "Several popups at once, one group",
                   text: "Several popups at once share one panel where the first one appeared, newest first, a row each. Click a row to open it; urgent rows start open. Messages in a group, in Settings › General › Popup style, can keep every row open.",
                   picture: "A group of four messages: three high rows closed and an urgent row open with its buttons.", art: .groupBlock, guide: "popup-style"),
-        GuidePage(news: "fixes", introduced: "1.15.1",
+        GuidePage(news: "fixes", introduced: "1.15.1", updated: "1.15.3", changed: "Lists the fixes in this update",
                   title: "Fixes in this update",
-                  text: "Clearing a group of messages one ✕ at a time no longer brings up the Ko-fi card right after.",
+                  text: "If NtfyBar quits or your Mac shuts down while the Ko-fi card is open, the card now waits two weeks before it comes back.",
                   picture: "A group of four messages: three high rows closed and an urgent row open with its buttons.", art: .groupBlock)
     ]
 }
