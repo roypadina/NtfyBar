@@ -23,10 +23,8 @@ final class UndoQATests: QACase {
         app.model.delete(b)
         app.model.undo.undo()
         evidence("then-history.txt", "after Undo of the removed topic's message: \(history), counted on the bell for it: \(counted)\nafter delete + Undo in the kept topic: \(app.history)")
-        knownBug("U-01", "Engine.restore inserts without checking the topic exists") {
-            XCTAssertNil(history["a1"], "a removed topic's message stays gone")
-            XCTAssertEqual(counted, 0, "and is not counted on the bell")
-        }
+        XCTAssertNil(history["a1"], "a removed topic's message stays gone")
+        XCTAssertEqual(counted, 0, "and is not counted on the bell")
         XCTAssertNotNil(app.history["b1"], "a kept topic's message still comes back")
     }
 

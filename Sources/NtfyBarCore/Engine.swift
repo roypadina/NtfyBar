@@ -390,6 +390,7 @@ public final class Engine {
     }
 
     public func restore(_ m: Message) {
+        guard config.topic(m.topicId) != nil else { return }  // removed while Undo was offered
         history.restore(m)
         refreshCounters()
     }

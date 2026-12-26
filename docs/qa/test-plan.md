@@ -338,13 +338,13 @@ The keys the panel answers to, and closing it.
 
 What the ten-second Undo takes back.
 
-#### U-01 | P1 | it | XFAIL-S | Undo never brings back a message of a topic that was removed meanwhile
+#### U-01 | P1 | it | GUARD | Undo never brings back a message of a topic that was removed meanwhile
 - Status when built: XFAIL-S.
 - Given: one unread message in each of two topics; the first is deleted (Undo offered).
 - When: within 10 s the topic is removed as Settings does it (`engine.update` removes it, `engine.clearHistory(topicId:)`), then `undo.undo()`.
 - Then: the history has no message of the removed topic and it is not counted on the bell.
 - And (outside knownBug): deleting the other topic's message and undoing it still brings it back.
-- Today: `Engine.restore` inserts without checking that the topic exists; nothing purges a removed topic's rows, so it stays on the bell.
+- Was: Undo brought the removed topic's message back and it stayed on the bell; `Engine.restore` now skips a topic that no longer exists.
 - Evidence: `Engine.swift:392-395`, `HistoryStore.swift:126-129`, `TopicsTab.removeSelected`. History > Clear within the 10 s is not asserted.
 - Discriminates: a removed topic against a kept one (a fix that just disables Undo fails the second half).
 
@@ -422,4 +422,4 @@ Each batch = one local commit. `qa.sh` runs the plan↔test coverage check on ev
 | B4 | R-07, R-08, M-03, M-04; D-04 gets one plain assert (no new ID, stays XFAIL-S) | `ReconnectQATests.swift`, `MissedQATests.swift`, `DeliveryQATests.swift` | none: `QAClock`, `makeQAEngine(now:configure:)`, `replay`, `Flag` and `Engine.update` suffice; no Sources change | M-03, R-08 PASS (header GUARD); R-07, M-04 XFAIL (header XFAIL-S); D-04 stays XFAIL, its new assert passes. Built before the fixers: F-5 (R-04, R-07), then F-4 (M-01, M-02, M-04). |
 | B5 | Q-01, Q-02, Q-03, K-01, K-02, K-03, K-04 (manual, no test), U-01, U-02, V-01, V-02, T-02 | `Tests/NtfyBarAppTests/` `QACase.swift`, `QAPanelSupport.swift`, `MuteQATests.swift`, `PanelKeysQATests.swift`, `UndoQATests.swift`, `PanelHistoryQATests.swift`; `Tests/NtfyBarCoreTests/QuietQATests.swift` (Q-02); `EffectPerformer.swift` (H8), `Notifier.swift` (H9) | H7–H11 | Q-02, Q-03, K-02, U-02, V-01, V-02, T-02 PASS; Q-01, K-01, K-03, U-01 XFAIL. |
 
-Totals: 35 scenarios — GUARD 28 (D-01, D-02, D-03, D-05, D-06, D-07, R-01, R-02, R-03, R-04, R-05, R-06, R-07, R-07b, R-08, R-09, M-01, M-02, M-03, M-04, T-01, Q-02, Q-03, K-02, U-02, V-01, V-02, T-02), XFAIL-S 5 (D-04, Q-01, K-01, K-03, U-01), DECISION 0, DEFERRED 2 (P-01; K-04, manual), XFAIL-C 0. P0: D-01, D-02, D-06, M-01, Q-01, Q-02, K-01, K-02, K-04, U-02, V-01, V-02; P1: D-05, R-01–R-07, R-07b, R-09, M-02, M-03, M-04, T-01, P-01, Q-03, K-03, U-01; P2: D-03, D-04, D-07, R-08, T-02.
+Totals: 35 scenarios — GUARD 32 (D-01, D-02, D-03, D-05, D-06, D-07, R-01, R-02, R-03, R-04, R-05, R-06, R-07, R-07b, R-08, R-09, M-01, M-02, M-03, M-04, T-01, Q-01, Q-02, Q-03, K-01, K-02, K-03, U-01, U-02, V-01, V-02, T-02), XFAIL-S 1 (D-04), DECISION 0, DEFERRED 2 (P-01; K-04, manual), XFAIL-C 0. P0: D-01, D-02, D-06, M-01, Q-01, Q-02, K-01, K-02, K-04, U-02, V-01, V-02; P1: D-05, R-01–R-07, R-07b, R-09, M-02, M-03, M-04, T-01, P-01, Q-03, K-03, U-01; P2: D-03, D-04, D-07, R-08, T-02.
