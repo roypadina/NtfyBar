@@ -28,10 +28,10 @@ enum GuideApp {
     static let reviewedFor = "1.15.2"
 
     static let tour: [GuidePage] = [
-        GuidePage(tour: "menu-bar", introduced: "1.10.0",
+        GuidePage(tour: "menu-bar", introduced: "1.10.0", updated: "NEXT", changed: "A click opens a panel of recent messages; right-click for the menu.",
                   title: "NtfyBar lives in the menu bar",
-                  text: "Click the bell to see your recent messages and open Publish…, History… or Settings… from its menu. The number next to the bell counts unread messages. NtfyBar Guide in the same menu opens this guide again.",
-                  picture: "The menu bar bell with two unread messages and its menu open.", art: .menuBar),
+                  text: "Click the bell to see your recent messages, with History, Publish and Settings below them. Right-click or Control-click it for the menu, which also has this guide. The number next to the bell counts unread messages.",
+                  picture: "The bell's panel with two unread messages and a read one, and its filters above them.", art: .recentPanel),
         GuidePage(tour: "topics", introduced: "1.10.0",
                   title: "Add the topics you follow",
                   text: "In Settings › Topics, click + and give the topic a label, its server and its name, the same one your phone or scripts use. Random makes a name that is hard to guess.",
@@ -56,9 +56,9 @@ enum GuideApp {
                   title: "Rules and plugins do more",
                   text: "Settings › Rules holds exceptions: when a message matches, also or instead copy, open a link or run a command. Settings › Plugins › Available lists plugins from the marketplace after you click Refresh.",
                   picture: "Settings, Plugins, Available: one plugin to install and one bundled with NtfyBar.", art: .plugins),
-        GuidePage(tour: "history", introduced: "1.10.0",
+        GuidePage(tour: "history", introduced: "1.10.0", updated: "NEXT", changed: "The bell's panel shows the newest messages too.",
                   title: "Your messages are in History",
-                  text: "History… in the menu lists your messages, newest first. Pick a topic or search titles and messages, and double-click a message to see its popup again.",
+                  text: "The bell's panel shows the newest messages, and its History button opens the window with all of them. Pick a topic or search titles and messages, and double-click a message to see its popup again.",
                   picture: "The History window with three messages from the Home, Builds and Alerts topics.", art: .history)
     ]
 
@@ -81,6 +81,10 @@ enum GuideApp {
                   title: "Several popups at once, one group",
                   text: "Several popups at once share one panel where the first one appeared, newest first, a row each. Click a row to open it; urgent rows start open. Messages in a group, in Settings › General › Popup style, can keep every row open.",
                   picture: "A group of four messages: three high rows closed and an urgent row open with its buttons.", art: .groupBlock, guide: "popup-style"),
+        GuidePage(news: "recent-panel", introduced: "NEXT",
+                  title: "Recent messages, one click away",
+                  text: "Click the bell to see your newest messages. Click one to read all of it and use its buttons, or filter by topic, unread or words. The menu is now a right click; Settings › General › Clicking the bell opens swaps them.",
+                  picture: "The bell's panel with two unread messages and a read one, and its filters above them.", art: .recentPanel, guide: "menu-bar"),
         GuidePage(news: "fixes", introduced: "1.15.1", updated: "1.15.3", changed: "Lists the fixes in this update",
                   title: "Fixes in this update",
                   text: "Maintenance release: small internal fixes, nothing changes in how you use the app.",
@@ -89,7 +93,7 @@ enum GuideApp {
 }
 
 /// One picture per page; a What's New page adds its case here and its view in `GuidePicture`.
-enum GuideArt: CaseIterable { case menuBar, topics, plan, popup, shortcuts, plugins, history, styles, styleCases, groupBlock }
+enum GuideArt: CaseIterable { case menuBar, recentPanel, topics, plan, popup, shortcuts, plugins, history, styles, styleCases, groupBlock }
 
 /// One page's picture: NtfyBar's own views (popup, History row, sidebar row, pill) with made-up, fixed data, or a
 /// drawn copy of a menu or form with the app's real labels. Never the user's config, inert, fits 512 × 250.
@@ -99,6 +103,7 @@ struct GuidePicture: View {
     var body: some View {
         switch art {
         case .menuBar: menuBar
+        case .recentPanel: recentPanel
         case .topics: topics
         case .plan: plan
         case .popup: popup
@@ -161,6 +166,32 @@ struct GuidePicture: View {
         }
         .padding(.top, 8)
         .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private var recentPanel: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                PDChip("All", chosen: true)
+                PDChip("Unread", count: 2, chosen: false)
+                Spacer()
+                PDChip("All Topics", chosen: false, chevron: true)
+            }
+            panelRow(Self.message(Self.home, "p1", minutesAgo: 5, title: "Disk almost full", body: "Volume 1 is at 94%.", priority: 5, tags: ["warning"], read: false), "Home")
+            panelRow(Self.message(Self.builds, "p2", minutesAgo: 50, title: "main deployed", body: "Build #482 passed and went live.", priority: 3, tags: ["white_check_mark"], read: false), "Builds")
+            panelRow(Self.message(Self.alerts, "p3", minutesAgo: 95, title: "Backup finished", body: "1,204 files, no errors.", priority: 2, tags: ["floppy_disk"], read: true), "Alerts")
+        }
+        .padding(12)
+        .frame(width: 430)
+        .background(Theme.look.window, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+        .environment(\.pdTheme, Theme.look)
+        .fixedSize().scaleEffect(0.86).frame(width: 370, height: 240)
+        .allowsHitTesting(false)
+    }
+
+    private func panelRow(_ m: Message, _ label: String) -> some View {
+        let content = PopupContent.forMessage(PopupRequest(message: m, label: label, settings: PopupSettings()))
+        return RecentRow(message: m, label: label, state: PopupState(content, style: .hairline), isOpen: false, perform: { _, _ in }, markRead: {}) {}
     }
 
     private func menuRow(_ title: String, key: String? = nil, submenu: Bool = false, dim: Bool = false,

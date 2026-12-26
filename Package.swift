@@ -20,7 +20,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.0"),
         // The shared look. Exact: a new version may change how the app looks.
-        .package(url: "https://github.com/roypadina/PadinaDesignSystem", exact: "0.1.4")
+        .package(url: "https://github.com/roypadina/PadinaDesignSystem", exact: "0.1.5")
     ],
     targets: [
         .target(

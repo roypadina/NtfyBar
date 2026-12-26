@@ -3,33 +3,6 @@ import PadinaDesignSystem
 import SwiftUI
 import UserNotifications
 
-struct SettingsView: View {
-    let model: AppModel
-    let engine: Engine
-    var initialTab: String?  // only the Renderer sets it
-    @AppStorage("settingsTab") private var tab = "general"  // reopen on the last tab (SET-3)
-
-    var body: some View {
-        TabView(selection: $tab) {
-            GeneralTab(model: model, engine: engine, notifier: model.notifier)
-                .background(Theme.look.window).tabItem { Label("General", systemImage: "gearshape") }.tag("general")
-            TopicsTab(model: model, engine: engine)
-                .background(Theme.look.window).tabItem { Label("Topics", systemImage: "bell.badge") }.tag("topics")
-            ServersTab(engine: engine)
-                .background(Theme.look.window).tabItem { Label("Servers", systemImage: "server.rack") }.tag("servers")
-            RulesTab(engine: engine)
-                .background(Theme.look.window).tabItem { Label("Rules", systemImage: "bolt") }.tag("rules")
-            PluginsTab(model: model, engine: engine)
-                .background(Theme.look.window).tabItem { Label("Plugins", systemImage: "puzzlepiece.extension") }.tag("plugins")
-            AboutTab()
-                .background(Theme.look.window).tabItem { Label("About", systemImage: "info.circle") }.tag("about")
-        }
-        .windowLook()
-        .frame(minWidth: 820, idealWidth: 900, minHeight: 640, idealHeight: 720)
-        .onAppear { if let initialTab { tab = initialTab } }
-    }
-}
-
 /// Immediate-save binding into the config (toggles, pickers).
 @MainActor
 func configBinding<T>(_ engine: Engine, _ path: WritableKeyPath<Config, T>) -> Binding<T> {
@@ -49,6 +22,16 @@ struct GeneralTab: View {
         Form {
             Section("Startup") {
                 LaunchAtLoginToggle()
+            }
+            Section {
+                Picker("Clicking the bell opens", selection: configBinding(engine, \.bellOpens)) {
+                    Text("Panel").tag(BellOpens.panel)
+                    Text("Menu").tag(BellOpens.menu)
+                }
+            } header: {
+                Text("Menu bar")
+            } footer: {
+                FormFooter("Panel lists your recent messages. A right click or Control-click on the bell opens the other one.")
             }
             Section("Guide") {
                 Button("NtfyBar Guide") { GuideWindow.showTour() }

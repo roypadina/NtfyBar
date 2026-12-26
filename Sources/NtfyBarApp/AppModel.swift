@@ -16,10 +16,10 @@ final class AppModel {
     private var started = false
     private var resumeTask: Task<Void, Never>?
 
-    private init() {
+    private convenience init() {
         do {
             let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.0"
-            engine = try Engine(bundledPlugins: Bundle.main.resourceURL?.appendingPathComponent("BundledPlugins"), appVersion: version)
+            self.init(engine: try Engine(bundledPlugins: Bundle.main.resourceURL?.appendingPathComponent("BundledPlugins"), appVersion: version))
         } catch {
             let alert = NSAlert()
             alert.messageText = "NtfyBar can't open its data folder"
@@ -27,6 +27,11 @@ final class AppModel {
             alert.runModal()
             exit(1)
         }
+    }
+
+    /// Tests bring their own engine.
+    init(engine: Engine) {
+        self.engine = engine
         support = SupportPrompt(engine: engine)
     }
 
@@ -43,7 +48,8 @@ final class AppModel {
         engine.onCopy = { [weak self] in self?.performer.copy($0) }
         engine.onOpen = { [weak self] in self?.performer.open($0.absoluteString) }
         hotkeys.onPress = { [weak self] in self?.hotkeyPressed($0) }
-        hotkeys.apply(engine.config)  // later changes: MenuBarLabel's onChange
+        applied = (engine.config.topics, engine.config.pausedUntil)
+        hotkeys.apply(engine.config)  // later changes: configChanged
         engine.start()
         engine.startNetworkMonitoring()
         engine.startWatchingFiles()
@@ -54,6 +60,17 @@ final class AppModel {
                                                           queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.engine.reconnectAll() }
         }
+    }
+
+    /// What the shortcuts and the pause timer were last set from.
+    private var applied: (topics: [TopicConfig], pausedUntil: Date?) = ([], nil)
+
+    /// Settings, a reload or an external edit changed the config (`StatusItem` watches it).
+    func configChanged() {
+        let config = engine.config
+        if config.pausedUntil != applied.pausedUntil { scheduleResume() }
+        if config.topics != applied.topics { hotkeys.apply(config) }
+        applied = (config.topics, config.pausedUntil)
     }
 
     func pause(until date: Date?) {
@@ -116,8 +133,13 @@ final class AppModel {
 
     func showRecent(_ m: Message) {
         engine.markRead(m)
+        performer.showPopup(request(for: m), playSound: false)
+    }
+
+    /// `m` as its topic's popup shows it.
+    func request(for m: Message) -> PopupRequest {
         let settings = engine.config.topic(m.topicId).map { $0.popup.settings(timeoutSec: $0.band(m.priority).timeoutSec) } ?? PopupSettings()
-        performer.showPopup(PopupRequest(message: m, label: label(for: m.topicId), settings: settings), playSound: false)
+        return PopupRequest(message: m, label: label(for: m.topicId), settings: settings)
     }
 
     // MARK: publish
@@ -212,7 +234,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Opening the app again (Finder, Raycast) while its icon is hidden by the notch or a full menu bar.
     @MainActor
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag { SettingsOpener.open() }
+        if !flag { SettingsWindow.show() }
         if !AppModel.shared.isTestMode { GuideLauncher.userOpenedApp() }  // opens what a login launch held back
         return false  // true lets SwiftUI also open its Settings scene, empty (PullPing 0.1.2 gotcha)
     }
@@ -231,6 +253,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                          reason: "Live ntfy subscriptions")
         MainActor.assumeIsolated {
             AppModel.shared.start()
+            StatusItem.shared.install(model: .shared)
             if !AppModel.shared.isTestMode {
                 WelcomeWindow.showOnce()
                 GuideLauncher.start(existingInstall: existingInstall, quietLaunch: quietLaunch)  // waits for Welcome

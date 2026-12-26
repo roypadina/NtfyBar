@@ -83,7 +83,7 @@ final class SupportPrompt {
         // in the last 10 min, messages still arriving, a call (mic in use), nobody at the desk, or nobody settled
         // (typed in the last 2 s, a menu open, a mouse button down). Skipped, not queued: the next handled
         // notification tries again.
-        guard !showing, !feedbackShowing, PopupPanel.count == 0, !GuideWindow.isShowing, !GuideLauncher.quietForSupport(now: now),
+        guard !showing, !feedbackShowing, PopupPanel.count == 0, !StatusItem.shared.popoverShown, !GuideWindow.isShowing, !GuideLauncher.quietForSupport(now: now),
               !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }),
               !Self.serverError(engine.streamStates.values),
               !engine.recent.contains(where: { $0.priority >= 4 && $0.receivedAt > now.addingTimeInterval(-600) }),
@@ -278,7 +278,7 @@ enum SupportPanel {
 
     /// Snooze: slide the window so the (SwiftUI-shrinking) card ends on the menu-bar icon.
     static func flyToStatusItem(duration: TimeInterval) {
-        guard let p = panel, let target = statusItemWindow()?.frame else { return }
+        guard let p = panel, let target = StatusItem.shared.iconWindow?.frame else { return }
         let card = NSRect(x: p.frame.minX + insets.leading, y: p.frame.minY + insets.bottom,
                           width: p.frame.width - insets.leading - insets.trailing,
                           height: p.frame.height - insets.top - insets.bottom)
@@ -292,7 +292,7 @@ enum SupportPanel {
 
     /// One accent-coloured flash behind the menu-bar icon, as the snoozed card lands in it.
     static func pulseStatusItem() {
-        guard let view = statusItemWindow()?.contentView else { return }
+        guard let view = StatusItem.shared.iconWindow?.contentView else { return }
         view.wantsLayer = true
         view.layer?.cornerRadius = 5
         let pulse = CAKeyframeAnimation(keyPath: "backgroundColor")
@@ -301,12 +301,6 @@ enum SupportPanel {
         pulse.keyTimes = [0, 0.3, 1]
         pulse.duration = 0.9
         view.layer?.add(pulse, forKey: "supportPulse")
-    }
-
-    // shortcut: MenuBarExtra exposes no status-item frame, so find its private NSStatusBarWindow by
-    // class name; nil → snooze just fades. Upgrade if Apple ships a public frame API.
-    private static func statusItemWindow() -> NSWindow? {
-        NSApp.windows.first { $0.className.contains("NSStatusBarWindow") && $0.isVisible }
     }
 }
 

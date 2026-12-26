@@ -102,6 +102,8 @@ struct PopupCardView<Details: View>: View {
     var onClose: () -> Void = {}
     /// Set: draw the group block instead of `shape`.
     var block: PopupBlock? = nil
+    /// Only the newest card's body and buttons, for a list that has its own card around them (the bell's panel).
+    var bare = false
     @ViewBuilder var details: (_ index: Int, _ signal: Color) -> Details
 
     /// "Dismiss All": every card's `close`, the ones that can't be dismissed right now (disabled) left alone.
@@ -120,6 +122,11 @@ struct PopupCardView<Details: View>: View {
     var body: some View {
         if cards.isEmpty {
             EmptyView()
+        } else if bare {
+            VStack(alignment: .leading, spacing: 7) {
+                details(newest, card.level.signal)
+                actionRow(card, skipDismiss: true).padding(.top, 2)
+            }
         } else if let block {
             blockCard(block)
         } else {

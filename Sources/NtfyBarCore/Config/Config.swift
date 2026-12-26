@@ -474,6 +474,14 @@ public struct PublishSettings: Codable, Equatable, Sendable {
     }
 }
 
+/// Settings › General › Clicking the bell opens.
+public enum BellOpens: String, Codable, Sendable, CaseIterable {
+    case panel, menu
+
+    /// What this click opens. `secondary`: a right click or Control-click.
+    public func opened(secondary: Bool) -> BellOpens { secondary ? (self == .panel ? .menu : .panel) : self }
+}
+
 public struct Config: Codable, Equatable, Sendable {
     public var servers: [ServerConfig] = [ServerConfig(url: "https://ntfy.sh")]
     public var topics: [TopicConfig] = []
@@ -488,13 +496,15 @@ public struct Config: Codable, Equatable, Sendable {
     public var alertStyles: [PopupUrgency: AlertStyle] = [:]
     /// Rows in a group of pop-ups: open one by clicking it, or all open. Urgent rows start open either way.
     public var groupRows: GroupRows = .clickToExpand
+    /// What a click on the bell opens; a right click or Control-click opens the other one.
+    public var bellOpens: BellOpens = .panel
     /// 2 = topics store plans (1.4). A file without the key is 1, which triggers the one-time migration.
     public var schemaVersion = 2
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case servers, topics, plugins, quietHours, launchAtLogin, didRegisterLoginItem, pausedUntil, publish, alertStyles, groupRows, schemaVersion
+        case servers, topics, plugins, quietHours, launchAtLogin, didRegisterLoginItem, pausedUntil, publish, alertStyles, groupRows, bellOpens, schemaVersion
     }
 
     public init(from decoder: Decoder) throws {
@@ -515,6 +525,7 @@ public struct Config: Codable, Equatable, Sendable {
             PopupUrgency(rawValue: key).flatMap { u in AlertStyle(rawValue: value).map { (u, $0) } }
         })
         groupRows = c.value(.groupRows, .clickToExpand)
+        bellOpens = c.value(.bellOpens, .panel)
         schemaVersion = c.value(.schemaVersion, 1)
     }
 

@@ -2,8 +2,8 @@
 
 Real code: `PopupView` + `PopupState` (`Sources/NtfyBarApp/PopupPanel.swift`), `PopupStyles.swift`, `Theme.swift`, PadinaDesignSystem, compiled
 unchanged; `PopupContent.forMessage`, `StatusSummary.line`, `Emoji` etc. from `Sources/NtfyBarCore` (compiled as the real module, `-swift-version 6`).
-Status item = the app's `menubar@2x.png` template glyph + `Text(unreadCount)` (`NtfyBarApp.swift` MenuBarLabel). Menu rows copy `MenuContent`
-(`NtfyBarApp.swift:55-110`), Recent rows copy `AppModel.recentTitle` (`AppModel.swift:77`). Fake data: topics "Backups", "CI builds", "Home server" on
+Status item = the app's `menubar@2x.png` template glyph + `Text(unreadCount)` (`StatusItem.render`). The click on the bell stands for a right click. Menu rows copy `StatusItem.makeMenu`,
+Recent rows copy `AppModel.recentTitle`. Fake data: topics "Backups", "CI builds", "Home server" on
 `ntfy.sh`, topic `ntfybar-7b3e95f0c1`, host `nas.example.com`. The one non-app element is the Terminal window with the README's curl pattern.
 
 State machine (checked in source): a message arrives → `Engine.refreshCounters` → bell shows "1" (unread). Copy = `EffectPerformer.handle .copy`:

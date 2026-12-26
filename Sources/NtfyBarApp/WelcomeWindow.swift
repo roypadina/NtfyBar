@@ -20,8 +20,7 @@ enum WelcomeWindow {
             let w = NSWindow(contentViewController: NSHostingController(rootView: WelcomeView(
                 onOpenSettings: {
                     window?.close()
-                    UserDefaults.standard.set("topics", forKey: "settingsTab")
-                    SettingsOpener.open()
+                    SettingsWindow.show(.topics)
                 },
                 onDone: { window?.close() })))
             w.title = "Welcome"
@@ -54,7 +53,7 @@ struct WelcomeView: View {
                 }
             }
             row("bell", "NtfyBar lives in the menu bar.",
-                "Click the bell for recent messages, History, Publish and Settings. The number next to it counts unread messages.")
+                "Click the bell for recent messages, History, Publish and Settings; right-click it for the menu. The number next to it counts unread messages.")
             row("bell.badge", "Each topic decides what happens.",
                 "Add a topic in Settings > Topics, then pick what its messages do: a notification, a popup that stays, a copy to the clipboard, or nothing.")
             row("questionmark.circle", "Icon missing?",

@@ -10,6 +10,26 @@ public enum HistoryError: Error, Equatable {
     case sql(String)
 }
 
+/// Which messages a list shows. The search text is not saved: a filter nobody sees would hide new messages.
+public struct HistoryFilter: Codable, Equatable, Sendable {
+    public var topicId: UUID?
+    public var unreadOnly = false
+    public var text = ""
+
+    public init(topicId: UUID? = nil, unreadOnly: Bool = false, text: String = "") {
+        (self.topicId, self.unreadOnly, self.text) = (topicId, unreadOnly, text)
+    }
+
+    private enum CodingKeys: String, CodingKey { case topicId, unreadOnly }
+}
+
+/// Unread messages of one topic at one priority.
+public struct UnreadCount: Equatable, Sendable {
+    public var topicId: UUID, priority: Int, count: Int
+
+    public init(topicId: UUID, priority: Int, count: Int) { (self.topicId, self.priority, self.count) = (topicId, priority, count) }
+}
+
 /// Message history in SQLite (WAL, file mode 600). Plaintext on purpose — documented in the README.
 /// The primary key (topic_id, id) is also the dedupe: `insert` returns false for a message we
 /// already have, which is how replays after a reconnect are recognised.
@@ -37,6 +57,7 @@ public final class HistoryStore {
               PRIMARY KEY (topic_id, id))
             """)
         try exec("CREATE INDEX IF NOT EXISTS messages_topic_time ON messages(topic_id, time)")
+        try exec("CREATE INDEX IF NOT EXISTS messages_time ON messages(time)")  // the bell's panel: every topic by time
     }
 
     deinit { sqlite3_close(db) }
@@ -70,6 +91,11 @@ public final class HistoryStore {
         if let topicId { sql += " AND topic_id = ?"; args.append(.text(topicId.uuidString)) }
         if let id { sql += " AND id = ?"; args.append(.text(id)) }
         run(sql, args)
+    }
+
+    public func markRead(matching filter: HistoryFilter) {
+        let (clause, args) = Self.clause(filter)
+        run("UPDATE messages SET read = 1 WHERE read = 0 AND \(clause)", args)
     }
 
     /// Keeps the newest `keep` messages of the topic and drops anything older than `days`.
@@ -120,13 +146,39 @@ public final class HistoryStore {
 
     /// Case-insensitive substring match on title and body.
     public func search(_ text: String, topicId: UUID? = nil, limit: Int) -> [Message] {
-        let pattern = "%" + text.replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_") + "%"
-        var sql = "SELECT \(Self.columns) FROM messages WHERE (title LIKE ?1 ESCAPE '\\' OR message LIKE ?1 ESCAPE '\\')"
-        var args: [SQLValue] = [.text(pattern)]
-        if let topicId { sql += " AND topic_id = ?2"; args.append(.text(topicId.uuidString)) }
-        sql += " ORDER BY time DESC, rowid DESC LIMIT \(max(0, limit))"
-        return query(sql, args)
+        page(HistoryFilter(topicId: topicId, text: text), limit: limit)
+    }
+
+    /// One page of the messages `filter` lets through, by their own time. `before`: the last message of the page above.
+    public func page(_ filter: HistoryFilter, before: Message? = nil, limit: Int) -> [Message] {
+        var (clause, args) = Self.clause(filter)
+        if let before {
+            clause += " AND (time, rowid) < (?, (SELECT rowid FROM messages WHERE topic_id = ? AND id = ?))"
+            args += [.int(before.ntfy.time), .text(before.topicId.uuidString), .text(before.ntfy.id)]
+        }
+        return query("SELECT \(Self.columns) FROM messages WHERE \(clause) ORDER BY time DESC, rowid DESC LIMIT \(max(0, limit))", args)
+    }
+
+    public func unread() -> [UnreadCount] {
+        var out: [UnreadCount] = []
+        each("SELECT topic_id, priority, COUNT(*) FROM messages WHERE read = 0 GROUP BY topic_id, priority", []) { stmt in
+            guard let text = sqlite3_column_text(stmt, 0), let topicId = UUID(uuidString: String(cString: text)) else { return }
+            out.append(UnreadCount(topicId: topicId, priority: Int(sqlite3_column_int64(stmt, 1)), count: Int(sqlite3_column_int64(stmt, 2))))
+        }
+        return out
+    }
+
+    private static func clause(_ filter: HistoryFilter) -> (String, [SQLValue]) {
+        var parts = ["1"], args: [SQLValue] = []
+        if let topicId = filter.topicId { parts.append("topic_id = ?"); args.append(.text(topicId.uuidString)) }
+        if filter.unreadOnly { parts.append("read = 0") }
+        if !filter.text.isEmpty {
+            let pattern = "%" + filter.text.replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_") + "%"
+            parts.append("(title LIKE ? ESCAPE '\\' OR message LIKE ? ESCAPE '\\')")
+            args += [.text(pattern), .text(pattern)]
+        }
+        return (parts.joined(separator: " AND "), args)
     }
 
     public func unreadCount(topicId: UUID? = nil) -> Int {

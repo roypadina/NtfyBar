@@ -1,6 +1,6 @@
 // NtfyBar demo: the real PopupView (PopupPanel.swift + PopupStyles.swift + Theme.swift + Components.swift, compiled unchanged, and the design system) fed by the real Core
-// (PopupContent.forMessage, StatusSummary.line) with fake data. Menu rows are copied verbatim from MenuContent in NtfyBarApp.swift;
-// the bell is the app's own template glyph (Assets/icons/menubar@2x.png) plus the unread count, as MenuBarLabel draws them.
+// (PopupContent.forMessage, StatusSummary.line) with fake data. Menu rows are copied verbatim from StatusItem.makeMenu (a right click on the bell);
+// the bell is the app's own template glyph (Assets/icons/menubar@2x.png) plus the unread count, as StatusItem draws them.
 import AppKit
 import NtfyBarCore
 import PadinaDesignSystem
@@ -45,14 +45,14 @@ private let history: [Message] = [  // engine.recent, newest first (Engine.refre
     message(backups, "msg-2", "Backup done", body: "3.1 GB, no errors", minute: 2),
 ]
 
-// AppModel.swift:77 recentTitle, verbatim (the app looks the label up in its model; here it is passed in).
+// AppModel.recentTitle, verbatim (the app looks the label up in its model; here it is passed in).
 private func recentTitle(_ m: Message, label: String) -> String {
     let text = (m.title?.isEmpty == false ? m.title! : m.body).replacingOccurrences(of: "\n", with: " ")
     let short = text.count > 60 ? String(text.prefix(57)) + "…" : text
     return "\(label) · \(short)"
 }
 
-// MARK: - menu rows (NtfyBarApp.swift MenuContent)
+// MARK: - menu rows (StatusItem.makeMenu)
 
 private let states: [UUID: NtfyStream.State] = [backupsId: .connected, buildsId: .connected, homeId: .connected]
 private let statusLine = StatusSummary.line(config: config, states: states, now: at(9, 41))  // :62  "Connected · 3 topics"
@@ -67,7 +67,7 @@ private let menuRows: [MenuMock.Row] = [
     .item("Pause Notifications", submenu: true),                        // :85
     .item("History…"),                                                  // :94
     .separator,                                                         // :96
-    .item("Settings…", key: "⌘,"),                                      // :98  OpenSettingsButton, SettingsOpener.swift:72
+    .item("Settings…", key: "⌘,"),                                      // :98  SettingsWindow.show
     .separator,                                                         // :100
     .item("About NtfyBar"),                                             // :102
     .item("NtfyBar Guide"),                                             // :114
@@ -84,7 +84,7 @@ private let recentRows: [MenuMock.Row] = [
     .separator,                                                         // :71
 ] + history.map { m in .item(recentTitle(m, label: config.topic(m.topicId)!.displayLabel)) }  // :73-74  one Button per message
 
-// MARK: - status item: MenuBarLabel (template glyph, then the unread count when > 0)
+// MARK: - status item: StatusItem.render (template glyph, then the unread count when > 0)
 
 private func glyphSlot(_ width: CGFloat) -> String {  // reserves the glyph's width in the kit's status item; the glyph is drawn over it
     var s = ""

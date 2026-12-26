@@ -1,8 +1,9 @@
 import AppKit
 import NtfyBarCore
+import PadinaDesignSystem
 import SwiftUI
 
-/// `--render-settings|--render-popup|--render-history|--render-publish <png>`: draws a view with demo data, off
+/// `--render-settings|--render-popup|--render-panel|--render-history|--render-publish <png>`: draws a view with demo data, off
 /// screen, for the README and wiki. Uses a throwaway config dir, never the real one, and never
 /// connects anywhere. PNGs keep only IHDR/IDAT/IEND (no colour-profile name, no metadata).
 @MainActor
@@ -19,6 +20,7 @@ enum Renderer {
             FileHandle.standardError.write(Data("NtfyBar: demo data: \(error)\n".utf8))
             return false
         }
+        if let assets = ProcessInfo.processInfo.environment["NTFYBAR_ASSETS"] { PDApp.icon = NSImage(contentsOfFile: assets + "/AppIcon.icns") }  // no bundle, no icon
         let model = AppModel.shared
         let view: AnyView
         switch flag {
@@ -26,6 +28,17 @@ enum Renderer {
             view = AnyView(PopupView(state: PopupState(PopupContent.forMessage(DemoData.popupRequest(model.engine))),
                                      forceOpen: true)
                 .padding(24))
+        case "--render-panel":  // NTFYBAR_RENDER_PANEL: open, filter, empty, offline, paused
+            let state = ProcessInfo.processInfo.environment["NTFYBAR_RENDER_PANEL"] ?? ""
+            let list = RecentList(model: model, defaults: UserDefaults(suiteName: "ntfybar-render-\(UUID().uuidString)")!)  // never written
+            switch state {
+            case "open": list.toggle(list.messages[0])
+            case "filter": list.filter = HistoryFilter(topicId: DemoData.home, unreadOnly: true)
+            case "empty": list.filter = HistoryFilter(topicId: DemoData.backups, unreadOnly: true, text: "disk")
+            case "paused": model.pause(until: .distantFuture)
+            default: break
+            }
+            view = AnyView(RecentPanelView(list: list, connection: state == "offline" ? .init("Reconnecting…", problem: .reconnecting) : .init("Connected · 3 topics")))
         case "--render-history":
             view = AnyView(HistoryView(model: model, engine: model.engine).frame(width: 640, height: 460).background(windowBackground))
         case "--render-publish":
@@ -45,7 +58,7 @@ enum Renderer {
                 view = AnyView(RuleEditor(engine: model.engine, draft: r, onRemove: {}) { _ in }.frame(width: 680, height: 1400)
                     .windowLook())
             } else {
-                view = AnyView(SettingsView(model: model, engine: model.engine, initialTab: tab).background(windowBackground))
+                view = AnyView((SettingsPane(rawValue: tab) ?? .general).view(model).frame(width: 900, height: 680))
             }
         }
         return write(view, to: url)
@@ -146,7 +159,7 @@ enum DemoData {
         let history = try HistoryStore(url: store.historyURL)
         let now = Int64(Date().timeIntervalSince1970)
         for (i, m) in messages.enumerated() {
-            let n = NtfyMessage(id: "demo\(i)", time: now - Int64(i) * 2700, topic: "demo", title: m.title, message: m.body,
+            let n = NtfyMessage(id: "demo\(i)", time: now - Int64(i) * 2700 - (i > 4 ? 86_400 : 0), topic: "demo", title: m.title, message: m.body,
                                 priority: m.priority, tags: m.tags, click: m.click, contentType: "text/markdown")
             let raw = String(decoding: (try? JSONEncoder().encode(n)) ?? Data(), as: UTF8.self)
             history.insert(Message(topicId: m.topic, ntfy: n, receivedAt: Date(timeIntervalSince1970: TimeInterval(n.time)),
@@ -168,7 +181,10 @@ enum DemoData {
             (builds, "main deployed", "Build #482 passed and went live in 3 m 12 s.", 3, ["white_check_mark"], "https://example.com/builds/482"),
             (backups, "Backup finished", "1,204 files, 3.1 GB, no errors.", 2, ["floppy_disk"], nil),
             (home, "Door sensor offline", "Front door sensor hasn't reported for 15 minutes.", 4, ["door"], nil),
-            (builds, "Tests failed on feature-branch", "2 of 318 tests failed: SyncTests.testRetry, SyncTests.testBackoff.", 4, ["x"], "https://example.com/builds/481")
+            (builds, "Tests failed on feature-branch", "2 of 318 tests failed: SyncTests.testRetry, SyncTests.testBackoff.", 4, ["x"], "https://example.com/builds/481"),
+            (home, "Water leak sensor is dry again", "The kitchen sensor reported dry for 30 minutes.", 3, ["droplet"], nil),
+            (backups, "Offsite copy finished", "412 GB in 3 h 12 min, `0 errors`.", 2, ["floppy_disk"], nil),
+            (builds, "Nightly build passed", "All 318 tests passed in 6 m 40 s.", 3, ["white_check_mark"], "https://example.com/builds/480")
         ]
     }
 

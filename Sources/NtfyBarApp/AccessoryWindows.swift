@@ -3,8 +3,7 @@ import OSLog
 
 /// NtfyBar has no Dock icon, so a window opened from the menu bar is easy to lose behind other apps (MBX-15).
 /// While a real window is open the app is `.regular` (Dock icon, Cmd-Tab, menu bar); it goes back to
-/// `.accessory` when the last one closes. One close observer instead of a delegate: the SwiftUI Settings
-/// window owns its delegate. Popup panels can't become main, so they don't count.
+/// `.accessory` when the last one closes. One close observer instead of a delegate. Popup panels can't become main, so they don't count.
 @MainActor
 final class AccessoryWindows {
     static let shared = AccessoryWindows()
@@ -45,6 +44,7 @@ final class AccessoryWindows {
     }
 
     func becomeRegular() {
+        StatusItem.shared.closePopover()
         SupportPanel.interrupt()  // every window opens through here: a Ko-fi card still open counts as "Ask me in 2 weeks"
         NSApp.setActivationPolicy(.regular)
         // Forceful: a user action, and on macOS 14+ the front app can refuse the activate() request (window opens behind).

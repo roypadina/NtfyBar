@@ -120,4 +120,73 @@ struct HistoryStoreTests {
         #expect(h2.count() == 1)
         #expect(h2.insert(makeMessage(topicId: a, id: "p")) == .duplicate)
     }
+
+    @Test func filterByTopicUnreadAndText() throws {
+        let h = try store()
+        h.insert(makeMessage(topicId: a, id: "1", time: 1, title: "Disk full"))
+        h.insert(makeMessage(topicId: a, id: "2", time: 2, title: "Door", body: "disk is fine"))
+        h.insert(makeMessage(topicId: b, id: "3", time: 3, title: "Disk 100%"))
+        h.markRead(topicId: a, id: "1")
+        func ids(_ f: HistoryFilter) -> [String] { h.page(f, limit: 9).map(\.ntfy.id) }
+        #expect(ids(HistoryFilter()) == ["3", "2", "1"], "newest first")
+        #expect(ids(HistoryFilter(topicId: a)) == ["2", "1"])
+        #expect(ids(HistoryFilter(unreadOnly: true)) == ["3", "2"])
+        #expect(ids(HistoryFilter(text: "DISK")) == ["3", "2", "1"])
+        #expect(ids(HistoryFilter(text: "0%")) == ["3"], "% is a character, not a wildcard")
+        #expect(ids(HistoryFilter(topicId: a, unreadOnly: true, text: "disk")) == ["2"])
+        #expect(ids(HistoryFilter(topicId: UUID())).isEmpty)
+    }
+
+    /// Several messages in one second, and a page border inside it: none twice, none missing.
+    @Test func pagesCoverEverythingOnce() throws {
+        let h = try store()
+        for i in 0..<230 { h.insert(makeMessage(topicId: i % 3 == 0 ? a : b, id: "m\(i)", time: Int64(i / 7))) }
+        for filter in [HistoryFilter(), HistoryFilter(topicId: b), HistoryFilter(text: "hello")] {
+            var all: [Message] = [], page = h.page(filter, limit: 50)
+            while !page.isEmpty {
+                all += page
+                page = h.page(filter, before: all.last, limit: 50)
+            }
+            #expect(all.map(\.id) == h.page(filter, limit: 1000).map(\.id))
+            #expect(Set(all.map(\.id)).count == all.count)
+            #expect(all.map(\.ntfy.time) == all.map(\.ntfy.time).sorted(by: >))
+        }
+    }
+
+    /// Someone cleared or purged the message the next page hangs on.
+    @Test func nextPageAfterItsMessageIsGone() throws {
+        let h = try store()
+        for t in Int64(1)...5 { h.insert(makeMessage(topicId: a, id: "m\(t)", time: t)) }
+        let last = try #require(h.page(HistoryFilter(), limit: 2).last)
+        h.purge(topicId: a, keep: 1, days: 36_500)
+        for t in Int64(1)...3 { h.insert(makeMessage(topicId: a, id: "m\(t)", time: t)) }
+        #expect(h.page(HistoryFilter(), before: last, limit: 9).map(\.ntfy.time) == [3, 2, 1])
+    }
+
+    @Test func unreadCountsByTopicAndPriority() throws {
+        let h = try store()
+        h.insert(makeMessage(topicId: a, id: "1", priority: 5))
+        h.insert(makeMessage(topicId: a, id: "2", priority: 5))
+        h.insert(makeMessage(topicId: a, id: "3"))
+        h.insert(makeMessage(topicId: b, id: "4", priority: 4))
+        h.insert(makeMessage(topicId: b, id: "5", priority: 4))
+        h.markRead(topicId: b, id: "5")
+        let unread = h.unread()
+        #expect(unread.count == 3)
+        #expect(unread.contains(UnreadCount(topicId: a, priority: 5, count: 2)))
+        #expect(unread.contains(UnreadCount(topicId: b, priority: 4, count: 1)))
+        #expect(unread.reduce(0) { $0 + $1.count } == h.unreadCount())
+    }
+
+    /// Mark All Read in the bell's panel: only what its filter shows.
+    @Test func markReadMatchingAFilter() throws {
+        let h = try store()
+        h.insert(makeMessage(topicId: a, id: "1", title: "Disk"))
+        h.insert(makeMessage(topicId: a, id: "2", title: "Door"))
+        h.insert(makeMessage(topicId: b, id: "3", title: "Disk"))
+        h.markRead(matching: HistoryFilter(topicId: a, text: "disk"))
+        #expect(Set(h.page(HistoryFilter(unreadOnly: true), limit: 9).map(\.ntfy.id)) == ["2", "3"])
+        h.markRead(matching: HistoryFilter())
+        #expect(h.unreadCount() == 0)
+    }
 }

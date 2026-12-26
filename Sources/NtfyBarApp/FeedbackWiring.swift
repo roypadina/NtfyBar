@@ -43,6 +43,7 @@ enum UsageSettings {
             "quietHours": String(c.quietHours.enabled),
             "quietMax": String(c.quietHours.maxPriority),
             "paused": String(c.isPaused(at: now)),
+            "bellOpens": c.bellOpens.rawValue,
             "groupAlwaysExpanded": String(c.groupRows == .alwaysExpanded),
             "launchAtLogin": String(openAtLogin),
             "notifications": String(notificationsAllowed),

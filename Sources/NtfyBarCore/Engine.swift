@@ -9,7 +9,8 @@ import Observation
 public final class Engine {
     public private(set) var config: Config
     public private(set) var streamStates: [UUID: NtfyStream.State] = [:]
-    public private(set) var unreadCount = 0
+    public private(set) var unread: [UnreadCount] = []
+    public var unreadCount: Int { unread.reduce(0) { $0 + $1.count } }
     public private(set) var recent: [Message] = []
 
     public private(set) var rules: RulesFile
@@ -357,6 +358,11 @@ public final class Engine {
         refreshCounters()
     }
 
+    public func markRead(matching filter: HistoryFilter) {
+        history.markRead(matching: filter)
+        refreshCounters()
+    }
+
     public func markRead(_ m: Message) {
         history.markRead(topicId: m.topicId, id: m.ntfy.id)
         refreshCounters()
@@ -368,7 +374,7 @@ public final class Engine {
     }
 
     public func refreshCounters() {
-        unreadCount = history.unreadCount()
+        unread = history.unread()
         recent = history.recent(limit: 8)
     }
 

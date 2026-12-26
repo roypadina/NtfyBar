@@ -421,26 +421,35 @@ struct PopupView: View {
         self.init(feed: PopupFeed([state]), perform: perform, relayout: relayout, forceOpen: forceOpen, forceContrast: forceContrast)
     }
 
+    /// The message's body and buttons alone, as a popup has them, for a row opened in the bell's panel.
+    var bare: some View { cards(bare: true).environment(\.pdTheme, theme).environment(\.openURL, Self.links) }
+
+    /// Every link in the body goes through the same gate as every other open.
+    private static let links = OpenURLAction { url in
+        if SafeOpen.isAllowed(url) { NSWorkspace.shared.open(url) }
+        return .handled
+    }
+
+    private func cards(bare: Bool = false) -> some View {
+        PopupCardView(shape: style, cards: feed.items.map(card), open: open, attached: feed.attached, forceContrast: forceContrast,
+                      onHover: { inside in
+                          feed.hovering = inside
+                          if inside { feed.raise() }
+                      },
+                      onClose: closeAll, block: feed.mode == .block ? Self.block(feed) : nil, bare: bare) { i, signal in
+            if feed.items.indices.contains(i) { details(feed.items[i], signal: signal) }
+        }
+    }
+
     private var style: AlertStyle { feed.style }
     private var open: Bool {
         style.collapsed == nil || forceOpen || feed.hovering || feed.pinnedOpen || feed.lead.flashed != nil
     }
 
     var body: some View {
-        PopupCardView(shape: style, cards: feed.items.map(card), open: open, attached: feed.attached, forceContrast: forceContrast,
-                      onHover: { inside in
-                          feed.hovering = inside
-                          if inside { feed.raise() }
-                      },
-                      onClose: closeAll, block: feed.mode == .block ? Self.block(feed) : nil) { i, signal in
-            if feed.items.indices.contains(i) { details(feed.items[i], signal: signal) }
-        }
+        cards()
         .environment(\.pdTheme, theme)
-        // Every link in the body goes through the same gate as every other open.
-        .environment(\.openURL, OpenURLAction { url in
-            if SafeOpen.isAllowed(url) { NSWorkspace.shared.open(url) }
-            return .handled
-        })
+        .environment(\.openURL, Self.links)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityLabel)
         .padding(.horizontal, style.inset).padding(.bottom, style.inset)

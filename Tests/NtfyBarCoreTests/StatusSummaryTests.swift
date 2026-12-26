@@ -28,6 +28,21 @@ struct StatusSummaryTests {
         #expect(StatusSummary.line(config: c, states: [UUID(): .connected], now: now) == "Paused until resumed · Connected · 1 topic")
     }
 
+    /// What the bell's panel puts a banner up for.
+    @Test func problemsAndPause() {
+        let s = UUID(), c = config(topics: 1)
+        func problem(_ state: NtfyStream.State) -> StatusSummary.Problem? { StatusSummary.connection(config: c, states: [s: state]).problem }
+        #expect(problem(.connected) == nil)
+        #expect(problem(.connecting) == nil)
+        #expect(problem(.reconnecting(at: now)) == .reconnecting)
+        #expect(problem(.authFailed(status: 401)) == .settings)
+        #expect(StatusSummary.paused(config: c, now: now) == nil)
+        var paused = c
+        paused.pausedUntil = now.addingTimeInterval(60)
+        #expect(StatusSummary.paused(config: paused, now: now)?.hasPrefix("Paused until ") == true)
+        #expect(StatusSummary.paused(config: paused, now: now.addingTimeInterval(61)) == nil, "over")
+    }
+
     @Test func neverContainsTopicName() {
         let c = config(topics: 3)
         let line = StatusSummary.line(config: c, states: [UUID(): .connected], now: now)

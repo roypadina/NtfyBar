@@ -105,6 +105,19 @@ struct HistoryView: View {
 struct HistoryRow: View {
     let message: Message
     let label: String
+    /// In the bell's panel, under a day's heading: the time alone, and a title of two lines.
+    var inPanel = false
+    /// Opened there: the whole title, and the body is below.
+    var isOpen = false
+
+    private var title: String { Emoji.prefix(for: message.tags) + (message.title?.isEmpty == false ? message.title! : label) }
+    private var when: String { message.date.formatted(date: inPanel ? .omitted : .abbreviated, time: .shortened) }
+
+    /// The row in one sentence, for VoiceOver.
+    var spoken: String {
+        [message.read ? "" : "Unread", "\(PopupContent.priorityInfo(message.priority).word) priority", label, title, message.body, when, message.isCatchUp ? "while away" : ""]
+            .filter { !$0.isEmpty }.joined(separator: ", ")
+    }
 
     var body: some View {
         let info = PopupContent.priorityInfo(message.priority)
@@ -118,11 +131,12 @@ struct HistoryRow: View {
                     Text(label).font(PDType.meta).foregroundStyle(Theme.look.secondaryInk)
                     if message.isCatchUp { Text("· while away").font(PDType.meta).foregroundStyle(Theme.look.secondaryInk) }
                     Spacer()
-                    Text(message.date.formatted(date: .abbreviated, time: .shortened)).font(PDType.meta).foregroundStyle(Theme.look.secondaryInk)
+                    Text(when).font(PDType.meta).foregroundStyle(Theme.look.secondaryInk)
                 }
-                Text(Emoji.prefix(for: message.tags) + (message.title?.isEmpty == false ? message.title! : label))
+                Text(title)
+                    .lineLimit(inPanel && !isOpen ? 2 : nil)
                     .font(PDType.font(14, message.read ? .regular : .bold)).foregroundStyle(Theme.look.ink)
-                if !message.body.isEmpty {
+                if !message.body.isEmpty, !isOpen {
                     Group {
                         if message.ntfy.isMarkdown,
                            let md = try? AttributedString(markdown: message.body, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {

@@ -261,4 +261,20 @@ struct AlertStylesConfigTests {
         let data = try ConfigStore.encoder.encode(c)
         #expect(try ConfigStore.decoder.decode(Config.self, from: data).groupRows == .alwaysExpanded)
     }
+
+    @Test func bellOpens_defaultUnknownAndRoundTrip() throws {
+        #expect(try JSONDecoder().decode(Config.self, from: Data("{}".utf8)).bellOpens == .panel)
+        #expect(try JSONDecoder().decode(Config.self, from: Data(#"{"bellOpens":"sideways"}"#.utf8)).bellOpens == .panel)
+        #expect(try JSONDecoder().decode(Config.self, from: Data(#"{"bellOpens":"menu"}"#.utf8)).bellOpens == .menu, "set from outside")
+        var c = Config()
+        c.bellOpens = .menu
+        #expect(try ConfigStore.decoder.decode(Config.self, from: ConfigStore.encoder.encode(c)).bellOpens == .menu)
+    }
+
+    @Test func bellOpens_theOtherOneOnARightClick() {
+        #expect(BellOpens.panel.opened(secondary: false) == .panel)
+        #expect(BellOpens.panel.opened(secondary: true) == .menu)
+        #expect(BellOpens.menu.opened(secondary: false) == .menu)
+        #expect(BellOpens.menu.opened(secondary: true) == .panel)
+    }
 }
