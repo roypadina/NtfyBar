@@ -19,6 +19,7 @@ final class RecentPanelTests: XCTestCase {
         let store = ConfigStore(directory: dir)
         try store.ensureDirectory()
         var config = Config()
+        config.servers = [ServerConfig(url: "https://qa.invalid")]  // update/mute open streams: never a real server
         topics = ["Builds", "Home"].map { TopicConfig(serverId: config.servers[0].id, topic: "ntfybar-demo-\($0.lowercased())", label: $0) }
         config.topics = topics
         try store.saveConfig(config)

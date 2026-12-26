@@ -5,6 +5,7 @@
 # NtfyBar: stream delivery QA test plan
 - Baseline: branch qa/trial @ 744eb2d, v1.13.0 (269 Swift Testing + 45 XCTest green). Evidence: forensics (classes S1–S5, G1–G9) of this QA run, code read of `Engine.swift` (receive, advanceCursor, reconnectAll, pathChanged), `Stream/NtfyStream.swift`, `Stream/StreamEvent.swift` (StreamURL), `Dispatch/Dispatcher.swift`, `History/HistoryStore.swift`, `Config/ConfigStore.swift`, `Tests/NtfyBarCoreTests/{Support,EngineStreamTests,DispatcherTests,PopupContentTests}.swift`.
 - Amendment 1 (2026-12-12): the owner decided PD-1 and PD-2 (§4). Batch B4 adds R-07, R-08, M-03, M-04 and one plain assert in D-04.
+- Amendment 2 (2026-12-27): the bell's panel, message actions, Undo, mute, topics in the panel and Settings Cancel (1.15.3 plus the unreleased changes; the intent is CHANGELOG `[Unreleased]` and the README). Batch B5 adds Q-01–Q-03, K-01–K-04, U-01, U-02, V-01, V-02, T-02 and PD-3. Code read: `RecentPanel.swift`, `MessageActions.swift`, `EffectPerformer.swift`, `Notifier.swift`, `TopicsTab.swift`, `HistoryWindow.swift`, `Dispatch/Dispatcher.swift`, `Dispatch/Effect.swift`, `History/HistoryStore.swift`, `Engine.swift`.
 
 ## 0. How to read
 
@@ -58,6 +59,22 @@ Timing words:
 4. After the last network change, every non-terminal stream has a connection opened after that change.
 5. A topic with an effect never loses a message silently. A message at most 5 min old runs as live, unless it was delivered before (at or before the cursor) or its topic was just added or re-enabled (PD-1).
 
+**Panel, mute and Undo (amendment 2)**
+| State | Where | Writer | Reader | Redirectable |
+|---|---|---|---|---|
+| history, `deleted` ids | `history.sqlite` | engine actions from the panel and History | panel, History, bell count (`historyChanges` tells the views to reload) | yes, `ConfigStore(directory:)` |
+| `mutedUntil`, `inPanel` | `config.json` per topic | panel and History menus, Settings | Dispatcher, panel, bell count | yes |
+| panel filter | `UserDefaults` `recentPanelFilter` | `RecentList` | `RecentList` | yes, `RecentList(model:defaults:)` |
+| undo offer | memory (`UndoOffer`, 10 s, one at a time) | bulk mark, delete | panel and History Undo bar | n/a |
+| clipboard | `NSPasteboard.general` | `EffectPerformer.copy`, `copyFile` | the user | **no** (H8) |
+| notifications | `UNUserNotificationCenter` | `Notifier.post` | the user | **no** (H9); the test runner has a bundle id, so `Notifier.isAvailable` is true there |
+
+`Engine.update` (and so `mute`) opens the streams even when `start()` was never called (`Engine.applyStreams`): app tests use a server that cannot resolve (`https://qa.invalid`).
+
+6. Panel and History show the same stored messages with the same read state.
+7. A muted topic shows no notification or popup, plays no sound and opens no browser window; its messages are stored and its commands run.
+8. A message of a removed topic does not come back.
+
 ## 2. Scenario catalogue
 
 ### 2.0 Already covered (do not duplicate)
@@ -75,6 +92,11 @@ Timing words:
 | `DispatcherTests.processMissedTreatsCatchUpAsLive`, `processMissedReplayIsFloodGuarded` | `processMissed` on → catch-up runs as live, flood-guarded |
 | `PopupContentTests.exactlyOneProminentButton` | forensics G9 (sender action never the Return button, even as the only action) — **already covered; forensics missed it** |
 | `PublishTests` (own echo, `watchdogLimit`), `AutoReloadTests` (invalid config kept) | loop guard, watchdog cap (forensics S4), bad JSON kept |
+| `DispatcherTests.mutedTopic` | muted topic: the topic plan's alerts go, copy and command stay, alerts back after expiry, no while-away notice |
+| `ConfigTests.muteAndPanel_defaultsAndRoundTrip` | `mutedUntil` (also `.distantFuture`) and `inPanel` defaults and JSON round trip |
+| `HistoryStoreTests` (`hiddenTopicsAreLeftOutUnlessChosen`, `deletedStaysDeletedAndUndoBringsItBack`, bulk mark and unmark) | hidden topics in queries, delete survives a replay, restore keeps the read state |
+| `RecentPanelTests` | click routing, bell menu, filter remembered, paging, open row kept, Mark All Read / a day, arrows, delete moves the cursor, bulk undo and its expiry, mute times (UTC), card menu, a topic left out of the panel |
+| `SettingsWindowTests` | Cancel and Escape drop a new topic, server or rule (also while typing); an unsaved edit outlives a look at another page |
 
 Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 support-card counting of output banners, G5 editor default display (app-target views/`UserDefaults.standard`); S4 watchdog limit growth (by design); S5 missing default-level reconnect/catch-up log lines (suggestion for the fixer, not a test). Manual checks: G6–G8 and a live check of the 2026-11-01 incident (VPN up/down while a clipboard push is in flight).
 
@@ -240,6 +262,130 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 #### P-01 | P1 | it | DEFERRED | The last popup item leaving closes the panel without emptying the feed (no crash on `lead`)
 - Evidence: forensics G2 (fixed in 1.12.0, no test). `lead = items[items.count - 1]` (`PopupPanel.swift:72`) traps on an empty feed; guard at `PopupPanel.swift:260`. Lives in the app target's static `active` panels (real `NSPanel`s): no hermetic core test. Deferred until the drop decision is moved into a pure function; manual check meanwhile (dismiss the only popup, then the last row of a block).
 
+### Q — Muted topics
+
+What a muted topic may and may not do, and when the mute ends.
+
+#### Q-01 | P0 | it | XFAIL-S | A muted topic's command output posts no notification
+- Status when built: XFAIL-S.
+- Given: a topic muted until turned back on; a rule with Run command (`printf qa-output`, Copy what it prints, notification title `qa {output}`); private pasteboard (H8), notification sink (H9).
+- When: a message of the topic goes through `engine.dispatcher.handle` and the effects through `EffectPerformer.perform`; the test waits until the private pasteboard holds `qa-output`.
+- HARNESS (outside knownBug): the same flow on an unmuted topic posts exactly one notification titled `qa qa-output`; in the muted flow the command ran (the pasteboard is filled).
+- Then: the muted flow posted no notification (sink empty); the output is still copied.
+- Today: `Dispatcher.handle` removes alerts at dispatch only; the command stays (`Effect.isMutable`), and when it finishes `EffectPerformer` posts `res.notification` with no mute check.
+- Evidence: `Dispatcher.swift:70`, `Effect.swift:37`, `EffectPerformer.swift:56-60`; CHANGELOG `[Unreleased]`: "no notifications, popups or sounds from it ... its commands still run". The "Command failed" alert is PD-3 and is not asserted.
+- Discriminates: muted with a command that has an output notification (a fix that drops the whole command effect loses the copy; a check at dispatch only still posts).
+
+#### Q-02 | P0 | it | GUARD | A muted topic is quiet for the plan and for rules, while its messages are still stored, copied and handed to the command
+- Status when built: GUARD.
+- Given: a stubbed server (`makeQAEngine`); topic muted until turned back on, `copyToClipboard`, a command; rules adding a popup, a sound (`builtin.playSound`) and Open click URL (`builtin.openClick`).
+- When: the server sends 8 live messages with a click URL in one burst.
+- Then: 8 messages in history, all unread; 8 copy and 8 command effects; no notify, popup, summary popup, flood notice, sound or open-URL effect.
+- And: after `engine.mute(topic, until: nil)` the next live message produces a notify.
+- Evidence: `Dispatcher.swift:56-72` (rules add effects, the flood guard adds notices, the mute filter comes last).
+- Discriminates: rule-added sound and URL (a mute that filters only the topic plan lets them through); a burst of 8 (a flood notice added after the mute filter would show).
+
+#### Q-03 | P1 | unit | GUARD | Until Tomorrow means 8:00 local on the next calendar day, the words say which day, and a mute survives a relaunch
+- Status when built: GUARD.
+- Given: a Gregorian calendar in `Europe/Berlin`; two topics in a sandbox config.
+- When: `MuteTime.tomorrow.until` is asked at 2026-03-28 23:59, 2026-03-29 00:01 and 2026-10-24 23:59 local; `MuteTime.words` at 23:30 (current calendar) for now+20 min and now+1 h; one topic is muted `.distantFuture` and one until a whole second tomorrow, then a second `Engine` opens the same directory.
+- Then: 2026-03-29 06:00Z, 2026-03-30 06:00Z and 2026-10-25 07:00Z.
+- And: now+20 min has no weekday, now+1 h names tomorrow's weekday; after the relaunch both topics are muted, the dates are equal and the first still reads "until you turn it back on".
+- Evidence: `MessageActions.swift:58-88`. Today `MuteTime.tomorrow` at 00:01 is 32 h ahead (next calendar day, not the coming morning); this records it.
+- Discriminates: the two DST days (midnight plus 8 h gives 9:00 or 7:00); 23:59 against 00:01 (a "next 8:00" rule gives the same day); now+1 h across midnight (a "within 24 h" rule omits the weekday).
+
+### K — Panel keys and closing
+
+The keys the panel answers to, and closing it.
+
+#### K-01 | P0 | it | XFAIL-S | The real Backspace and forward Delete keys delete the selected message
+- Status when built: XFAIL-S.
+- Given: the panel hosted off screen (H10) with 4 old messages; the cursor on one of them.
+- When: real `keyDown` events are sent, each on a fresh selected message: Backspace (keyCode 51, `\u{7F}`), forward Delete (keyCode 117, `\u{F728}`, function flag), Backspace with Caps Lock on.
+- HARNESS (outside knownBug): first `r` (keyCode 15) toggles the selected message's read state, so key events reach the list.
+- Then: each key removes exactly the selected message from the history and offers Undo.
+- Today: the handler listens for `.delete` (U+0008) and `.deleteForward` and returns early when `press.modifiers` is not empty.
+- Evidence: `RecentPanel.swift:359-360`; README: "Delete deletes it". The first run decides which of the three keys fail.
+- First run (B5): all three fail. Controls: `r` works, and so do U+0008 and a forward Delete without the function flag, which no hardware key sends.
+- Discriminates: the characters and flags a hardware keyboard sends (calling `list.delete` or sending U+0008 would pass with a dead key).
+
+#### K-02 | P0 | it | GUARD | Arrows, Space, Return, C and R work from the keyboard
+- Status when built: GUARD.
+- Given: the panel hosted off screen (H10), 3 old unread messages without links; private pasteboard (H8).
+- When: real `keyDown` events: down, down, up; Space, Space; Return; `c`; `r`, `r`.
+- Then: the cursor is on the first, second, then first card; Space opens (and reads) it and closes it again; Return opens it (no link); `c` puts its body on the private pasteboard; `r` makes it unread, then read.
+- Evidence: `RecentPanel.swift:342-367`. No message carries a link, so Return never reaches the browser.
+- Discriminates: down, down, up (a handler that only moves down ends on card 3); Return on a message without a link (a handler for links only leaves it closed).
+
+#### K-03 | P1 | it | XFAIL-S | Marking read under the Unread filter moves the cursor to the next card, not back to the top
+- Status when built: XFAIL-S.
+- Given: the panel hosted off screen (H10), Unread filter, 4 unread messages; the cursor on the second card.
+- When: `r` is pressed; then, in a second run, `r` with the cursor on the last card.
+- HARNESS (outside knownBug): the pressed message is read and no longer listed.
+- Then: the cursor is on the card that was below it (for the last card: the one above).
+- Today: `reload()` clears a cursor whose row left the list, so the next arrow jumps to the top; Delete moves to the next card.
+- Evidence: `RecentPanel.swift:61` and `:363` (compare `RecentList.delete`, `:73-80`).
+- Discriminates: cursor on the second of 4 cards (a jump to the top or nil differs from the next card).
+
+#### K-04 | P0 | manual | DEFERRED | A click outside the panel, or Escape, closes it
+- Status when built: GUARD. Manual, so the header stays DEFERRED (the runner wants a test for any other status).
+- Given: the built app, run by the owner; the panel open from the bell. No headless form: it needs a shown popover and real clicks.
+- When: click the desktop; reopen and click another app's window; reopen and click another menu-bar item; reopen and press Escape without clicking inside.
+- Then: the panel closes each time.
+- Evidence: `StatusItem.watchForClose` (`StatusItem.swift`), popover behaviour `.transient`.
+
+### U — Undo
+
+What the ten-second Undo takes back.
+
+#### U-01 | P1 | it | XFAIL-S | Undo never brings back a message of a topic that was removed meanwhile
+- Status when built: XFAIL-S.
+- Given: one unread message in each of two topics; the first is deleted (Undo offered).
+- When: within 10 s the topic is removed as Settings does it (`engine.update` removes it, `engine.clearHistory(topicId:)`), then `undo.undo()`.
+- Then: the history has no message of the removed topic and it is not counted on the bell.
+- And (outside knownBug): deleting the other topic's message and undoing it still brings it back.
+- Today: `Engine.restore` inserts without checking that the topic exists; nothing purges a removed topic's rows, so it stays on the bell.
+- Evidence: `Engine.swift:392-395`, `HistoryStore.swift:126-129`, `TopicsTab.removeSelected`. History > Clear within the 10 s is not asserted.
+- Discriminates: a removed topic against a kept one (a fix that just disables Undo fails the second half).
+
+#### U-02 | P0 | it | GUARD | Undo takes back exactly the last action, once, and only while it is offered
+- Status when built: GUARD.
+- Given: topic A with 3 unread and 1 read message, topic B with 1 unread.
+- When: Mark Read on the filter "topic A"; a new message arrives in A; Undo. Then Mark Read on A again, delete B's message, Undo, Undo. Then with `undo.seconds` = 0.05: delete a message, wait for the offer to go, Undo.
+- Then: after the first Undo the 3 are unread again, the previously read one stays read, the new one stays unread, B is untouched.
+- And: the second round's Undo brings back only B's message (A stays read); the next Undo does nothing; after expiry the message stays deleted.
+- Evidence: `MessageActions.swift:8-47`, `HistoryStore.markRead(matching:)` returns the rows it changed.
+- Discriminates: a previously read message in A (an Undo that re-runs the filter makes it unread); two actions in a row (a stack of undos restores both).
+
+### V — Panel and History
+
+The panel and the History window show one history.
+
+#### V-01 | P0 | it | GUARD | What is deleted, marked or undone in History shows in the panel, and the other way round
+- Status when built: GUARD.
+- Given: the panel hosted off screen (H10) with 3 unread messages; History's card menu built by `MessageMenu.make(..., inPanel: false)`.
+- When: History's menu runs Delete from History, then Undo, then Mark Read; then the panel's `list.delete`; the run loop turns after each step, with no `reload()` call from the test.
+- Then: after every step the panel's ids and read flags equal those of `engine.history.recent(limit: 200)` (History's query), `historyChanges` went up, and the bell count equals the unread cards.
+- Evidence: CHANGELOG `[Unreleased]`: "in the panel and in History"; `RecentPanel.swift:191`, `HistoryWindow.swift` (`onChange(of: engine.historyChanges)`).
+- Discriminates: no manual reload (an action that changes the store without `historyChanges` leaves the panel stale).
+
+#### V-02 | P0 | unit | GUARD | A topic left out of the panel still alerts and stays in History
+- Status when built: GUARD.
+- Given: two topics with the default plan, one with `inPanel = false`; one message stored in each.
+- When: each goes through `engine.dispatcher.handle`; History's query, the panel list and both unread counts are read.
+- Then: both give the same kinds of effects (a notify); History lists both as unread; the panel lists only the other one and `panelUnread` counts 1 of `unreadCount` 2.
+- Evidence: CHANGELOG `[Unreleased]`: "its popups and its messages in History stay"; `Engine.hiddenInPanel`.
+- Discriminates: the same plan on a left-out and a listed topic (treating `inPanel` like mute, or hiding it from History, differs).
+
+#### T-02 | P2 | it | GUARD | Saving a topic in Settings keeps a mute and a panel choice made while the editor was open
+- Status when built: GUARD.
+- Given: the Topics page off screen (the `SettingsWindowTests` key-window way) with the editor of one topic open.
+- When: the topic is muted `.distantFuture` and set `inPanel = false` elsewhere; the draft label is changed; Return (the Save button's default action) is sent to the window.
+- HARNESS (outside knownBug): the stored label is the new one, so Save ran. If Return cannot press Save off screen, the scenario stays DEFERRED.
+- Then: the stored topic is still muted and still left out of the panel.
+- Evidence: `TopicsTab.swift:429-435`.
+- Discriminates: changes made after the editor took its draft (a save that writes the draft whole undoes both).
+
 ## 3. Harness (smallest first)
 
 | # | Piece | Where | Notes |
@@ -250,6 +396,11 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 | H4 | `HistoryFault` (test file) | `QASupport.swift` | Opens `store.historyURL` with its own `sqlite3` connection (`import SQLite3`) AFTER the engine exists; `failInserts(id:)` runs `CREATE TRIGGER qa_fail BEFORE INSERT ON messages WHEN NEW.id = '<id>' BEGIN SELECT RAISE(ABORT, 'qa'); END`; `heal()` runs `DROP TRIGGER qa_fail`; close the connection after each call, before releasing any `.until` gate (no lock contention can fake a `.failed`). Verified on a scratch DB: `INSERT OR IGNORE` still errors on `RAISE(ABORT)`, and `HistoryStore.each` reports a step error as `.failed` (`HistoryStore.swift:205-209`). D-01 asserts it once with a `HARNESS:` message. |
 | H5 | `pathChanged` reachable from tests | `Engine.pathChanged` | One-word app change: `private func pathChanged` → `func pathChanged` (internal; tests use `@testable`). No behaviour change. |
 | H6 | Topic-removal rule update in core | new `static func` next to `Rule`/`RulesFile` in `NtfyBarCore`, called from `TopicsTab.removeSelected` | Move the 4-line loop (`TopicsTab.swift:52-57`) verbatim into e.g. `RulesFile.detachTopic(_ id: UUID, from rules: inout [Rule])`; the view calls it inside `engine.updateRules`. No behaviour change. |
+| H7 | App-target QA support | `Tests/NtfyBarAppTests/QACase.swift` (copy), `QAPanelSupport.swift` (new) | `AppModel(engine:)` on `ConfigStore(directory: sandbox)`, server `https://qa.invalid` (never the default ntfy.sh: `update` and `mute` open streams), a throwaway `UserDefaults` suite, engine never started. Message times are old (no support card). |
+| H8 | Private pasteboard | `EffectPerformer` | `var pasteboard: NSPasteboard = .general`, used by `copy` and `copyFile`; tests set `NSPasteboard.withUniqueName()` and release it. No behaviour change. |
+| H9 | Notification sink | `Notifier` | `var sink: ((NotificationText) -> Void)?`, checked first in both `post` methods (a message post passes `text ?? NotificationText.message`), returns before `UNUserNotificationCenter`. Every app test that can post sets it. No behaviour change. |
+| H10 | Panel off screen | `QAPanelSupport.swift` | The `SettingsWindowTests` way: a window that says it is key and is never ordered front, `NSHostingView(RecentPanelView(list:))`, post `didBecomeKey`, turn the run loop, `window.sendEvent` real `NSEvent` key events. A key that must work is the positive control. |
+| H11 | Command without user shell files | Q-01 test | `setenv("ZDOTDIR", sandbox)` for the test, restored after; the command is `printf` only. |
 
 ## 4. Product decisions
 
@@ -257,10 +408,11 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 |----|----------|---------|------------------------------------------|-----------|
 | PD-1 | A message reaches the server while NtfyBar is reconnecting, on a topic with "process missed" off. What does the user get? | A: today: History only; a "N messages while away" notice only if the topic notifies or pops up. B: every topic with any effect (clipboard, command, attachment) gets the notice. C: B, plus messages at most 5 min (300 s) older than the reconnect run as live (copy, rules, command). | Decided: C, 5-minute (300 s) window, since rule, new/re-enabled topic catch-up only (owner, 2026-12-12) | M-01 (B part), M-02 (C part), M-03, M-04, D-04 (since rule) |
 | PD-2 | A stream stopped by 401/403 or a redirect: when does it try again? | A: today: only after a settings edit or relaunch. B: also once on every wake / network change (no loop). C: B plus once every 15 min. | Decided: B with a retry budget of 5 per 10 min per stream (owner, 2026-12-12) | R-04, R-07, R-08 |
+| PD-3 | A muted topic's command fails: does the "Command failed" alert show? | A: today: it shows. B: muted topics are silent about failures too (the log still has them). | A: today (no field data) | none asserts it (Q-01 leaves it out) |
 
 ## 5. Batches
 
-Each batch = one local commit. `qa.sh` runs the plan↔test coverage check on every run, `--filter` included: a plan ID without a test is listed as `missing` and fails the run. B1–B4 are in.
+Each batch = one local commit. `qa.sh` runs the plan↔test coverage check on every run, `--filter` included: a plan ID without a test is listed as `missing` and fails the run. B1–B5 are in.
 
 | Batch | IDs | Files | Harness | Expected first run |
 |---|---|---|---|---|
@@ -268,5 +420,6 @@ Each batch = one local commit. `qa.sh` runs the plan↔test coverage check on ev
 | B2 | D-02, D-03, D-04, R-02, R-03 | `DeliveryQATests.swift`, `ReconnectQATests.swift`; `Engine.swift` (H5 only) | H5 | R-03 PASS; D-02, D-03, D-04, R-02 XFAIL (4 deterministic red candidates). Suggested fix groups: F-1 cursor vs failed inserts (D-02, D-03), F-2 trailing reconnect (R-02, bounded by R-01); D-04 after the maintainer sees it (fix may touch dedupe beyond history). |
 | B3 | M-01, M-02, R-04, T-01 (P-01 stays DEFERRED) | `MissedQATests.swift` (new), `ReconnectQATests.swift`, `TopicsQATests.swift` (new); `TopicsTab.swift` + core rules file (H6) | H6 | T-01 PASS; M-01, M-02, R-04 XFAIL under `PD-n open` until the PD is decided. Not on the first fix batch's path. |
 | B4 | R-07, R-08, M-03, M-04; D-04 gets one plain assert (no new ID, stays XFAIL-S) | `ReconnectQATests.swift`, `MissedQATests.swift`, `DeliveryQATests.swift` | none: `QAClock`, `makeQAEngine(now:configure:)`, `replay`, `Flag` and `Engine.update` suffice; no Sources change | M-03, R-08 PASS (header GUARD); R-07, M-04 XFAIL (header XFAIL-S); D-04 stays XFAIL, its new assert passes. Built before the fixers: F-5 (R-04, R-07), then F-4 (M-01, M-02, M-04). |
+| B5 | Q-01, Q-02, Q-03, K-01, K-02, K-03, K-04 (manual, no test), U-01, U-02, V-01, V-02, T-02 | `Tests/NtfyBarAppTests/` `QACase.swift`, `QAPanelSupport.swift`, `MuteQATests.swift`, `PanelKeysQATests.swift`, `UndoQATests.swift`, `PanelHistoryQATests.swift`; `Tests/NtfyBarCoreTests/QuietQATests.swift` (Q-02); `EffectPerformer.swift` (H8), `Notifier.swift` (H9) | H7–H11 | Q-02, Q-03, K-02, U-02, V-01, V-02, T-02 PASS; Q-01, K-01, K-03, U-01 XFAIL. |
 
-Totals: 23 scenarios — GUARD 21 (D-01, D-02, D-03, D-05, D-06, D-07, R-01, R-02, R-03, R-04, R-05, R-06, R-07, R-07b, R-08, R-09, M-01, M-02, M-03, M-04, T-01), XFAIL-S 1 (D-04), DECISION 0, DEFERRED 1 (P-01), XFAIL-C 0. P0: D-01, D-02, D-06, M-01; P1: D-05, R-01–R-07, R-07b, R-09, M-02, M-03, M-04, T-01, P-01; P2: D-03, D-04, D-07, R-08.
+Totals: 35 scenarios — GUARD 28 (D-01, D-02, D-03, D-05, D-06, D-07, R-01, R-02, R-03, R-04, R-05, R-06, R-07, R-07b, R-08, R-09, M-01, M-02, M-03, M-04, T-01, Q-02, Q-03, K-02, U-02, V-01, V-02, T-02), XFAIL-S 5 (D-04, Q-01, K-01, K-03, U-01), DECISION 0, DEFERRED 2 (P-01; K-04, manual), XFAIL-C 0. P0: D-01, D-02, D-06, M-01, Q-01, Q-02, K-01, K-02, K-04, U-02, V-01, V-02; P1: D-05, R-01–R-07, R-07b, R-09, M-02, M-03, M-04, T-01, P-01, Q-03, K-03, U-01; P2: D-03, D-04, D-07, R-08, T-02.

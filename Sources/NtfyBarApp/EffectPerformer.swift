@@ -5,6 +5,7 @@ import NtfyBarCore
 @MainActor
 final class EffectPerformer {
     private unowned let model: AppModel
+    var pasteboard: NSPasteboard = .general  // tests bring a private one
 
     init(model: AppModel) {
         self.model = model
@@ -70,8 +71,8 @@ final class EffectPerformer {
     }
 
     func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
     }
 
     /// message id -> saved file, so Copy file after Download (or an auto-download) doesn't fetch twice.
@@ -87,7 +88,7 @@ final class EffectPerformer {
 
     /// Images paste as a picture anywhere; every other type pastes as a file in Finder.
     func copyFile(_ file: URL, type: String?) {
-        let pb = NSPasteboard.general
+        let pb = pasteboard
         pb.clearContents()
         if type?.lowercased().hasPrefix("image/") == true, let tiff = NSImage(contentsOf: file)?.tiffRepresentation {
             let item = NSPasteboardItem()

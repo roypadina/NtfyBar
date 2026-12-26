@@ -11,6 +11,8 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
 
     @Published private(set) var authorization: UNAuthorizationStatus = .notDetermined
     private weak var model: AppModel?
+    /// Tests take what would be posted; nothing then reaches the notification centre.
+    var sink: ((NotificationText) -> Void)?
 
     var isAvailable: Bool { Bundle.main.bundleIdentifier != nil }
 
@@ -44,6 +46,7 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
 
     /// `text` replaces the usual title/body (a rule's Run command output); Copy, Open and the click stay the message's.
     func post(_ m: Message, label: String, silent: Bool, text: NotificationText? = nil) {
+        if let sink { return sink(text ?? NotificationText.message(m, label: label)) }
         guard isAvailable else { return }
         let output = text != nil  // a command's result: clicking it is no moment for the Ko-fi card
         let text = text ?? NotificationText.message(m, label: label)
@@ -61,6 +64,7 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
 
     /// App-level notices (catch-up summary, flood notice, failed command).
     func post(_ text: NotificationText, category: String?) {
+        if let sink { return sink(text) }
         guard isAvailable else { return }
         let content = UNMutableNotificationContent()
         content.title = text.title

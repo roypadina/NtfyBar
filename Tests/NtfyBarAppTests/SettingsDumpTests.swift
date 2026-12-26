@@ -87,6 +87,7 @@ final class SettingsDumpTests: XCTestCase {
             let store = ConfigStore(directory: dir)
             try DemoData.write(to: store)
             var config = store.loadConfig()
+            for i in config.servers.indices where config.servers[i].url.contains("ntfy.sh") { config.servers[i].url = "https://qa.invalid" }
             page.config(&config)
             try store.saveConfig(config)
             let bundled = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Resources/BundledPlugins").standardizedFileURL
