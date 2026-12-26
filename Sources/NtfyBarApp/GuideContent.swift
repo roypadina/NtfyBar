@@ -211,9 +211,10 @@ struct GuidePicture: View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 SidebarRow(icon: "bell.fill", title: "Builds", subtitle: "Notification + popup · high and up: Popup, stays")
-                    .background(RoundedRectangle(cornerRadius: PDRadius.card, style: .continuous).fill(Theme.look.soft)).pdSelected(true)
-                SidebarRow(icon: "bell.fill", title: "Home", subtitle: "Popup, stays")
-                SidebarRow(icon: "bell.fill", title: "Alerts", subtitle: "Notification")
+                    .padding(.horizontal, 6).frame(maxWidth: .infinity, alignment: .leading).frame(height: SidebarRow.height)
+                    .overlay(RoundedRectangle(cornerRadius: PDRadius.chip, style: .continuous).strokeBorder(Theme.look.accent, lineWidth: 2))
+                SidebarRow(icon: "bell.fill", title: "Home", subtitle: "Popup, stays").padding(.horizontal, 6).frame(height: SidebarRow.height)
+                SidebarRow(icon: "bell.fill", title: "Alerts", subtitle: "Notification").padding(.horizontal, 6).frame(height: SidebarRow.height)
                 Spacer()
                 HStack(spacing: 12) { Image(systemName: "plus"); Image(systemName: "minus") }
                     .font(.body.weight(.medium)).padding(.leading, 6)
@@ -314,10 +315,8 @@ struct GuidePicture: View {
                 caption("Min, low and default · one Thread").padding(.top, 5)
                 Self.popup(PopupFixtures.thread(), style: .thread, scale: 0.3)
             }
-            Form { PopupStyleSection(styles: .constant([:])) }  // the footer falls below the crop
-                .formStyle(.grouped)
-                .scrollDisabled(true)
-                .scrollContentBackground(.hidden)  // the section sits on the picture's own stage
+            PopupStyleSection(styles: .constant([:]))
+                .environment(\.pdTheme, Theme.look)
                 .frame(width: 400, height: 262, alignment: .top)
                 .clipped()
                 .scaleEffect(0.66, anchor: .topLeading)

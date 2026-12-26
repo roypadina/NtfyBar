@@ -47,7 +47,7 @@ struct HistoryView: View {
                     ForEach(engine.config.topics) { t in Text(t.displayLabel).tag(Optional(t.id)) }
                 }
                 .frame(width: 220)
-                TextField("Search titles and messages", text: $search).textFieldStyle(.roundedBorder)
+                TextField("Search titles and messages", text: $search, prompt: example("Search titles and messages")).textFieldStyle(.roundedBorder)
                 Button("Mark All Read") { model.markRead(HistoryFilter()) }.pdButton(tip: "Nothing counts as unread any more").disabled(engine.unreadCount == 0)
                 Button("Clear…") { confirmClear = true }.pdButton(tip: "Delete these messages from this Mac").disabled(messages.isEmpty)
             }

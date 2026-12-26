@@ -47,7 +47,10 @@ a copy to the clipboard, a shell command, or rules and plugins.
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/settings-topics.png" width="400" alt="Settings: a topic and what happens when a message arrives">
+  <img src="docs/screenshots/settings-topics.png" width="620" alt="Settings: the pages in a sidebar, the list of topics, and what happens when a message arrives on the chosen one">
+</p>
+
+<p align="center">
   <img src="docs/screenshots/history.png" width="400" alt="History window">
 </p>
 

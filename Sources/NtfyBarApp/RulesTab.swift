@@ -4,57 +4,55 @@ import SwiftUI
 
 struct RulesTab: View {
     let engine: Engine
-    @State private var selection: UUID?
-    @State private var draft: Rule?
+    @Bindable var edits: SettingsEdits
     @State private var confirmRemove = false
 
     private var rules: [Rule] { engine.rules.rules }
 
     var body: some View {
         HStack(spacing: 0) {
-            SidebarPane(selection: $selection, onAdd: { draft = Rule(name: "New rule"); selection = nil }, onRemove: { confirmRemove = true },
-                        removeDisabled: selection == nil) {
+            SidebarPane(selection: $edits.ruleId, onAdd: addRule, onRemove: { confirmRemove = true }, removeDisabled: edits.ruleId == nil) {
                 ForEach(rules) { r in
-                    HStack {
+                    HStack(spacing: 6) {
                         Toggle(r.name, isOn: Binding(get: { r.enabled }, set: { on in
                             try? engine.updateRules { rs in
                                 if let i = rs.firstIndex(where: { $0.id == r.id }) { rs[i].enabled = on }
                             }
                         }))
                         .labelsHidden().toggleStyle(.checkbox)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(r.name).font(PDType.titleCalm).foregroundStyle(r.enabled ? Theme.look.ink : Theme.look.secondaryInk).lineLimit(1)
-                            Text(scope(r)).font(PDType.meta).foregroundStyle(Theme.look.secondaryInk).lineLimit(2)
-                        }
+                        SidebarWords(title: r.name, subtitle: scope(r), enabled: r.enabled)
                     }
-                    .padding(.horizontal, PDSpace.inner).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
-                    .pdListSelection(selection == r.id).tag(r.id)
+                    .pdItem(selected: edits.ruleId == r.id, rowHeight: SidebarRow.height).tag(r.id)
                 }
             } extraButtons: {
-                Button { move(-1) } label: { Image(systemName: "arrow.up") }.disabled(selection == nil)
-                    .help("Move Up").accessibilityLabel("Move Up")
-                Button { move(1) } label: { Image(systemName: "arrow.down") }.disabled(selection == nil)
-                    .help("Move Down").accessibilityLabel("Move Down")
+                Button { move(-1) } label: { Image(systemName: "arrow.up").frame(height: 10) }.pdButton(small: true, tip: "Move Up")
+                    .accessibilityLabel("Move Up").disabled(edits.ruleId == nil)
+                Button { move(1) } label: { Image(systemName: "arrow.down").frame(height: 10) }.pdButton(small: true, tip: "Move Down")
+                    .accessibilityLabel("Move Down").disabled(edits.ruleId == nil)
             }
-            Divider()
-            if let draft {
-                RuleEditor(engine: engine, draft: draft) { saved in
-                    self.draft = nil
-                    selection = saved
+            if let new = edits.newRule {
+                RuleEditor(engine: engine, edit: new) { saved in
+                    edits.newRule = nil
+                    edits.ruleId = saved
                 }
                 .id("new")
-            } else if let id = selection, let rule = rules.first(where: { $0.id == id }) {
-                RuleEditor(engine: engine, draft: rule, onRemove: { confirmRemove = true }) { _ in }.id(id)
+            } else if let id = edits.ruleId, let rule = rules.first(where: { $0.id == id }) {
+                RuleEditor(engine: engine, edit: edits.rule(id) { RuleEdit(rule) }, onRemove: { confirmRemove = true }) { _ in }.id(id)
             } else {
                 EmptyPane(icon: "bolt.badge.clock", title: rules.isEmpty ? "No rules" : "Select a rule",
                            text: "Rules are exceptions to a topic's plan: when a message matches, also do something — or do it instead. To change what a topic always does, edit the topic in Topics.")
             }
         }
-        .onAppear { if selection == nil { selection = rules.first?.id } }
+        .onOpen(edits) { if edits.ruleId == nil { edits.ruleId = rules.first?.id } }
         .alert("Remove this rule?", isPresented: $confirmRemove) {
             Button("Remove", role: .destructive) { remove() }
             Button("Cancel", role: .cancel) {}
         }
+    }
+
+    private func addRule() {
+        if edits.newRule == nil { edits.newRule = RuleEdit(Rule(name: "New rule")) }
+        edits.ruleId = nil
     }
 
     /// "Instead · NAS · Monitoring +2": which topics the rule touches, so the top-to-bottom order reads.
@@ -66,13 +64,13 @@ struct RulesTab: View {
     }
 
     private func remove() {
-        guard let id = selection else { return }
+        guard let id = edits.ruleId else { return }
         try? engine.updateRules { $0.removeAll { $0.id == id } }
-        selection = rules.first?.id
+        edits.ruleId = rules.first?.id
     }
 
     private func move(_ delta: Int) {
-        guard let id = selection else { return }
+        guard let id = edits.ruleId else { return }
         try? engine.updateRules { rs in
             guard let i = rs.firstIndex(where: { $0.id == id }), rs.indices.contains(i + delta) else { return }
             rs.swapAt(i, i + delta)
@@ -80,71 +78,75 @@ struct RulesTab: View {
     }
 }
 
+/// A rule being edited: nothing is stored before Save.
+@MainActor @Observable
+final class RuleEdit {
+    var draft: Rule
+    var status = ""
+    init(_ rule: Rule) { draft = rule }
+}
+
 struct RuleEditor: View {
     let engine: Engine
-    @State var draft: Rule
+    @Bindable var edit: RuleEdit
     var onRemove: (() -> Void)? = nil
     let onDone: (UUID?) -> Void
-    @State private var status: String?
 
     var body: some View {
-        EditorPane {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    TextField("Rule name", text: $draft.name).textFieldStyle(.roundedBorder)
-                    PDSection("Topics") {
+        VStack(spacing: 0) {
+            PDPane {
+                PDGroup { PDField("Rule name", text: $edit.draft.name) }
+                PDGroup("Topics") {
+                    PDBlock {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 6) {
-                            Toggle("Any topic", isOn: Binding(get: { draft.topicIds.isEmpty }, set: { if $0 { draft.topicIds = [] } }))
-                                .toggleStyle(.checkbox)
+                            Toggle("Any topic", isOn: Binding(get: { edit.draft.topicIds.isEmpty }, set: { if $0 { edit.draft.topicIds = [] } }))
                             ForEach(engine.config.topics) { t in
                                 Toggle(t.displayLabel, isOn: Binding(
-                                    get: { draft.topicIds.contains(t.id) },
+                                    get: { edit.draft.topicIds.contains(t.id) },
                                     set: { on in
-                                        if on { draft.topicIds.append(t.id) } else { draft.topicIds.removeAll { $0 == t.id } }
+                                        if on { edit.draft.topicIds.append(t.id) } else { edit.draft.topicIds.removeAll { $0 == t.id } }
                                     }))
-                                    .toggleStyle(.checkbox)
                             }
                         }
+                        .toggleStyle(.checkbox)
                     }
-                    StepList(title: "Conditions", kind: .condition, steps: $draft.conditions, engine: engine, matchMode: $draft.matchMode)
-                    PDSection("Then") {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Picker("Then", selection: $draft.skipTopicDefaults) {
-                                Text("Also do the actions below").tag(false)
-                                Text("Instead of the topic's plan").tag(true)
-                            }
-                            .pickerStyle(.segmented).labelsHidden().fixedSize()
-                            Text(draft.skipTopicDefaults
-                                ? "For matching messages the topic's plan (notification, popup, sound, copy, download, command) is skipped; only the actions below run."
-                                : "The topic's plan runs as usual, plus the actions below.")
-                                .font(PDType.meta).foregroundStyle(Theme.look.secondaryInk).fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    StepList(title: "Actions", kind: .action, steps: $draft.actions, engine: engine)
                 }
-                .padding(20)
+                StepList(title: "Conditions", kind: .condition, steps: $edit.draft.conditions, engine: engine, matchMode: $edit.draft.matchMode)
+                PDGroup("Then", caption: edit.draft.skipTopicDefaults
+                    ? "For matching messages the topic's plan (notification, popup, sound, copy, download, command) is skipped; only the actions below run."
+                    : "The topic's plan runs as usual, plus the actions below.") {
+                    PDBlock {
+                        Picker("Then", selection: $edit.draft.skipTopicDefaults) {
+                            Text("Also do the actions below").tag(false)
+                            Text("Instead of the topic's plan").tag(true)
+                        }
+                        .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    }
+                }
+                StepList(title: "Actions", kind: .action, steps: $edit.draft.actions, engine: engine)
             }
-        } leading: {
-            if onRemove != nil { Button("Remove Rule…", role: .destructive) { onRemove?() } }
-            if let status { Text(status).foregroundStyle(Theme.look.secondaryInk).lineLimit(1) }
-        } trailing: {
-            Button("Save", action: save).keyboardShortcut(.defaultAction)
+            PDSaveBar(done: edit.status) {
+                if onRemove != nil {
+                    Button("Remove Rule…", role: .destructive) { onRemove?() }.pdButton(tip: "Delete this rule")
+                }
+                Button("Save", action: save).keyboardShortcut(.defaultAction).pdButton(.filled, tip: "Save this rule (↩)")
+            }
         }
     }
 
     private func save() {
-        var rule = draft
+        var rule = edit.draft
         // The list's checkbox owns "enabled"; don't overwrite it with this editor's older copy.
         rule.enabled = engine.rules.rules.first { $0.id == rule.id }?.enabled ?? true
         try? engine.updateRules { rs in
             if let i = rs.firstIndex(where: { $0.id == rule.id }) { rs[i] = rule } else { rs.append(rule) }
         }
-        status = "Saved"
+        edit.status = "Saved"
         onDone(rule.id)
     }
 }
 
-/// Conditions or actions card (MaccyPlus conditionsBox / actionsBox). Pass `matchMode` for conditions.
+/// Conditions or actions. Pass `matchMode` for conditions.
 struct StepList: View {
     let title: String
     let kind: ProviderKind
@@ -154,35 +156,34 @@ struct StepList: View {
 
     var body: some View {
         let catalog = engine.dispatcher.rules.registry.catalog(kind)
-        PDSection(title) {
-            VStack(alignment: .leading, spacing: 8) {
-                if let matchMode {
+        PDGroup(title) {
+            if let matchMode {
+                PDBlock {
                     Picker("Match", selection: matchMode) {
                         Text("Match ALL conditions").tag(Rule.MatchMode.all)
                         Text("Match ANY condition").tag(Rule.MatchMode.any)
                     }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
-                if steps.isEmpty {
-                    Text(kind == .condition ? "No conditions — this rule never runs. To change what a topic always does, edit its plan in Topics."
-                                            : "No actions yet.")
-                        .foregroundStyle(Theme.look.secondaryInk).fixedSize(horizontal: false, vertical: true)
-                }
-                ForEach($steps) { $step in
-                    StepRow(step: $step, catalog: catalog, engine: engine) { steps.removeAll { $0.id == step.id } }
-                    if kind == .action && step.id != steps.last?.id { Divider() }
-                }
+            }
+            if steps.isEmpty {
+                PDNothing(kind == .condition ? "No conditions — this rule never runs. To change what a topic always does, edit its plan in Topics."
+                                             : "No actions yet.")
+            }
+            ForEach($steps) { $step in
+                StepRow(step: $step, catalog: catalog, engine: engine) { steps.removeAll { $0.id == step.id } }
+            }
+            PDBlock {
                 Button { steps.append(RuleStep(catalog.first?.id ?? "")) } label: {
                     Label(kind == .condition ? "Add condition" : "Add action", systemImage: "plus")
                 }
-                .buttonStyle(.borderless).foregroundStyle(Theme.look.accent)
+                .pdButton(small: true, tip: kind == .condition ? "One more thing to match" : "One more thing to do")
             }
         }
     }
 }
 
-/// Provider picker + ⓘ description popover + trash, params below (MaccyPlus ActionRow: NtfyBar
-/// steps have several labelled params, which don't fit beside the picker).
+/// Provider picker + ⓘ description popover + trash; its params are the lines under it, a little further in.
 struct StepRow: View {
     @Binding var step: RuleStep
     let catalog: [ProviderDescriptor]
@@ -192,7 +193,7 @@ struct StepRow: View {
 
     var body: some View {
         let descriptor = catalog.first { $0.id == step.providerId }
-        VStack(alignment: .leading, spacing: 6) {
+        PDBlock {
             HStack(spacing: 8) {
                 Picker("Step", selection: $step.providerId) {
                     if descriptor == nil {
@@ -202,7 +203,7 @@ struct StepRow: View {
                         Text(d.packageId.map { "\(engine.pluginName($0)) › \(d.name)" } ?? d.name).tag(d.id)
                     }
                 }
-                .labelsHidden().frame(width: 240)
+                .labelsHidden().frame(width: 240, alignment: .leading)
                 .help(descriptor?.description ?? "")
                 if let d = descriptor {
                     Button { showHelp.toggle() } label: { Image(systemName: "info.circle") }
@@ -214,52 +215,39 @@ struct StepRow: View {
                 Button(role: .destructive) { onDelete() } label: { Image(systemName: "trash") }.buttonStyle(.borderless)
                     .help("Delete Step").accessibilityLabel("Delete Step")
             }
-            if let d = descriptor {
-                ForEach(d.params, id: \.key) { ParamField(spec: $0, params: $step.params, engine: engine) }
-            }
+        }
+        if let d = descriptor {
+            ForEach(d.params, id: \.key) { ParamField(spec: $0, params: $step.params, engine: engine).padding(.leading, 16) }
         }
     }
 }
 
+/// One setting of a rule's step or of a topic's plugin card.
 struct ParamField: View {
     let spec: ParamSpec
     @Binding var params: Params
     let engine: Engine
-    /// In a grouped Form (a topic's plugin card) rows already show their label and align the value right.
-    var inForm = false
 
     var body: some View {
         switch spec.kind {
         case .bool:
-            Toggle(spec.label, isOn: Binding(get: { spec.bool(in: params) }, set: { params[spec.key] = .bool($0) }))
+            PDToggle(spec.label, isOn: Binding(get: { spec.bool(in: params) }, set: { params[spec.key] = .bool($0) }))
         case .topic:
-            Picker(spec.label, selection: Binding(get: { params.string(spec.key) ?? "" }, set: { params[spec.key] = .string($0) })) {
+            PDPicker(spec.label, selection: Binding(get: { params.string(spec.key) ?? "" }, set: { params[spec.key] = .string($0) })) {
                 Text("Choose…").tag("")
                 ForEach(engine.config.topics) { t in Text(t.displayLabel).tag(t.id.uuidString) }
             }
-            .fixedSize(horizontal: !inForm, vertical: !inForm)
         case .choice:
-            Picker(spec.label, selection: Binding(get: { params.string(spec.key) ?? spec.choices?.first ?? "" },
-                                                  set: { params[spec.key] = .string($0) })) {
+            PDPicker(spec.label, selection: Binding(get: { params.string(spec.key) ?? spec.choices?.first ?? "" },
+                                                    set: { params[spec.key] = .string($0) })) {
                 ForEach(spec.choices ?? [], id: \.self) { Text($0).tag($0) }
             }
-            .fixedSize(horizontal: !inForm, vertical: !inForm)
         case .number:
-            textRow(Binding(get: { params.string(spec.key) ?? "" },
-                            set: { params[spec.key] = Double($0).map(JSONValue.number) ?? ($0.isEmpty ? nil : .string($0)) }))
+            PDField(spec.label, text: Binding(get: { params.string(spec.key) ?? "" },
+                                              set: { params[spec.key] = Double($0).map(JSONValue.number) ?? ($0.isEmpty ? nil : .string($0)) }),
+                    prompt: spec.placeholder ?? "", width: 80)
         case .text:
-            textRow(Binding(get: { params.string(spec.key) ?? "" }, set: { params[spec.key] = .string($0) }))
-        }
-    }
-
-    @ViewBuilder private func textRow(_ text: Binding<String>) -> some View {
-        if inForm {
-            TextField(spec.label, text: text, prompt: spec.placeholder.map { Text($0) })
-        } else {
-            // Outside a Form a TextField hides its title, so the label is shown explicitly like the pickers'.
-            LabeledContent(spec.label) {
-                TextField(spec.label, text: text, prompt: spec.placeholder.map { Text($0) }).labelsHidden().textFieldStyle(.roundedBorder)
-            }
+            PDField(spec.label, text: Binding(get: { params.string(spec.key) ?? "" }, set: { params[spec.key] = .string($0) }), prompt: spec.placeholder ?? "")
         }
     }
 }

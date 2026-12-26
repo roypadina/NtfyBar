@@ -58,7 +58,7 @@ struct WelcomeView: View {
                 "Add a topic in Settings > Topics, then pick what its messages do: a notification, a popup that stays, a copy to the clipboard, or nothing.")
             row("questionmark.circle", "Icon missing?",
                 "Open NtfyBar again from Applications to get Settings, or check System Settings > Menu Bar.")
-            LaunchAtLoginToggle()
+            PDGroup { LaunchAtLoginToggle() }
             SupportBox()
             HStack {
                 Button("Open Settings", action: onOpenSettings).pdButton(tip: "Add your first topic")
@@ -86,17 +86,11 @@ struct WelcomeView: View {
 /// Quiet Ko-fi box (house style H1): the app's own next step stays the primary button, so this one is quiet.
 struct SupportBox: View {
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Free and open source").font(PDType.title)
-                Text("If NtfyBar saves you time, a coffee on Ko-fi keeps the next one coming.")
-                    .font(PDType.meta).foregroundStyle(Theme.look.secondaryInk).fixedSize(horizontal: false, vertical: true)
+        PDGroup {
+            PDLine("Free and open source", caption: "If NtfyBar saves you time, a coffee on Ko-fi keeps the next one coming.", strong: true) {
+                Link("Support on Ko-fi ☕", destination: NtfyBarApp.koFiURL).pdButton(tip: "Open Ko-fi in the browser")
             }
-            Spacer()
-            Link("Support on Ko-fi ☕", destination: NtfyBarApp.koFiURL).pdButton(tip: "Open Ko-fi in the browser").fixedSize()
         }
-        .padding(12)
-        .pdCard()
     }
 }
 
@@ -105,17 +99,18 @@ struct LaunchAtLoginToggle: View {
     @State private var status = SMAppService.mainApp.status
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Toggle("Open at Login", isOn: Binding(
+        Group {
+            PDToggle("Open at Login", caption: status == .notFound ? "Move NtfyBar to Applications to open it at login." : "", isOn: Binding(
                 get: { status == .enabled },
                 set: { on in
                     try? on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
                     status = SMAppService.mainApp.status
                 }))
             if status == .requiresApproval {
-                Button("Allow in Login Items…") { SMAppService.openSystemSettingsLoginItems() }
-            } else if status == .notFound {
-                Text("Move NtfyBar to Applications to open it at login.").font(.callout).foregroundStyle(Theme.look.secondaryInk)
+                PDBlock {
+                    Button("Allow in Login Items…") { SMAppService.openSystemSettingsLoginItems() }
+                        .pdButton(small: true, tip: "Opens System Settings, where macOS asks for your OK")
+                }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in

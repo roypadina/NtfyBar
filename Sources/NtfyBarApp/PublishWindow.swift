@@ -53,14 +53,14 @@ struct PublishView: View {
                     ForEach(topics) { t in Text(t.displayLabel).tag(Optional(t.id)) }
                 }
                 TextField("Title", text: $title)
-                TextField("Tags", text: $tags, prompt: Text("extra, comma-separated"))
+                TextField("Tags", text: $tags, prompt: example("extra, comma-separated")).multilineTextAlignment(.trailing)
                 Picker("Priority", selection: $priority) {
                     ForEach(1...5, id: \.self) { p in Text("\(p) · \(PopupContent.priorityInfo(p).word)").tag(p) }
                 }
             }
             Section("Message") {
                 TextEditor(text: $message)
-                    .font(.body)
+                    .font(.body).scrollContentBackground(.hidden)
                     .frame(minHeight: 110)
                     .accessibilityLabel("Message")
             }

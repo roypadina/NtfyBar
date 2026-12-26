@@ -58,16 +58,31 @@ enum Renderer {
             let tab = ProcessInfo.processInfo.environment["NTFYBAR_RENDER_TAB"] ?? "topics"
             let topics = model.engine.config.topics
             let topic = ProcessInfo.processInfo.environment["NTFYBAR_RENDER_TOPIC"].flatMap { l in topics.first { $0.label == l } } ?? topics.first
+            let edits = SettingsEdits()
+            edits.topicId = topic?.id
             if tab == "consent", let pkg = model.engine.pluginPackages.first(where: { $0.manifest != nil }) {
                 view = AnyView(ConsentSheet(request: ConsentRequest(kind: .package(pkg)), onAllow: {}, onCancel: {}).background(windowBackground))
+            } else if tab == "welcome" {
+                view = AnyView(WelcomeView(onOpenSettings: {}, onDone: {}))
+            } else if tab == "about-window" {
+                view = AnyView(AboutView())
+            } else if tab == "support" {
+                view = AnyView(SupportPromptView(delivered: 128, actions: 12, since: nil, settled: true))
+            } else if tab == "feedback" {
+                let app = FeedbackApp(name: "NtfyBar", slug: "ntfybar", repo: "roypadina/NtfyBar", compiledEndpoint: "http://127.0.0.1:8787",
+                                      diagnostics: { ["macOS notifications: allowed", "Topics: 3 (3 on)"] }, supporterNote: "")
+                view = AnyView(FeedbackForm(model: FeedbackFormModel(app: app, kind: .bug)).frame(width: 500, height: 500).background(windowBackground))
             } else if tab == "topics-tall", let t = topic {  // the whole editor, unscrolled
-                view = AnyView(TopicEditor(model: model, engine: model.engine, draft: t, isNew: false, onRemove: {}) { _ in }
-                    .frame(width: 680, height: 1700).windowLook())
+                view = AnyView(TopicEditor(model: model, engine: model.engine, edit: TopicEdit(t), onRemove: {}) { _ in }
+                    .frame(width: 523, height: 1700).windowLook())
             } else if tab == "rules-tall", let r = model.engine.rules.rules.first {
-                view = AnyView(RuleEditor(engine: model.engine, draft: r, onRemove: {}) { _ in }.frame(width: 680, height: 1400)
+                view = AnyView(RuleEditor(engine: model.engine, edit: RuleEdit(r), onRemove: {}) { _ in }.frame(width: 523, height: 900)
                     .windowLook())
             } else {
-                view = AnyView((SettingsPane(rawValue: tab) ?? .general).view(model).frame(width: 900, height: 680))
+                // For this process only, never stored.
+                UserDefaults.standard.setVolatileDomain([SettingsRoot.pageKey: tab, "AppleShowScrollBars": "WhenScrolling"], forName: UserDefaults.argumentDomain)
+                edits.plugins.section = ProcessInfo.processInfo.environment["NTFYBAR_RENDER_PLUGINS"] ?? "installed"
+                return write(AnyView(SettingsRoot(model: model, edits: edits)), to: url, settingsWindow: true)
             }
         }
         return write(view, to: url)
@@ -99,11 +114,17 @@ enum Renderer {
     /// A real window paints this behind the tab strip and non-form areas; offscreen they'd be transparent.
     private static let windowBackground = Color(nsColor: .windowBackgroundColor)
 
-    private static func write(_ root: AnyView, to url: URL) -> Bool {
-        let host = NSHostingView(rootView: root)
-        host.frame.size = host.fittingSize
-        let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView = host
+    /// `settingsWindow`: the picture is the whole window, with its title bar.
+    private static func write(_ root: AnyView, to url: URL, settingsWindow: Bool = false) -> Bool {
+        let content = NSHostingView(rootView: settingsWindow ? AnyView(root.environment(\.controlActiveState, .key)) : root)
+        content.frame.size = settingsWindow ? SettingsWindow.size : content.fittingSize
+        let window = FrontWindow(contentRect: content.frame, styleMask: settingsWindow ? [.titled, .closable, .miniaturizable, .fullSizeContentView] : [.titled],
+                                 backing: .buffered, defer: false)
+        window.titlebarAppearsTransparent = settingsWindow
+        window.titleVisibility = settingsWindow ? .hidden : .visible
+        window.contentView = content
+        window.setContentSize(content.frame.size)
+        let host = settingsWindow ? content.superview ?? content : content
         host.layoutSubtreeIfNeeded()
         // Let SwiftUI finish onAppear/state updates before drawing.
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
@@ -118,6 +139,19 @@ enum Renderer {
             FileHandle.standardError.write(Data("NtfyBar: \(error.localizedDescription)\n".utf8))
             return false
         }
+    }
+
+    /// Never on screen, drawn as the front window of the front app: tinted switches, sharp text.
+    private final class FrontWindow: NSWindow {
+        override var isKeyWindow: Bool { true }
+        override var isMainWindow: Bool { true }
+        override var backingScaleFactor: CGFloat { 2 }
+        @objc func _hasActiveAppearance() -> Bool { true }
+        @objc func _hasActiveAppearanceIgnoringKeyFocus() -> Bool { true }
+        @objc func hasKeyAppearance() -> Bool { true }
+        @objc func hasMainAppearance() -> Bool { true }
+        @objc func _hasKeyAppearance() -> Bool { true }
+        @objc func _hasMainAppearance() -> Bool { true }
     }
 
     /// Keeps only the IHDR, PLTE, tRNS, IDAT and IEND chunks.

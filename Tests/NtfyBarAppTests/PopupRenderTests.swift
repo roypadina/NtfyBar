@@ -235,7 +235,7 @@ final class PopupRenderTests: XCTestCase {
         cells = []
         for dark in [false, true] {
             let name = "settings-popup-style-\(dark ? "dark" : "light")"
-            let view = Form { PopupStyleSection(styles: .constant([:])) }.formStyle(.grouped)
+            let view = PopupStyleSection(styles: .constant([:])).padding(20).environment(\.pdTheme, Theme.look)
                 .frame(width: 560, height: 370).background(Color(nsColor: .windowBackgroundColor))
             try Self.png(view, size: CGSize(width: 560, height: 370), name: name, dark: dark, dir: dir)
             cells.append(figure(name, dark: dark, width: 560))

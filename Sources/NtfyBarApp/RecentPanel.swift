@@ -239,7 +239,7 @@ struct RecentPanelView: View {
             HStack(spacing: PDSpace.gap) {
             HStack(spacing: PDSpace.gap) {
                 Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.secondaryInk).accessibilityHidden(true)
-                TextField("Search titles and messages", text: $list.filter.text, prompt: Text("Search titles and messages").foregroundStyle(theme.secondaryInk)).textFieldStyle(.plain).font(PDType.font(13)).focused($focus, equals: .search)
+                TextField("Search titles and messages", text: $list.filter.text, prompt: example("Search titles and messages")).textFieldStyle(.plain).font(PDType.font(13)).focused($focus, equals: .search)
                     .onKeyPress(keys: [.downArrow, .return]) { _ in
                         focus = .list
                         list.move(0)

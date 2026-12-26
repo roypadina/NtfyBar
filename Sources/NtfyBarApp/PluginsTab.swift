@@ -23,37 +23,43 @@ struct ConsentRequest: Identifiable {
     }
 }
 
+/// What the Plugins page shows: a marketplace's list and a running download outlive a look at another page.
+@MainActor @Observable
+final class PluginsEdit {
+    var section = "installed"
+    var consent: ConsentRequest?
+    var available: [(source: String, entry: MarketplaceEntry)] = []
+    var busy = false
+    var status: String?
+    var newMarketplace = ""
+}
+
 struct PluginsTab: View {
     let model: AppModel
     let engine: Engine
-    @State private var section = "installed"
-    @State private var consent: ConsentRequest?
+    @Bindable var edit: PluginsEdit
     @State private var uninstalling: PluginManager.Package?
-    @State private var available: [(source: String, entry: MarketplaceEntry)] = []
-    @State private var busy = false
-    @State private var status: String?
-    @State private var newMarketplace = ""
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Show", selection: $section) {
+            Picker("Show", selection: $edit.section) {
                 Text("Installed").tag("installed")
                 Text("Available").tag("available")
                 Text("Sources").tag("sources")
             }
-            .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 20).padding(.top, 12)
-            if section == "installed" {
-                FormFooter("Cards appear in a topic's Popup › Style; conditions and actions appear in a rule's pickers — after you enable the plugin.")
-                    .padding(.horizontal, 20).padding(.top, 8)
+            .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 10)
+            if edit.section == "installed" {
+                PDCaption("Cards appear in a topic's Popup › Style; conditions and actions appear in a rule's pickers — after you enable the plugin.")
+                    .padding(.horizontal, 24).padding(.bottom, 8)
             }
-            switch section {
+            switch edit.section {
             case "available": availableView
             case "sources": sourcesView
             default: installedView
             }
         }
-        .sheet(item: $consent) { req in
-            ConsentSheet(request: req, onAllow: { allow(req) }, onCancel: { consent = nil })
+        .sheet(item: $edit.consent) { req in
+            ConsentSheet(request: req, onAllow: { allow(req) }, onCancel: { edit.consent = nil })
         }
         .confirmationDialog(uninstalling.map { "Uninstall \($0.manifest?.name ?? $0.id)?" } ?? "Uninstall?",
                             isPresented: Binding(get: { uninstalling != nil }, set: { if !$0 { uninstalling = nil } }),
@@ -76,48 +82,41 @@ struct PluginsTab: View {
     }
 
     private var installedList: some View {
-        Form {
+        PDPane {
             ForEach(engine.pluginPackages) { pkg in
-                Section {
-                    packageHeader(pkg)
+                PDGroup {
+                    PDBlock { packageHeader(pkg) }
                     switch pkg.state {
                     case .needsConsent:
-                        HStack {
-                            Text(pkg.manifest.map { engine.config.plugins.grants[$0.id] == nil ? "Not enabled yet." : "Asks for new permissions." } ?? "")
-                                .foregroundStyle(Theme.look.secondaryInk)
-                            Spacer()
-                            Button("Review and Enable…") { consent = ConsentRequest(kind: .package(pkg)) }
+                        PDLine(pkg.manifest.map { engine.config.plugins.grants[$0.id] == nil ? "Not enabled yet." : "Asks for new permissions." } ?? "") {
+                            Button("Review and Enable…") { edit.consent = ConsentRequest(kind: .package(pkg)) }
+                                .pdButton(small: true, tip: "See what it asks for, then allow it")
                         }
                     case .disabled:
-                        Toggle("Enabled", isOn: Binding(get: { false }, set: { _ in try? engine.setPluginEnabled(pkg.id, true) }))
+                        PDToggle("Enabled", isOn: Binding(get: { false }, set: { _ in try? engine.setPluginEnabled(pkg.id, true) }))
                     case .active:
-                        Toggle("Enabled", isOn: Binding(get: { true }, set: { _ in try? engine.setPluginEnabled(pkg.id, false) }))
-                        if let m = pkg.manifest, !m.grantedPermissions.isEmpty {
+                        PDToggle("Enabled", isOn: Binding(get: { true }, set: { _ in try? engine.setPluginEnabled(pkg.id, false) }))
+                        if let m = pkg.manifest {
                             ForEach(m.grantedPermissions, id: \.self) { p in
-                                Toggle(isOn: Binding(get: { engine.isGranted(pkg.id, p) },
-                                                     set: { try? engine.setPermission(p, pluginId: pkg.id, granted: $0) })) {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(p.consent)
-                                        if let reason = m.permissionReasons?[p.rawValue] {
-                                            Text("Plugin says: \(reason)").font(PDType.small).foregroundStyle(Theme.look.secondaryInk)
-                                        }
-                                    }
-                                }
+                                PDToggle(p.consent, caption: m.permissionReasons?[p.rawValue].map { "Plugin says: \($0)" } ?? "",
+                                         isOn: Binding(get: { engine.isGranted(pkg.id, p) },
+                                                       set: { try? engine.setPermission(p, pluginId: pkg.id, granted: $0) }))
                             }
                         }
                     case .invalid:
                         EmptyView()
                     }
                     ForEach(pkg.errors, id: \.self) { e in
-                        Label(e, systemImage: "exclamationmark.triangle").font(PDType.small).foregroundStyle(Theme.look.tone(pkg.state == .invalid ? .fix : .turn).ink)
+                        PDBlock {
+                            Label(e, systemImage: "exclamationmark.triangle").font(PDType.small).foregroundStyle(Theme.look.tone(pkg.state == .invalid ? .fix : .turn).ink)
+                        }
                     }
                 }
             }
         }
-        .formStyle(.grouped)
     }
 
-    /// MaccyPlus PackageGroupView header: name, version, source pill, unverified pill, Uninstall.
+    /// Name, version, source pill, unverified pill, Uninstall.
     private func packageHeader(_ pkg: PluginManager.Package) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
@@ -128,9 +127,9 @@ struct PluginsTab: View {
                 Spacer()
                 if pkg.source == .installed {
                     Button(role: .destructive) { uninstalling = pkg } label: {
-                        Label("Uninstall", systemImage: "trash").font(PDType.small)
+                        Label("Uninstall", systemImage: "trash")
                     }
-                    .buttonStyle(.borderless)
+                    .pdButton(small: true, tip: "Remove this plugin")
                 }
             }
             if let m = pkg.manifest {
@@ -157,21 +156,21 @@ struct PluginsTab: View {
     // MARK: available
 
     private var availableView: some View {
-        Form {
-            Section {
-                HStack {
-                    Button(busy ? "Loading…" : "Refresh") { refresh() }.disabled(busy)
-                    if busy { ProgressView().controlSize(.small) }
-                    if let status { Text(status).foregroundStyle(Theme.look.secondaryInk).lineLimit(2) }
+        PDPane {
+            PDGroup(caption: "NtfyBar only contacts marketplaces when you press Refresh or Install. Every file is checked against its published SHA-256 before anything is written.") {
+                PDBlock {
+                    HStack(spacing: PDSpace.gap) {
+                        Button(edit.busy ? "Loading…" : "Refresh") { refresh() }.pdButton(small: true, tip: "Ask the marketplaces for their plugins").disabled(edit.busy)
+                        if edit.busy { ProgressView().controlSize(.small) }
+                        if let status = edit.status { Text(status).foregroundStyle(Theme.look.secondaryInk).lineLimit(2) }
+                    }
                 }
-            } footer: {
-                FormFooter("NtfyBar only contacts marketplaces when you press Refresh or Install. Every file is checked against its published SHA-256 before anything is written.")
             }
-            ForEach(available, id: \.entry.id) { item in
-                Section {
+            ForEach(edit.available, id: \.entry.id) { item in
+                PDGroup { PDBlock {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .top, spacing: 6) {
-                            Text(item.entry.name).fontWeight(.medium)
+                            Text(item.entry.name).fontWeight(.semibold)
                             Text(item.entry.version).foregroundStyle(Theme.look.secondaryInk)
                             if item.source != PluginSettings.officialMarketplace {
                                 PDPill("Unverified", symbol: "exclamationmark.shield", role: .turn)
@@ -182,7 +181,8 @@ struct PluginsTab: View {
                             } else if installLabel(item.entry) == "Installed" {
                                 PDPill("Installed", symbol: "checkmark", role: .done)
                             } else {
-                                Button(installLabel(item.entry)) { install(item.entry, from: item.source) }.disabled(busy)
+                                Button(installLabel(item.entry)) { install(item.entry, from: item.source) }
+                                    .pdButton(small: true, tip: "Download it and see what it asks for").disabled(edit.busy)
                             }
                         }
                         Text(item.entry.description).font(PDType.small).foregroundStyle(Theme.look.secondaryInk).lineLimit(2)
@@ -192,10 +192,9 @@ struct PluginsTab: View {
                                                                                            : URL(string: item.source)?.host() ?? item.source))
                             .font(PDType.small).foregroundStyle(Theme.look.secondaryInk)
                     }
-                }
+                } }
             }
         }
-        .formStyle(.grouped)
     }
 
     private func installLabel(_ e: MarketplaceEntry) -> String {
@@ -206,8 +205,8 @@ struct PluginsTab: View {
     }
 
     private func refresh() {
-        busy = true
-        status = nil
+        edit.busy = true
+        edit.status = nil
         let urls = engine.config.plugins.marketplaces
         Task { @MainActor in
             var found: [(String, MarketplaceEntry)] = []
@@ -222,87 +221,91 @@ struct PluginsTab: View {
                     failures.append("Couldn't load \(url.host() ?? text): \(reason)")
                 }
             }
-            available = found
-            status = failures.first.map { $0 + (failures.count > 1 ? " (\(failures.count - 1) more failed)" : "") }
+            edit.available = found
+            edit.status = failures.first.map { $0 + (failures.count > 1 ? " (\(failures.count - 1) more failed)" : "") }
                 ?? "\(found.count) plugin\(found.count == 1 ? "" : "s") available."
-            busy = false
+            edit.busy = false
         }
     }
 
     private func install(_ entry: MarketplaceEntry, from source: String) {
-        busy = true
-        status = "Downloading and verifying \(entry.name)…"
+        edit.busy = true
+        edit.status = "Downloading and verifying \(entry.name)…"
         let version = engine.plugins.appVersion
         Task { @MainActor in
             do {
                 let prepared = try await Marketplace.prepare(entry, marketplaceURL: source, session: EffectPerformer.actionSession,
                                                              appVersion: version)
-                status = nil
-                consent = ConsentRequest(kind: .install(prepared))
+                edit.status = nil
+                edit.consent = ConsentRequest(kind: .install(prepared))
             } catch {
-                status = String(describing: error)
+                edit.status = String(describing: error)
             }
-            busy = false
+            edit.busy = false
         }
     }
 
     private func allow(_ req: ConsentRequest) {
-        consent = nil
+        edit.consent = nil
         do {
             switch req.kind {
             case let .package(pkg): try engine.consent(to: pkg)
             case let .install(prepared): try engine.install(prepared)
             }
-            status = nil
-            section = "installed"
+            edit.status = nil
+            edit.section = "installed"
         } catch {
-            status = error.localizedDescription
+            edit.status = error.localizedDescription
         }
     }
 
     // MARK: sources
 
     private var sourcesView: some View {
-        Form {
-            Section {
+        PDPane {
+            PDGroup("Local folders", caption: "For developing your own plugins: a folder with plugin.json, or a folder of such folders. Local plugins are marked as unverified.") {
                 ForEach(engine.config.plugins.localFolders, id: \.self) { path in
-                    HStack {
-                        Image(systemName: "folder").foregroundStyle(Theme.look.secondaryInk)
-                        Text((path as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.middle)
-                        Spacer()
-                        removeButton { updateFolders { $0.removeAll { $0 == path } } }
+                    PDBlock {
+                        HStack {
+                            Image(systemName: "folder").foregroundStyle(Theme.look.secondaryInk)
+                            Text((path as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.middle)
+                            Spacer()
+                            removeButton { updateFolders { $0.removeAll { $0 == path } } }
+                        }
                     }
                 }
-                HStack {
-                    Button("Add Folder…", action: addFolder)
-                    Button("Reload Plugins") { engine.reloadPlugins() }
+                PDBlock {
+                    HStack(spacing: PDSpace.gap) {
+                        Button("Add Folder…", action: addFolder).pdButton(small: true, tip: "Choose a folder with a plugin in it")
+                        Button("Reload Plugins") { engine.reloadPlugins() }.pdButton(small: true, tip: "Read the plugins' files again")
+                    }
                 }
-            } header: {
-                Text("Local folders")
-            } footer: {
-                FormFooter("For developing your own plugins: a folder with plugin.json, or a folder of such folders. Local plugins are marked as unverified.")
             }
-            Section("Marketplaces") {
+            PDGroup("Marketplaces") {
                 ForEach(engine.config.plugins.marketplaces, id: \.self) { url in
-                    HStack {
-                        Image(systemName: "globe").foregroundStyle(Theme.look.secondaryInk)
-                        Text(url == PluginSettings.officialMarketplace ? "Official (NtfyBar-Plugins)" : url).lineLimit(1).truncationMode(.middle)
-                        if url == PluginSettings.officialMarketplace { PDPill("Official", symbol: "checkmark.seal", role: .news) }
-                        Spacer()
-                        removeButton { try? engine.update { $0.plugins.marketplaces.removeAll { $0 == url } } }
+                    PDBlock {
+                        HStack {
+                            Image(systemName: "globe").foregroundStyle(Theme.look.secondaryInk)
+                            Text(url == PluginSettings.officialMarketplace ? "Official (NtfyBar-Plugins)" : url).lineLimit(1).truncationMode(.middle)
+                            if url == PluginSettings.officialMarketplace { PDPill("Official", symbol: "checkmark.seal", role: .news) }
+                            Spacer()
+                            removeButton { try? engine.update { $0.plugins.marketplaces.removeAll { $0 == url } } }
+                        }
                     }
                 }
-                HStack {
-                    TextField("https://…/marketplace.json", text: $newMarketplace)
-                    Button("Add") {
-                        guard let url = URL(string: newMarketplace), url.scheme == "https", url.host() != nil else { return }
-                        try? engine.update { c in if !c.plugins.marketplaces.contains(url.absoluteString) { c.plugins.marketplaces.append(url.absoluteString) } }
-                        newMarketplace = ""
+                PDBlock {
+                    HStack(spacing: PDSpace.gap) {
+                        TextField("Marketplace address", text: $edit.newMarketplace, prompt: example("https://…/marketplace.json")).labelsHidden().pdField()
+                        Button("Add") {
+                            guard let url = URL(string: edit.newMarketplace), url.scheme == "https", url.host() != nil else { return }
+                            try? engine.update { c in if !c.plugins.marketplaces.contains(url.absoluteString) { c.plugins.marketplaces.append(url.absoluteString) } }
+                            edit.newMarketplace = ""
+                        }
+                        .pdButton(small: true, tip: "Add this marketplace")
                     }
                 }
             }
         }
-        .formStyle(.grouped)
     }
 
     private func removeButton(_ action: @escaping () -> Void) -> some View {

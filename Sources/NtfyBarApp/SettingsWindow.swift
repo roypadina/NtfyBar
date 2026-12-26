@@ -1,7 +1,9 @@
 import AppKit
+import NtfyBarCore
+import PadinaDesignSystem
 import SwiftUI
 
-/// The Settings window's panes, in order. The raw value is what `settingsTab` remembers.
+/// The Settings window's pages, in order. The raw value is what `settingsTab` remembers.
 @MainActor
 enum SettingsPane: String, CaseIterable {
     case general, topics, servers, rules, plugins, about
@@ -19,74 +21,87 @@ enum SettingsPane: String, CaseIterable {
         }
     }
 
-    @ViewBuilder func view(_ model: AppModel) -> some View {
-        Group {
-            switch self {
-            case .general: GeneralTab(model: model, engine: model.engine, notifier: model.notifier)
-            case .topics: TopicsTab(model: model, engine: model.engine)
-            case .servers: ServersTab(engine: model.engine)
-            case .rules: RulesTab(engine: model.engine)
-            case .plugins: PluginsTab(model: model, engine: model.engine)
-            case .about: AboutTab()
-            }
+    @ViewBuilder func view(_ model: AppModel, _ edits: SettingsEdits) -> some View {
+        switch self {
+        case .general: GeneralTab(model: model, engine: model.engine, notifier: model.notifier, edits: edits)
+        case .topics: TopicsTab(model: model, engine: model.engine, edits: edits)
+        case .servers: ServersTab(engine: model.engine, edits: edits)
+        case .rules: RulesTab(engine: model.engine, edits: edits)
+        case .plugins: PluginsTab(model: model, engine: model.engine, edit: edits.plugins)
+        case .about: AboutTab()
         }
-        .frame(minWidth: SettingsWindow.least.width, maxWidth: .infinity, minHeight: SettingsWindow.least.height, maxHeight: .infinity)
-        .windowLook()
     }
 }
 
 /// Own window, not a SwiftUI `Settings` scene: opening that needs a live SwiftUI view, and the bell is AppKit.
-/// `NSTabViewController` keeps the tabs as toolbar icons; a SwiftUI `TabView` in a plain window would draw them inside it.
 @MainActor
 enum SettingsWindow {
-    static let least = NSSize(width: 820, height: 580)
+    static let size = NSSize(width: 940, height: 680)
     private static var window: NSWindow?
+    private static let edits = SettingsEdits()
+
+    static func owns(_ other: Any?) -> Bool { window != nil && other as? NSWindow === window }
 
     static func show(_ pane: SettingsPane? = nil) {
-        if window?.isVisible != true { UsageData.count("settingsOpened") }  // a click on an open window is not an open
-        let w = window ?? make(AppModel.shared)
-        window = w
-        if let pane, let tabs = w.contentViewController as? SettingsTabs { tabs.select(pane) }
-        AccessoryWindows.shared.show(w)
-    }
-
-    static func make(_ model: AppModel) -> NSWindow {
-        let tabs = SettingsTabs()
-        tabs.tabStyle = .toolbar
-        for pane in SettingsPane.allCases {
-            let host = NSHostingController(rootView: pane.view(model))
-            host.sizingOptions = []  // the window keeps the size the user gave it
-            let item = NSTabViewItem(viewController: host)
-            item.identifier = pane.rawValue
-            item.label = pane.label
-            item.image = NSImage(systemSymbolName: pane.symbol, accessibilityDescription: pane.label)
-            tabs.addTabViewItem(item)
+        if let pane { UserDefaults.standard.set(pane.rawValue, forKey: SettingsRoot.pageKey) }  // an open window follows it
+        if window?.isVisible != true {  // a click on an open window is not an open
+            UsageData.count("settingsOpened")
+            edits.opens += 1
         }
-        tabs.select(UserDefaults.standard.string(forKey: SettingsTabs.lastPaneKey).flatMap(SettingsPane.init) ?? .general)  // reopen on the last pane (SET-3)
-        let w = NSWindow(contentViewController: tabs)
-        w.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-        w.title = tabs.tabViewItems[tabs.selectedTabViewItemIndex].label
-        w.isReleasedWhenClosed = false
-        w.contentMinSize = least
-        w.setContentSize(NSSize(width: 900, height: 680))
-        w.center()
-        w.setFrameAutosaveName("SettingsWindow")
-        return w
+        let w = window ?? PDSettingsWindow.make(SettingsRoot(model: .shared, edits: edits), width: size.width, height: size.height,
+                                                resizesWidth: true, autosave: "SettingsWindow")
+        window = w
+        AccessoryWindows.shared.show(w)
     }
 }
 
-/// The title follows the selected pane, and the pane is remembered for the next open.
-final class SettingsTabs: NSTabViewController {
-    static let lastPaneKey = "settingsTab"
+/// The pages in a sidebar; the last one is remembered for the next open (SET-3).
+struct SettingsRoot: View {
+    static let pageKey = "settingsTab"
+    let model: AppModel
+    let edits: SettingsEdits
+    @AppStorage(pageKey) private var pane = SettingsPane.general
 
-    func select(_ pane: SettingsPane) {
-        if let i = tabViewItems.firstIndex(where: { $0.identifier as? String == pane.rawValue }) { selectedTabViewItemIndex = i }
+    var body: some View {
+        PDSettings(SettingsPane.allCases.map { pane in PDSettingsPage(pane.label, symbol: pane.symbol) { pane.view(model, edits) } },
+                   selection: Binding(get: { pane.label }, set: { label in pane = SettingsPane.allCases.first { $0.label == label } ?? .general }))
+            .fontDesign(.rounded)  // the system's own controls too
+            .environment(\.pdTheme, Theme.look)
     }
+}
 
-    override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
-        super.tabView(tabView, didSelect: tabViewItem)
-        guard let tabViewItem, let window = view.window else { return }  // building the tabs selects the first one: not the user's choice
-        window.title = tabViewItem.label
-        UserDefaults.standard.set(tabViewItem.identifier as? String, forKey: Self.lastPaneKey)
+/// What the pages were in the middle of. The sidebar builds a page anew each time it opens; an edit that isn't saved yet must
+/// outlive a look at another page (a new topic needs a server first).
+@MainActor @Observable
+final class SettingsEdits {
+    /// Counts the window's opens: it is kept while closed, so its pages don't appear anew.
+    var opens = 0
+    var topicId: UUID?
+    var serverId: UUID?
+    var ruleId: UUID?
+    var newTopic: TopicEdit?
+    var newServer: ServerEdit?
+    var newRule: RuleEdit?
+    let topic = Kept<TopicEdit>()
+    let server = Kept<ServerEdit>()
+    let rule = Kept<RuleEdit>()
+    let plugins = PluginsEdit()
+
+    /// The edit of the one item that is open: another item starts a new one.
+    final class Kept<Edit> {
+        private var id: UUID?, edit: Edit?
+        func callAsFunction(_ id: UUID, _ make: () -> Edit) -> Edit {
+            if self.id == id, let edit { return edit }
+            let new = make()
+            (self.id, edit) = (id, new)
+            return new
+        }
+    }
+}
+
+extension View {
+    /// When the page appears, and when the window opens again on it.
+    func onOpen(_ edits: SettingsEdits, perform: @escaping () -> Void) -> some View {
+        onAppear(perform: perform).onChange(of: edits.opens) { perform() }
     }
 }
