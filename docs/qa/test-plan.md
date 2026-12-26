@@ -266,13 +266,13 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 
 What a muted topic may and may not do, and when the mute ends.
 
-#### Q-01 | P0 | it | XFAIL-S | A muted topic's command output posts no notification
+#### Q-01 | P0 | it | GUARD | A muted topic's command output posts no notification
 - Status when built: XFAIL-S.
 - Given: a topic muted until turned back on; a rule with Run command (`printf qa-output`, Copy what it prints, notification title `qa {output}`); private pasteboard (H8), notification sink (H9).
 - When: a message of the topic goes through `engine.dispatcher.handle` and the effects through `EffectPerformer.perform`; the test waits until the private pasteboard holds `qa-output`.
 - HARNESS (outside knownBug): the same flow on an unmuted topic posts exactly one notification titled `qa qa-output`; in the muted flow the command ran (the pasteboard is filled).
 - Then: the muted flow posted no notification (sink empty); the output is still copied.
-- Today: `Dispatcher.handle` removes alerts at dispatch only; the command stays (`Effect.isMutable`), and when it finishes `EffectPerformer` posts `res.notification` with no mute check.
+- Was: the output notification was posted for a muted topic; `EffectPerformer` now checks the mute when the command's result arrives.
 - Evidence: `Dispatcher.swift:70`, `Effect.swift:37`, `EffectPerformer.swift:56-60`; CHANGELOG `[Unreleased]`: "no notifications, popups or sounds from it ... its commands still run". The "Command failed" alert is PD-3 and is not asserted.
 - Discriminates: muted with a command that has an output notification (a fix that drops the whole command effect loses the copy; a check at dispatch only still posts).
 

@@ -39,9 +39,7 @@ final class MuteQATests: QACase {
         let quiet = await run("quiet")
         evidence("then-posted.txt", "unmuted: \(loud.titles) copied \(loud.copied)\nmuted: \(quiet.titles) copied \(quiet.copied)")
         XCTAssertTrue(quiet.copied, "the muted topic's command still runs and its output is copied")
-        knownBug("Q-01", "EffectPerformer.swift runCommand onResult posts with no mute check") {
-            XCTAssertEqual(quiet.titles, [], "a muted topic posts no notification")
-        }
+        XCTAssertEqual(quiet.titles, [], "a muted topic posts no notification")
     }
 
     /// Q-03: Until Tomorrow is 8:00 local of the next calendar day, the words name the day, a mute survives a relaunch.

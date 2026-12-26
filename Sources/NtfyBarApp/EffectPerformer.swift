@@ -58,7 +58,9 @@ final class EffectPerformer {
                     guard let self else { return }
                     let res = output.result(of: r, message: m, label: label)
                     if let text = res.copy { copy(text) }
-                    if let note = res.notification { model.notifier.post(m, label: label, silent: false, text: note) }
+                    if let note = res.notification, model.engine.config.topic(m.topicId)?.isMuted(at: Date()) != true {
+                        model.notifier.post(m, label: label, silent: false, text: note)
+                    }
                 } })
             case let .runShortcut(name, m):
                 model.engine.runShortcut(name: name, message: m) { [weak model] reason in
