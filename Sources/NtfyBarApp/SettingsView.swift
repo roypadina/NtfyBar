@@ -1,4 +1,5 @@
 import NtfyBarCore
+import PadinaDesignSystem
 import SwiftUI
 import UserNotifications
 
@@ -11,18 +12,19 @@ struct SettingsView: View {
     var body: some View {
         TabView(selection: $tab) {
             GeneralTab(model: model, engine: engine, notifier: model.notifier)
-                .tabItem { Label("General", systemImage: "gearshape") }.tag("general")
+                .background(Theme.look.window).tabItem { Label("General", systemImage: "gearshape") }.tag("general")
             TopicsTab(model: model, engine: engine)
-                .tabItem { Label("Topics", systemImage: "bell.badge") }.tag("topics")
+                .background(Theme.look.window).tabItem { Label("Topics", systemImage: "bell.badge") }.tag("topics")
             ServersTab(engine: engine)
-                .tabItem { Label("Servers", systemImage: "server.rack") }.tag("servers")
+                .background(Theme.look.window).tabItem { Label("Servers", systemImage: "server.rack") }.tag("servers")
             RulesTab(engine: engine)
-                .tabItem { Label("Rules", systemImage: "bolt") }.tag("rules")
+                .background(Theme.look.window).tabItem { Label("Rules", systemImage: "bolt") }.tag("rules")
             PluginsTab(model: model, engine: engine)
-                .tabItem { Label("Plugins", systemImage: "puzzlepiece.extension") }.tag("plugins")
+                .background(Theme.look.window).tabItem { Label("Plugins", systemImage: "puzzlepiece.extension") }.tag("plugins")
             AboutTab()
-                .tabItem { Label("About", systemImage: "info.circle") }.tag("about")
+                .background(Theme.look.window).tabItem { Label("About", systemImage: "info.circle") }.tag("about")
         }
+        .windowLook()
         .frame(minWidth: 820, idealWidth: 900, minHeight: 640, idealHeight: 720)
         .onAppear { if let initialTab { tab = initialTab } }
     }
@@ -67,7 +69,7 @@ struct GeneralTab: View {
                     if let until = engine.config.pausedUntil, until > Date() {
                         HStack {
                             Text(until == .distantFuture ? "Until resumed" : "Until \(until.formatted(date: .omitted, time: .shortened))")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.look.secondaryInk)
                             Button("Resume") { model.pause(until: nil) }
                         }
                     } else {
@@ -89,14 +91,14 @@ struct GeneralTab: View {
                     HStack(spacing: 6) {
                         TextField("Start", text: $start, prompt: Text("20:00")).labelsHidden().textFieldStyle(.roundedBorder)
                             .frame(width: 64).multilineTextAlignment(.center)
-                        Text("to").foregroundStyle(.secondary)
+                        Text("to").foregroundStyle(Theme.look.secondaryInk)
                         TextField("End", text: $end, prompt: Text("09:00")).labelsHidden().textFieldStyle(.roundedBorder)
                             .frame(width: 64).multilineTextAlignment(.center)
                     }
                 }
                 if !validTimes {
                     Label("Use 24-hour HH:MM, for example 20:00. Not saved yet.", systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(Theme.warning)
+                        .foregroundStyle(Theme.look.tone(.fix).ink)
                 }
                 Picker("Highest priority during quiet hours", selection: configBinding(engine, \.quietHours.maxPriority)) {
                     ForEach(1...5, id: \.self) { p in Text(PopupContent.priorityInfo(p).word).tag(p) }
@@ -155,12 +157,12 @@ struct GeneralTab: View {
 
     @ViewBuilder private var permissionStatus: some View {
         if !notifier.isAvailable {
-            Text("Unavailable (not running as an app bundle)").foregroundStyle(.secondary)
+            Text("Unavailable (not running as an app bundle)").foregroundStyle(Theme.look.secondaryInk)
         } else {
             switch notifier.authorization {
-            case .authorized, .provisional: Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-            case .denied: Label("Off", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            default: Text("Not decided yet").foregroundStyle(.secondary)
+            case .authorized, .provisional: Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.look.tone(.ready).ink)
+            case .denied: Label("Off", systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.look.tone(.turn).ink)
+            default: Text("Not decided yet").foregroundStyle(Theme.look.secondaryInk)
             }
         }
     }
@@ -178,7 +180,8 @@ struct ServersTab: View {
                         removeDisabled: selection == nil || engine.config.topics.contains { $0.serverId == selection },
                         removeHelp: "A server still used by a topic can't be removed") {
                 ForEach(engine.config.servers) { s in
-                    SidebarRow(title: ServerConfig.validatedURL(s.url)?.host() ?? "Invalid URL", subtitle: authKind(s.auth)).tag(s.id)
+                    SidebarRow(icon: "server.rack", title: ServerConfig.validatedURL(s.url)?.host() ?? "Invalid URL", subtitle: authKind(s.auth))
+                        .pdListSelection(selection == s.id).tag(s.id)
                 }
             } extraButtons: { EmptyView() }
             Divider()
@@ -191,7 +194,7 @@ struct ServersTab: View {
             } else if let id = selection, let server = engine.config.server(id) {
                 ServerEditor(engine: engine, draft: server, isNew: false, onRemove: { confirmRemove = true }) { _ in }.id(id)
             } else {
-                EmptyState(icon: "server.rack", title: "Select a server", caption: "Add your own ntfy server with +. ntfy.sh is built in.")
+                EmptyPane(icon: "server.rack", title: "Select a server", text: "Add your own ntfy server with +. ntfy.sh is built in.")
             }
         }
         .onAppear { if selection == nil { selection = engine.config.servers.first?.id } }
@@ -248,7 +251,7 @@ struct ServerEditor: View {
                     }
                     if authType != "none", draft.url.lowercased().hasPrefix("http://") {
                         Label("Plain http sends these credentials unencrypted.", systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Theme.look.tone(.turn).ink)
                     }
                 } header: {
                     Text("Server")
@@ -265,7 +268,7 @@ struct ServerEditor: View {
                     .help(inUse ? "Remove or move its topics first" : "")
             }
         } trailing: {
-            if let error { Text(error).foregroundStyle(.red).lineLimit(1) }
+            if let error { Text(error).foregroundStyle(Theme.look.tone(.fix).ink).lineLimit(1) }
             Button("Save", action: save).keyboardShortcut(.defaultAction)
         }
         .onAppear {
@@ -299,18 +302,18 @@ struct AboutTab: View {
     var body: some View {
         VStack(spacing: 10) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64).accessibilityHidden(true)
-            Text("NtfyBar").font(.title2.bold())
+            Text("NtfyBar").font(PDType.sentence).foregroundStyle(Theme.look.ink)
             Text("Version \(info["CFBundleShortVersionString"] as? String ?? "dev") (\(info["CFBundleVersion"] as? String ?? "dev"))")
-                .foregroundStyle(.secondary)
-            Button("Check for Updates…") { Updates.check() }
+                .foregroundStyle(Theme.look.secondaryInk)
+            Button("Check for Updates…") { Updates.check() }.pdButton(tip: "Look for a newer version")
             HStack {
-                Button("About NtfyBar…") { AboutWindow.show() }
-                Button("Welcome Guide…") { WelcomeWindow.show() }
+                Button("About NtfyBar…") { AboutWindow.show() }.pdButton(tip: "Who made it, and links")
+                Button("Welcome Guide…") { WelcomeWindow.show() }.pdButton(tip: "The first-launch window again")
                 Button("NtfyBar Guide") { GuideWindow.showTour() }
-                    .help("A short tour of topics, popups, shortcuts, rules and History")
-                Button("Support on Ko-fi ☕") { NSWorkspace.shared.open(NtfyBarApp.koFiURL) }.buttonStyle(.borderedProminent)
+                    .pdButton(tip: "A short tour of topics, popups, shortcuts, rules and History")
+                Button("Support on Ko-fi ☕") { NSWorkspace.shared.open(NtfyBarApp.koFiURL) }.pdButton(.filled, tip: "Open Ko-fi in the browser")
             }
-            .controlSize(.large).padding(.top, 4)
+            .padding(.top, 4)
         }
         .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -355,7 +358,7 @@ struct PopupStyleSection: View {
         } header: {
             Text("Popup style")
         } footer: {
-            FormFooter("Thread gathers messages in one panel of chat bubbles, grouped by topic. Hairline is a flat card. Capsule is a one-line pill and Island a dark tab under the menu bar; both stay small until you point at or click them. Several popups at once share one panel, a row each: click a row to open it, or set Messages in a group to Always expanded. Popups without a priority, like a plugin's, follow their colour: warning counts as High, critical as Urgent.")
+            FormFooter("Thread gathers messages in one panel of chat bubbles, grouped by topic. Hairline is a flat card. Capsule is a one-line pill and Island a small tab under the menu bar; both stay small until you point at or click them. Several popups at once share one panel, a row each: click a row to open it, or set Messages in a group to Always expanded. Popups without a priority, like a plugin's, follow their colour: warning counts as High, critical as Urgent.")
         }
     }
 

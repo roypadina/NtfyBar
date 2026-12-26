@@ -6,6 +6,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- A new look, shared with the author's other menu-bar apps: soft colours in light and dark, rounded type, the priority as a filled pill on every pop-up, and each message of a group on its own card. Island is still a small tab under the menu bar, now in those colours instead of black. Pop-ups keep their size, their buttons and their settings; History, Settings, Publish, Welcome and About match.
+
 ## [1.15.3] - 2026-12-25
 
 ### Fixed

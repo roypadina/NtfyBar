@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import NtfyBarCore
+import PadinaDesignSystem
 import SwiftUI
 
 /// The popup kit's shape enum (PopupStyles.swift) is the one stored in the config.
@@ -120,6 +121,7 @@ enum PopupPanel {
         let isPreview: Bool
         let panel: NSPanel
         let feed: PopupFeed
+        let floats: PDFloatPanels  // tooltips: the panel is rarely key, where the system shows none
         let visible: CGRect
         let top: CGFloat
         let atMenuBar: Bool  // top is the menu bar (started as an Island)
@@ -192,13 +194,15 @@ enum PopupPanel {
         let feed = PopupFeed([state])
         feed.alwaysExpanded = groupRows() == .alwaysExpanded
         let panel = makePanel(style: style)
+        let floats = PDFloatPanels(theme: Theme.look)
         feed.raise = { [weak panel] in panel?.orderFrontRegardless() }
         feed.observers = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map { name in
             NotificationCenter.default.addObserver(forName: name, object: panel, queue: .main) { [weak feed] note in
                 MainActor.assumeIsolated { feed?.isKey = note.name == NSWindow.didBecomeKeyNotification }
             }
         }
-        panel.contentView = NSHostingView(rootView: PopupView(feed: feed, perform: perform, relayout: { relayout() }))
+        panel.contentView = NSHostingView(rootView: PopupView(feed: feed, perform: perform, relayout: { relayout() })
+            .environment(\.pdFloats, floats.floats))
         let visible = screen.visibleFrame
         let menuBarBottom = min(visible.maxY, screen.frame.maxY - screen.safeAreaInsets.top)
         var column = content.position
@@ -208,7 +212,7 @@ enum PopupPanel {
             let other = PopupSettings.Position.allCases.first { c in !active.contains { $0.column == c } }
             if let other { column = other } else { top = taken.panel.frame.minY - gap }
         }
-        let entry = Entry(column: column, isPreview: isPreview, panel: panel, feed: feed, visible: visible, top: top,
+        let entry = Entry(column: column, isPreview: isPreview, panel: panel, feed: feed, floats: floats, visible: visible, top: top,
                           atMenuBar: top == menuBarBottom)
         active.append(entry)
         update(active.count - 1, animated: false)
@@ -217,6 +221,7 @@ enum PopupPanel {
         panel.alphaValue = 0
         panel.setFrame(reduce ? final : final.offsetBy(dx: 0, dy: 14), display: false)
         panel.orderFrontRegardless()
+        floats.attach(panel)
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = reduce ? 0.12 : 0.28
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -323,6 +328,7 @@ enum PopupPanel {
         entry.feed.items.forEach { $0.timer?.cancel() }
         entry.feed.observers.forEach(NotificationCenter.default.removeObserver)
         let panel = entry.panel
+        entry.floats.detach(panel)
         let finish = {
             // close, not orderOut: a hidden panel keeps rendering forever (MeetAlert CPU leak)
             panel.contentView = nil
@@ -395,24 +401,24 @@ struct PopupView: View {
     let perform: PopupPanel.Perform
     let relayout: () -> Void
     var forceOpen = false    // renders and Guide pictures: draw Capsule/Island open without hover or focus
-    var forceOpaque = false  // renders of the Increase Contrast look
+    var forceContrast = false  // renders of the Increase Contrast look
 
-    @Environment(\.popupTheme) private var theme
+    private let theme = Theme.look
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(feed: PopupFeed, perform: @escaping PopupPanel.Perform, relayout: @escaping () -> Void,
-         forceOpen: Bool = false, forceOpaque: Bool = false) {
+         forceOpen: Bool = false, forceContrast: Bool = false) {
         self.feed = feed
         self.perform = perform
         self.relayout = relayout
         self.forceOpen = forceOpen
-        self.forceOpaque = forceOpaque
+        self.forceContrast = forceContrast
     }
 
     /// One message on its own (renders, Guide, demo).
     init(state: PopupState, perform: @escaping PopupPanel.Perform = { _, _ in }, relayout: @escaping () -> Void = {},
-         forceOpen: Bool = false, forceOpaque: Bool = false) {
-        self.init(feed: PopupFeed([state]), perform: perform, relayout: relayout, forceOpen: forceOpen, forceOpaque: forceOpaque)
+         forceOpen: Bool = false, forceContrast: Bool = false) {
+        self.init(feed: PopupFeed([state]), perform: perform, relayout: relayout, forceOpen: forceOpen, forceContrast: forceContrast)
     }
 
     private var style: AlertStyle { feed.style }
@@ -421,7 +427,7 @@ struct PopupView: View {
     }
 
     var body: some View {
-        PopupCardView(shape: style, cards: feed.items.map(card), open: open, attached: feed.attached, forceOpaque: forceOpaque,
+        PopupCardView(shape: style, cards: feed.items.map(card), open: open, attached: feed.attached, forceContrast: forceContrast,
                       onHover: { inside in
                           feed.hovering = inside
                           if inside { feed.raise() }
@@ -429,6 +435,7 @@ struct PopupView: View {
                       onClose: closeAll, block: feed.mode == .block ? Self.block(feed) : nil) { i, signal in
             if feed.items.indices.contains(i) { details(feed.items[i], signal: signal) }
         }
+        .environment(\.pdTheme, theme)
         // Every link in the body goes through the same gate as every other open.
         .environment(\.openURL, OpenURLAction { url in
             if SafeOpen.isAllowed(url) { NSWorkspace.shared.open(url) }
@@ -519,18 +526,18 @@ struct PopupView: View {
             ForEach(Array(c.blocks.enumerated()), id: \.offset) { _, block in blockView(block, state: state, signal: signal) }
             if !c.tags.isEmpty {
                 HStack(spacing: 4) {
-                    ForEach(Array(c.tags.enumerated()), id: \.offset) { _, tag in  // Pill's caption2 is under the popup's 11 pt minimum
-                        Text(tag).font(theme.smallFont).foregroundStyle(theme.secondaryInk)
+                    ForEach(Array(c.tags.enumerated()), id: \.offset) { _, tag in  // 11 pt minimum
+                        Text(tag).font(PDType.small).foregroundStyle(theme.secondaryInk)
                             .padding(.horizontal, 6).padding(.vertical, 1)
-                            .background(theme.softFill.opacity(0.08), in: Capsule())
+                            .background(Capsule().fill(theme.stroke))
                     }
                 }
             }
             if let attachment = c.attachment {
                 if let url = attachment.url {
-                    Link(destination: url) { Label(attachment.label, systemImage: "paperclip").foregroundStyle(theme.link) }.font(theme.metaFont)
+                    Link(destination: url) { Label(attachment.label, systemImage: "paperclip").foregroundStyle(theme.accent) }.font(PDType.meta)
                 } else {
-                    Label(attachment.label, systemImage: "paperclip").font(theme.metaFont).foregroundStyle(theme.secondaryInk)
+                    Label(attachment.label, systemImage: "paperclip").font(PDType.meta).foregroundStyle(theme.secondaryInk)
                 }
             }
         }
@@ -544,12 +551,12 @@ struct PopupView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Group {
                     if markdown, let md = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
-                        Text(Self.linked(md, theme.link))
+                        Text(Self.linked(md, theme.accent))
                     } else {
                         Text(verbatim: text)
                     }
                 }
-                .font(theme.bodyFont)
+                .font(PDType.font(13, .regular))
                 .foregroundStyle(theme.ink)
                 .lineLimit(state.expanded ? nil : 8)
                 .fixedSize(horizontal: false, vertical: true)
@@ -559,47 +566,36 @@ struct PopupView: View {
                         state.expanded.toggle()
                         DispatchQueue.main.async { relayout() }
                     }
-                    .buttonStyle(.plain).font(theme.metaFont).foregroundStyle(theme.link)
+                    .buttonStyle(.plain).font(PDType.meta).foregroundStyle(theme.accent)
                 }
             }
         case let .keyValue(rows):
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 3) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                     GridRow {
-                        Text(row.key).font(theme.metaFont).foregroundStyle(theme.secondaryInk)
-                        Text(row.value).font(theme.bodyFont).foregroundStyle(theme.ink).textSelection(.enabled)
+                        Text(row.key).font(PDType.meta).foregroundStyle(theme.secondaryInk)
+                        Text(row.value).font(PDType.font(13, .regular)).foregroundStyle(theme.ink).textSelection(.enabled)
                     }
                 }
             }
         case let .progress(value, label):
             VStack(alignment: .leading, spacing: 3) {
                 ProgressView(value: min(max(value, 0), 1)).tint(signal)
-                if let label { Text(label).font(theme.metaFont).foregroundStyle(theme.secondaryInk) }
+                if let label { Text(label).font(PDType.meta).foregroundStyle(theme.secondaryInk) }
             }
         case let .badge(text):
-            Text(text).font(theme.badgeFont).foregroundStyle(theme.ink).padding(.horizontal, 8).padding(.vertical, 3)
+            Text(text).font(PDType.font(12, .semibold)).foregroundStyle(theme.ink).padding(.horizontal, 8).padding(.vertical, 3)
                 .background(Capsule().fill(signal.opacity(0.18)))
         }
     }
 }
 
 extension PopupView {
-    /// Links drawn in the theme's link colour (Text ignores .tint for them on macOS).
+    /// Links drawn in the accent (Text ignores .tint for them on macOS).
     static func linked(_ text: AttributedString, _ color: Color) -> AttributedString {
         var text = text
         for run in text.runs where run.link != nil { text[run.range].foregroundColor = color }
         return text
-    }
-}
-
-extension PopupContent.Accent {
-    var level: PopupLevel {
-        switch self {
-        case .info: .info
-        case .success: .success
-        case .warning: .warning
-        case .critical: .critical
-        }
     }
 }
 

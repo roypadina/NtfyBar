@@ -1,3 +1,4 @@
+import PadinaDesignSystem
 import SwiftUI
 
 /// Master list for the Topics, Servers and Rules tabs (MaccyPlus ActionsSettingsPane sidebar):
@@ -14,6 +15,7 @@ struct SidebarPane<Rows: View, Extra: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             List(selection: $selection) { rows() }
+                .listStyle(.plain).contentMargins(.vertical, 6, for: .scrollContent)
             Divider()
             HStack(spacing: 4) {
                 Button(action: onAdd) { Image(systemName: "plus") }.help("Add").accessibilityLabel("Add")
@@ -28,22 +30,24 @@ struct SidebarPane<Rows: View, Extra: View>: View {
     }
 }
 
-/// Sidebar row: enabled dot, title, optional caption.
+/// Sidebar row: its circle (grey and struck through while off), title, caption.
 struct SidebarRow: View {
     var enabled = true
+    let icon: String
     let title: String
-    var subtitle: String?
+    let subtitle: String
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: enabled ? "circle.fill" : "circle").font(.system(size: 7))
-                .foregroundStyle(enabled ? Color.accentColor : .secondary)
-                .accessibilityLabel(enabled ? "Enabled" : "Disabled")
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).lineLimit(1)
-                if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-            }
-        }
+        PDListRow(content, placeLines: 2)
+    }
+
+    private var content: PDRowContent {
+        var row = PDRowContent(title, role: enabled ? .news : .quiet, kind: PDKind("State", icon: PDIcon(icon)))
+        row.place = subtitle
+        row.dimmed = !enabled
+        row.stateSentence = enabled ? "Enabled" : "Disabled"
+        row.spoken = [enabled ? "Enabled" : "Disabled", title, subtitle].joined(separator: ", ")
+        return row
     }
 }
 
@@ -63,46 +67,14 @@ struct EditorPane<Content: View, Leading: View, Trailing: View>: View {
     }
 }
 
-/// Capsule label (MaccyPlus / Agents Monitor badges). No tint = neutral grey.
-struct Pill: View {
-    let text: String
-    var tint: Color?
-    var icon: String?
-
-    init(_ text: String, tint: Color? = nil, icon: String? = nil) {
-        self.text = text
-        self.tint = tint
-        self.icon = icon
-    }
-
-    var body: some View {
-        HStack(spacing: 3) {
-            if let icon { Image(systemName: icon).font(.system(size: 9, weight: .bold)) }
-            Text(text)
-        }
-        .font(.caption2).fontWeight(tint == nil ? .regular : .semibold)
-        .padding(.horizontal, 6).padding(.vertical, 1)
-        .background((tint ?? Color.secondary).opacity(tint == nil ? 0.15 : 0.18), in: Capsule())
-        .foregroundStyle(tint ?? Color.secondary)
-    }
-}
-
-/// Centred icon + title + caption for an empty list or detail pane.
-struct EmptyState: View {
+/// `PDEmpty` in the middle of an empty list or detail pane.
+struct EmptyPane: View {
     let icon: String
     let title: String
-    var caption: String?
+    let text: String
 
     var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: icon).font(.largeTitle).foregroundStyle(.secondary)
-            Text(title).foregroundStyle(.secondary)
-            if let caption {
-                Text(caption).font(.caption).foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center).frame(maxWidth: 320)
-            }
-        }
-        .padding().frame(maxWidth: .infinity, maxHeight: .infinity)
+        PDEmpty(title, text: text, icon: PDIcon(icon), role: .news).padding(.horizontal).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -118,7 +90,7 @@ struct FormFooter: View {
     }
 
     var body: some View {
-        Text(text).font(.subheadline).foregroundStyle(warning ? Theme.warning : Color.secondary)
+        Text(text).font(PDType.small).foregroundStyle(warning ? Theme.look.tone(.fix).ink : Theme.look.secondaryInk)
             .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
     }
 }

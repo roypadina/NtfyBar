@@ -1,5 +1,6 @@
 import AppKit
 import NtfyBarCore
+import PadinaDesignSystem
 import SwiftUI
 import XCTest
 @testable import NtfyBarApp
@@ -18,8 +19,8 @@ final class PopupRenderTests: XCTestCase {
 
     @discardableResult
     static func png<V: View>(_ view: V, size: CGSize? = nil, name: String, dark: Bool, dir: URL, settle: TimeInterval = 0.05) throws -> (NSBitmapImageRep, CGSize) {
-        if PopupSourceTag.iconOverride == nil {  // the test runner has no app icon: show NtfyBar's
-            PopupSourceTag.iconOverride = NSImage(contentsOf: repo.appendingPathComponent("Assets/icons/AppIcon.icns"))
+        if PDApp.icon == nil {  // the test runner has no app icon: show NtfyBar's
+            PDApp.icon = NSImage(contentsOf: repo.appendingPathComponent("Assets/icons/AppIcon.icns"))
         }
         let host = NSHostingView(rootView: view)
         let size = size ?? host.fittingSize
@@ -92,17 +93,16 @@ final class PopupRenderTests: XCTestCase {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["RENDER_STYLES"] == "1", "dev-only")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         var html: [String] = []
-        func popup(_ content: PopupContent, _ style: AlertStyle, open: Bool, attached: Bool = true, opaque: Bool = false,
-                   theme: PopupTheme = .nativeGlass, setup: (PopupState) -> Void = { _ in }) -> some View {
-            feed([content], style, open: open, attached: attached, opaque: opaque, theme: theme, setup: setup)
+        func popup(_ content: PopupContent, _ style: AlertStyle, open: Bool, attached: Bool = true, contrast: Bool = false,
+                   setup: (PopupState) -> Void = { _ in }) -> some View {
+            feed([content], style, open: open, attached: attached, contrast: contrast, setup: setup)
         }
-        func feed(_ contents: [PopupContent], _ style: AlertStyle, open: Bool, attached: Bool = true, opaque: Bool = false,
-                  theme: PopupTheme = .nativeGlass, setup: (PopupState) -> Void = { _ in }) -> some View {
+        func feed(_ contents: [PopupContent], _ style: AlertStyle, open: Bool, attached: Bool = true, contrast: Bool = false,
+                  setup: (PopupState) -> Void = { _ in }) -> some View {
             let feed = PopupFeed(contents.map { PopupState($0, style: style) })
             feed.attached = attached
             feed.items.forEach(setup)
-            return PopupView(feed: feed, perform: { _, _ in }, relayout: {}, forceOpen: open, forceOpaque: opaque)
-                .environment(\.popupTheme, theme)
+            return PopupView(feed: feed, perform: { _, _ in }, relayout: {}, forceOpen: open, forceContrast: contrast)
         }
         func render(_ view: some View, _ name: String, dark: Bool, caption: String? = nil) throws -> (NSBitmapImageRep, CGSize) {
             let out = try Self.png(view, name: name, dark: dark, dir: dir)
@@ -121,15 +121,14 @@ final class PopupRenderTests: XCTestCase {
         html.append("<h2>A. Default ladder, as each popup first appears</h2><div class=\"row\">\(cells.joined())</div>")
 
         // B. Every style × case; compact styles closed (c) and open (x). Guard: the closed popup paints nothing outside its shape.
-        html.append("<h2>B. Every style × case × theme</h2>")
-        for theme in PopupTheme.all {
+        html.append("<h2>B. Every style × case</h2>")
         for style in AlertStyle.allCases {
             for u in PopupUrgency.allCases {
                 cells = []
                 for form in style.collapsed == nil ? ["x"] : ["c", "x"] {
                     for dark in [false, true] {
-                        let name = "\(theme.id == "nativeGlass" ? "" : theme.id + "-")\(style.rawValue)-\(u.rawValue)-\(form)-\(dark ? "dark" : "light")"
-                        let (rep, size) = try render(popup(PopupFixtures.content(u), style, open: form == "x", theme: theme), name, dark: dark)
+                        let name = "\(style.rawValue)-\(u.rawValue)-\(form)-\(dark ? "dark" : "light")"
+                        let (rep, size) = try render(popup(PopupFixtures.content(u), style, open: form == "x"), name, dark: dark)
                         if form == "c", let collapsed = style.collapsed {
                             let probe = style == .island ? CGPoint(x: style.inset + 10, y: collapsed.height + 50)
                                                          : CGPoint(x: size.width / 2, y: collapsed.height + 50)
@@ -140,26 +139,23 @@ final class PopupRenderTests: XCTestCase {
                         cells.append(figure(name, dark: dark, width: size.width))
                     }
                 }
-                html.append("<h3>\(theme.name) · \(style.rawValue) · \(u.rawValue)</h3><div class=\"row\">\(cells.joined())</div>")
+                html.append("<h3>\(style.rawValue) · \(u.rawValue)</h3><div class=\"row\">\(cells.joined())</div>")
             }
-        }
         }
 
         // T. Thread: a chatty topic's feed, and a long one that scrolls (pinned to the newest).
         cells = []
-        for theme in PopupTheme.all {
-            for dark in [false, true] {
-                let long = (0..<9).map { i -> PopupContent in
-                    var c = PopupFixtures.thread()[i % 3]
-                    c.key = "long-\(i)"
-                    return c
-                }
-                for (label, contents) in [("feed", PopupFixtures.thread()), ("scroll", long)] {
-                    let name = "\(theme.id == "nativeGlass" ? "" : theme.id + "-")thread-\(label)-\(dark ? "dark" : "light")"
-                    let (_, size) = try render(feed(contents, .thread, open: true, theme: theme), name, dark: dark)
-                    XCTAssertLessThanOrEqual(size.height, AlertStyle.threadMaxHeight + 1, name)
-                    cells.append(figure(name, dark: dark, width: size.width))
-                }
+        for dark in [false, true] {
+            let long = (0..<9).map { i -> PopupContent in
+                var c = PopupFixtures.thread()[i % 3]
+                c.key = "long-\(i)"
+                return c
+            }
+            for (label, contents) in [("feed", PopupFixtures.thread()), ("scroll", long)] {
+                let name = "thread-\(label)-\(dark ? "dark" : "light")"
+                let (_, size) = try render(feed(contents, .thread, open: true), name, dark: dark)
+                XCTAssertLessThanOrEqual(size.height, AlertStyle.threadMaxHeight + 1, name)
+                cells.append(figure(name, dark: dark, width: size.width))
             }
         }
         html.append("<h2>T. Thread</h2><div class=\"row\">\(cells.joined())</div>")
@@ -218,24 +214,22 @@ final class PopupRenderTests: XCTestCase {
         for dark in [false, true] {
             let f = PopupFeed(group.prefix(3).map { PopupState($0) })
             let name = "block-hc-\(dark ? "dark" : "light")"
-            let (_, size) = try render(PopupView(feed: f, perform: { _, _ in }, relayout: {}, forceOpaque: true), name, dark: dark)
+            let (_, size) = try render(PopupView(feed: f, perform: { _, _ in }, relayout: {}, forceContrast: true), name, dark: dark)
             cells.append(figure(name, dark: dark, width: size.width))
         }
         html.append("<h2>E. Group block: 2, 4 with one open, 7 (+2 more), 7 always expanded, rows + Thread, Increase Contrast</h2><div class=\"row\">\(cells.joined())</div>")
 
-        // F. The Increase Contrast / Reduce Transparency look.
+        // F. The Increase Contrast look.
         cells = []
-        for theme in PopupTheme.all {
         for style in AlertStyle.allCases {
             for dark in [false, true] {
-                let name = "\(theme.id == "nativeGlass" ? "" : theme.id + "-")hc-\(style.rawValue)-\(dark ? "dark" : "light")"
+                let name = "hc-\(style.rawValue)-\(dark ? "dark" : "light")"
                 let contents = style == .thread ? PopupFixtures.thread() : [PopupFixtures.content(.urgent)]
-                let (_, size) = try render(feed(contents, style, open: true, opaque: true, theme: theme), name, dark: dark)
+                let (_, size) = try render(feed(contents, style, open: true, contrast: true), name, dark: dark)
                 cells.append(figure(name, dark: dark, width: size.width))
             }
         }
-        }
-        html.append("<h2>F. Increase Contrast (opaque)</h2><div class=\"row\">\(cells.joined())</div>")
+        html.append("<h2>F. Increase Contrast</h2><div class=\"row\">\(cells.joined())</div>")
 
         // G. Settings › General › Popup style.
         cells = []
@@ -259,7 +253,7 @@ final class PopupRenderTests: XCTestCase {
         html += ["<h2>H. Every other Guide page</h2>"] + guide.rest
         try page(title: "NtfyBar popup styles", intro: """
             Default ladder: low → Island, default → Capsule, high and urgent → Hairline. c = as it first appears (closed),
-            x = open (on hover or click). Material renders flat offscreen; animations are not captured.
+            x = open (on hover or click). Animations are not captured.
             Guide pages are real GuideView renders at the window's size.
             """, body: html).write(to: dir.appendingPathComponent("index.html"), atomically: true, encoding: .utf8)
     }

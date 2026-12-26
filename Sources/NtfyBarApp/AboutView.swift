@@ -1,3 +1,4 @@
+import PadinaDesignSystem
 import SwiftUI
 
 /// Custom About window (the standard panel's fixed-height credits box clipped the text).
@@ -22,21 +23,21 @@ struct AboutView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Image(nsImage: NSApp.applicationIconImage)
+            Image(nsImage: PDApp.icon ?? NSApp.applicationIconImage)
                 .resizable()
                 .frame(width: 96, height: 96)
                 .accessibilityHidden(true)
 
             VStack(spacing: 2) {
-                Text("NtfyBar").font(.title.bold())
+                Text("NtfyBar").font(PDType.sentence)
                 Text("Version \(info["CFBundleShortVersionString"] as? String ?? "") (\(info["CFBundleVersion"] as? String ?? ""))")
                     .font(.callout)
-                    .foregroundStyle(.secondary)
-                Button("Check for Updates…") { Updates.check() }.padding(.top, 4)
+                    .foregroundStyle(Theme.look.secondaryInk)
+                Button("Check for Updates…") { Updates.check() }.pdButton(tip: "Look for a newer version").padding(.top, 4)
             }
 
             VStack(spacing: 8) {
-                Text("Made by Roy Padina").font(.headline)
+                Text("Made by Roy Padina").font(PDType.title)
                 Text("I'm a software engineer from Israel who builds small, focused Mac tools to fix the little annoyances in my own day — then shares them free and open source.")
                 Text("If this app saves you time, a coffee on Ko-fi keeps the next one coming. ☕")
             }
@@ -47,30 +48,28 @@ struct AboutView: View {
                 Link(destination: URL(string: "https://ko-fi.com/roypadina")!) {
                     Text("Support on Ko-fi ☕").frame(minWidth: 140)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .pdButton(.filled, tip: "Open Ko-fi in the browser")
 
                 Link(destination: URL(string: "https://github.com/roypadina/NtfyBar")!) {
                     Text("GitHub").frame(minWidth: 70)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
+                .pdButton(tip: "Open the source code in the browser")
             }
 
             Link("Report an issue", destination: URL(string: "https://github.com/roypadina/NtfyBar/issues")!)
-                .font(.callout)
+                .font(.callout).foregroundStyle(Theme.look.accent)
             Button("NtfyBar Guide") { GuideWindow.showTour() }
                 .buttonStyle(.link)
-                .font(.callout)
+                .font(.callout).foregroundStyle(Theme.look.accent)
                 .help("A short tour of topics, popups, shortcuts, rules and History")
 
             Divider()
 
             VStack(spacing: 8) {
-                Text("Have an idea, or want to help build it?").font(.headline)
+                Text("Have an idea, or want to help build it?").font(PDType.title)
                 Text("Feature requests and pull requests are welcome. Ko-fi supporters go to the front of the queue.")
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.look.secondaryInk)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -78,12 +77,12 @@ struct AboutView: View {
                     Link(destination: URL(string: "https://github.com/roypadina/NtfyBar/issues/new?template=feature_request.yml")!) {
                         Text("Request a feature").frame(minWidth: 120)
                     }
-                    .buttonStyle(.bordered)
+                    .pdButton(tip: "Open the form on GitHub")
 
                     Link(destination: URL(string: "https://github.com/roypadina/NtfyBar/blob/main/CONTRIBUTING.md")!) {
                         Text("Contribute").frame(minWidth: 90)
                     }
-                    .buttonStyle(.bordered)
+                    .pdButton(tip: "How to help, on GitHub")
                 }
             }
 
@@ -92,11 +91,13 @@ struct AboutView: View {
                 Text("Emoji shortcodes from ntfy (Apache-2.0) and GitHub gemoji (MIT). Not affiliated with ntfy.")
             }
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.look.secondaryInk)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
         }
+        .foregroundStyle(Theme.look.ink)
         .padding(24)
         .frame(width: 380)
+        .windowLook()
     }
 }

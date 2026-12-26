@@ -12,9 +12,11 @@ mkdir -p "$BUILD"
 # NtfyBarCore is a Swift 6 module of its own (all logic: PopupContent, StatusSummary, SafeOpen ...); the app view files import it.
 swiftc -swift-version 6 -Onone -parse-as-library -module-name NtfyBarCore -emit-module -emit-module-path "$BUILD/NtfyBarCore.swiftmodule" \
   -emit-library -static -o "$BUILD/libNtfyBarCore.a" $(find "$APP/Sources/NtfyBarCore" -name '*.swift' | sort)
-swiftc -swift-version 5 -parse-as-library -O -I "$BUILD" -L "$BUILD" -lNtfyBarCore -licucore -o "$BUILD/demo" \
+# The look: the package at the version SwiftPM fetched (`swift build` once first), as a static module.
+"${PDS:-$APP/.build/checkouts/PadinaDesignSystem}/Scripts/build-module.sh" "$BUILD/pds" "$(uname -m)-apple-macos14"
+swiftc -swift-version 5 -parse-as-library -O -I "$BUILD" -L "$BUILD" -lNtfyBarCore -licucore -I "$BUILD/pds" -L "$BUILD/pds" -lPadinaDesignSystem -o "$BUILD/demo" \
   "$KIT/DemoKit.swift" "$HERE/scene.swift" \
-  "$APP/Sources/NtfyBarApp/PopupPanel.swift" "$APP/Sources/NtfyBarApp/PopupStyles.swift" "$APP/Sources/NtfyBarApp/PopupSourceTag.swift" "$APP/Sources/NtfyBarApp/PopupTheme.swift" "$APP/Sources/NtfyBarApp/Theme.swift" "$APP/Sources/NtfyBarApp/Components.swift"
+  "$APP/Sources/NtfyBarApp/PopupPanel.swift" "$APP/Sources/NtfyBarApp/PopupStyles.swift" "$APP/Sources/NtfyBarApp/PopupSourceTag.swift" "$APP/Sources/NtfyBarApp/Theme.swift" "$APP/Sources/NtfyBarApp/Components.swift"
 rm -rf "$BUILD/frames"
 NTFYBAR_ASSETS="$APP/Assets/icons" \
   "$BUILD/demo" "$BUILD/frames" 30 -AppleLocale en_US -AppleLanguages "(en)"

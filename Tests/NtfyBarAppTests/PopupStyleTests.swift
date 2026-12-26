@@ -1,5 +1,6 @@
 import AppKit
 import NtfyBarCore
+import PadinaDesignSystem
 import SwiftUI
 import XCTest
 @testable import NtfyBarApp
@@ -264,89 +265,39 @@ final class PopupStyleTests: XCTestCase {
         }
     }
 
-    /// The kit files stay app-neutral (copyable into a shared kit), and shapes take every colour and font from the theme.
-    func test_kitIsAppNeutral() throws {
-        for file in ["PopupTheme.swift", "PopupStyles.swift"] {
-            let text = try String(contentsOf: appSources.appendingPathComponent(file), encoding: .utf8)
-            for app in ["NtfyBarCore", "PopupContent", "PopupState", "PopupFeed", "AlertStyle", "PopupUrgency"] {
-                XCTAssertFalse(text.contains(app), "\(file) uses the app's \(app)")
-            }
-            XCTAssertNil(text.range(of: #"(?<!Popup)Theme\."#, options: .regularExpression), "\(file) uses the app's Theme")
-        }
+    /// The shapes know no app types, and take every colour from the design system or the level.
+    func test_shapesAreAppNeutral() throws {
         let shapes = try String(contentsOf: appSources.appendingPathComponent("PopupStyles.swift"), encoding: .utf8)
-        // A literal colour or font: `Color(…)`, `.black`, `(.primary)`, `.system(size:…)`, `Font.…`, `NSColor`.
-        for pattern in [#"Color\("#, #"(?<![\w.])\.(black|white|primary|secondary|red|gray)\b"#, #"\.system\("#, #"\bFont\."#, "NSColor"] {
-            XCTAssertNil(shapes.range(of: pattern, options: .regularExpression), "PopupStyles.swift hard-codes \(pattern); use a PopupTheme token")
+        for app in ["NtfyBarCore", "PopupContent", "PopupState", "PopupFeed", "AlertStyle", "PopupUrgency"] {
+            XCTAssertFalse(shapes.contains(app), "PopupStyles.swift uses the app's \(app)")
+        }
+        for pattern in [#"Color\("#, #"(?<![\w.])\.(black|white|primary|secondary|red|gray)\b"#, "NSColor"] {
+            XCTAssertNil(shapes.range(of: pattern, options: .regularExpression), "PopupStyles.swift hard-codes \(pattern); use pdTheme or the level's signal")
         }
     }
 
-    // MARK: contrast (WCAG 2): every text token of every theme, on every surface it sits on
+    // MARK: colours (the package tests its own; these are this app's: the accent and the priorities)
 
-    private func rgba(_ color: Color, _ appearance: NSAppearance.Name) -> (Double, Double, Double, Double) {
-        var out = (0.0, 0.0, 0.0, 0.0)
-        NSAppearance(named: appearance)!.performAsCurrentDrawingAppearance {
-            let c = NSColor(color).usingColorSpace(.sRGB)!
-            out = (c.redComponent, c.greenComponent, c.blueComponent, c.alphaComponent)
-        }
-        return out
-    }
+    func test_accentIsReadable() { XCTAssertEqual(Theme.look.contrastProblems(), []) }
 
-    /// `color` composited over an opaque `background`.
-    private func rgb(_ color: Color, over background: (Double, Double, Double), _ appearance: NSAppearance.Name) -> (Double, Double, Double) {
-        let c = rgba(color, appearance)
-        return (c.0 * c.3 + background.0 * (1 - c.3), c.1 * c.3 + background.1 * (1 - c.3), c.2 * c.3 + background.2 * (1 - c.3))
-    }
-
-    private func hex(_ h: UInt32) -> (Double, Double, Double) {
-        (Double(h >> 16 & 0xFF) / 255, Double(h >> 8 & 0xFF) / 255, Double(h & 0xFF) / 255)
-    }
-
-    private func ratio(_ a: (Double, Double, Double), _ b: (Double, Double, Double)) -> Double {
-        func lum(_ c: (Double, Double, Double)) -> Double {
-            func f(_ x: Double) -> Double { x <= 0.03928 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
-            return 0.2126 * f(c.0) + 0.7152 * f(c.1) + 0.0722 * f(c.2)
-        }
-        let (x, y) = (lum(a), lum(b))
-        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
-    }
-
-    /// Light glass is measured on the opaque surface (#ECECEC, darker than white-tinted glass), dark glass on the ink
-    /// (#0D1221) and on the opaque surface; Island on its own fill, always dark.
-    func test_contrast() {
-        for theme in PopupTheme.all {
-            let hues = PopupLevel.allCases.map { ($0.rawValue, theme.signal($0)) }
-            for appearance in [NSAppearance.Name.aqua, .accessibilityHighContrastAqua, .darkAqua, .accessibilityHighContrastDarkAqua] {
-                let dark = appearance == .darkAqua || appearance == .accessibilityHighContrastDarkAqua
-                let opaque = rgb(theme.opaqueSurface, over: hex(0x000000), appearance)
-                let surfaces = dark ? [("opaque", opaque), ("ink", hex(0x0D1221))] : [("opaque", opaque)]
-                for (where_, bg) in surfaces {
-                    let bubble = rgb(theme.softFill.opacity(0.06), over: bg, appearance)
-                    for (name, text) in [("ink", theme.ink), ("secondaryInk", theme.secondaryInk), ("link", theme.link)] + hues {
-                        for (on, b) in [(where_, bg), ("bubble on \(where_)", bubble)] {
-                            XCTAssertGreaterThanOrEqual(ratio(rgb(text, over: b, appearance), b), 4.5,
-                                                        "\(theme.name) \(name) on \(on), \(appearance.rawValue)")
-                        }
-                    }
-                }
-                for (name, hue) in hues {
-                    let fill = rgb(hue, over: opaque, appearance)
-                    XCTAssertGreaterThanOrEqual(ratio(rgb(theme.onSignal, over: fill, appearance), fill), 4.5,
-                                                "\(theme.name) onSignal on \(name), \(appearance.rawValue)")
+    /// Words on a priority's fill, and a bubble's priority symbol on the bubble, in every appearance.
+    func test_priorityContrast() {
+        for look in PDContrast.appearances {
+            for level in PopupLevel.allCases {
+                XCTAssertGreaterThanOrEqual(PDContrast.ratio(PopupLevel.onSignal, level.signal, look), 4.5, "words on \(level), \(look.rawValue)")
+                for (name, behind) in [("soft", Theme.look.soft), ("surface", Theme.look.surface)] {
+                    XCTAssertGreaterThanOrEqual(PDContrast.ratio(level.signal, behind, look), 3, "\(level) symbol on \(name), \(look.rawValue)")
                 }
             }
-            // Island: always dark.
-            for appearance in [NSAppearance.Name.darkAqua, .accessibilityHighContrastDarkAqua] {
-                let fill = rgb(theme.islandFill, over: hex(0x000000), appearance)
-                for (name, text) in [("islandInk", theme.islandInk), ("secondaryInk", theme.secondaryInk), ("link", theme.link)] + hues {
-                    XCTAssertGreaterThanOrEqual(ratio(rgb(text, over: fill, appearance), fill), 4.5,
-                                                "\(theme.name) \(name) on Island, \(appearance.rawValue)")
-                }
-                for (name, hue) in hues {
-                    let f = rgb(hue, over: fill, appearance)
-                    XCTAssertGreaterThanOrEqual(ratio(rgb(theme.onSignal, over: f, appearance), f), 4.5,
-                                                "\(theme.name) onSignal on \(name) in Island, \(appearance.rawValue)")
-                }
-            }
+        }
+    }
+
+    /// Popups stay about the size they were before the design system (520 wide; Hairline 129, open Capsule 150, open Island 140 high).
+    func test_popupsStaySmall() {
+        XCTAssertEqual(AlertStyle.capsule.collapsed, CGSize(width: 520, height: 48))
+        XCTAssertEqual(AlertStyle.island.collapsed, CGSize(width: 420, height: 40))
+        for (style, most) in [(AlertStyle.hairline, 129.0), (.capsule, 150), (.island, 140)] {
+            XCTAssertLessThanOrEqual(height(PopupFeed(states([.high], style: style))) - style.inset, most, "\(style)")
         }
     }
 }

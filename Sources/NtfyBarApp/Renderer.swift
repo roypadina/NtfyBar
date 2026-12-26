@@ -40,10 +40,10 @@ enum Renderer {
                 view = AnyView(ConsentSheet(request: ConsentRequest(kind: .package(pkg)), onAllow: {}, onCancel: {}).background(windowBackground))
             } else if tab == "topics-tall", let t = topic {  // the whole editor, unscrolled
                 view = AnyView(TopicEditor(model: model, engine: model.engine, draft: t, isNew: false, onRemove: {}) { _ in }
-                    .frame(width: 680, height: 1700).background(windowBackground))
+                    .frame(width: 680, height: 1700).windowLook())
             } else if tab == "rules-tall", let r = model.engine.rules.rules.first {
                 view = AnyView(RuleEditor(engine: model.engine, draft: r, onRemove: {}) { _ in }.frame(width: 680, height: 1400)
-                    .background(windowBackground))
+                    .windowLook())
             } else {
                 view = AnyView(SettingsView(model: model, engine: model.engine, initialTab: tab).background(windowBackground))
             }

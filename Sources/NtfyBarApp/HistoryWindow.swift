@@ -1,4 +1,5 @@
 import NtfyBarCore
+import PadinaDesignSystem
 import SwiftUI
 
 @MainActor enum HistoryWindow {
@@ -41,19 +42,20 @@ struct HistoryView: View {
                 }
                 .frame(width: 220)
                 TextField("Search titles and messages", text: $search).textFieldStyle(.roundedBorder)
-                Button("Mark All Read") { engine.markAllRead() }.disabled(engine.unreadCount == 0)
-                Button("Clear…") { confirmClear = true }.disabled(messages.isEmpty)
+                Button("Mark All Read") { engine.markAllRead() }.pdButton(tip: "Nothing counts as unread any more").disabled(engine.unreadCount == 0)
+                Button("Clear…") { confirmClear = true }.pdButton(tip: "Delete these messages from this Mac").disabled(messages.isEmpty)
             }
             .padding(10)
             Divider()
             if messages.isEmpty {
-                EmptyState(icon: "tray", title: search.isEmpty ? "No messages yet" : "No matches",
-                           caption: search.isEmpty ? "Messages from your topics will show up here." : "Try a different search or topic.")
+                EmptyPane(icon: "tray", title: search.isEmpty ? "No messages yet" : "No matches",
+                           text: search.isEmpty ? "Messages from your topics will show up here." : "Try a different search or topic.")
             } else {
                 List {
                     ForEach(messages) { m in
                         HistoryRow(message: m, label: model.label(for: m.topicId))
                             .contentShape(Rectangle())
+                            .listRowBackground(Theme.look.window).listRowSeparatorTint(Theme.look.stroke)
                             .onTapGesture(count: 2) { model.showRecent(m) }
                             .contextMenu {
                                 Button("Show Popup") { model.showRecent(m) }
@@ -65,13 +67,13 @@ struct HistoryView: View {
                             }
                     }
                     if messages.count >= limit {
-                        Button("Load More") { limit += 200; reload() }.frame(maxWidth: .infinity)
+                        Button("Load More") { limit += 200; reload() }.pdButton(tip: "Show 200 older messages").frame(maxWidth: .infinity)
                     }
                 }
                 .listStyle(.inset)
-                .alternatingRowBackgrounds()
             }
         }
+        .windowLook()
         .frame(minWidth: 560, minHeight: 400)
         .onAppear(perform: reload)
         .onChange(of: topicFilter) { _, _ in reload() }
@@ -107,19 +109,19 @@ struct HistoryRow: View {
     var body: some View {
         let info = PopupContent.priorityInfo(message.priority)
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: info.icon)
-                .foregroundStyle(Theme.color(info.accent))
-                .frame(width: 18)
+            Image(systemName: info.icon).font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Theme.onSignal)
+                .frame(width: 28, height: 28).background(Circle().fill(info.accent.level.signal))
                 .accessibilityLabel("\(info.word) priority")
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
-                    Text(label).font(.caption).foregroundStyle(.secondary)
-                    if message.isCatchUp { Text("· while away").font(.caption).foregroundStyle(.secondary) }
+                    Text(label).font(PDType.meta).foregroundStyle(Theme.look.secondaryInk)
+                    if message.isCatchUp { Text("· while away").font(PDType.meta).foregroundStyle(Theme.look.secondaryInk) }
                     Spacer()
-                    Text(message.date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
+                    Text(message.date.formatted(date: .abbreviated, time: .shortened)).font(PDType.meta).foregroundStyle(Theme.look.secondaryInk)
                 }
                 Text(Emoji.prefix(for: message.tags) + (message.title?.isEmpty == false ? message.title! : label))
-                    .fontWeight(message.read ? .regular : .semibold)
+                    .font(PDType.font(14, message.read ? .regular : .bold)).foregroundStyle(Theme.look.ink)
                 if !message.body.isEmpty {
                     Group {
                         if message.ntfy.isMarkdown,
@@ -129,13 +131,13 @@ struct HistoryRow: View {
                             Text(verbatim: message.body)
                         }
                     }
-                    .lineLimit(2).foregroundStyle(.secondary)
+                    .font(PDType.font(13, .regular)).lineLimit(2).foregroundStyle(Theme.look.secondaryInk)
                 }
             }
             if !message.read {
-                Circle().fill(Color.accentColor).frame(width: 7, height: 7).padding(.top, 5).accessibilityLabel("Unread")
+                Circle().fill(Theme.look.accent).frame(width: 8, height: 8).padding(.top, 5).accessibilityLabel("Unread")
             }
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, 5)
     }
 }

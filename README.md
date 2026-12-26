@@ -143,7 +143,7 @@ Removing a rule or a server, or uninstalling a plugin, asks first.
 Settings › General › Popup style picks a style for each priority; **Preview** shows a sample and
 **Restore Defaults** brings back the default: min, low and default messages join the **Thread**, high and
 urgent ones pop up alone as a **Hairline** card. The Thread is one panel for every topic, newest first; its ×
-dismisses all of them. **Capsule** (a one-line pill) and **Island** (a dark tab under the menu bar) open
+dismisses all of them. **Capsule** (a one-line pill) and **Island** (a small tab under the menu bar) open
 when you point at or click them. Popups without a priority, like a plugin's, follow their colour: warning
 counts as High, critical as Urgent.
 

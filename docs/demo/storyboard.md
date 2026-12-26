@@ -1,6 +1,6 @@
 # NtfyBar demo — storyboard (12.6 s, loops)
 
-Real code: `PopupView` + `PopupButtonStyle` + `PopupState` (`Sources/NtfyBarApp/PopupPanel.swift`), `Theme.swift`, `Components.swift` (`Pill`), compiled
+Real code: `PopupView` + `PopupState` (`Sources/NtfyBarApp/PopupPanel.swift`), `PopupStyles.swift`, `Theme.swift`, PadinaDesignSystem, compiled
 unchanged; `PopupContent.forMessage`, `StatusSummary.line`, `Emoji` etc. from `Sources/NtfyBarCore` (compiled as the real module, `-swift-version 6`).
 Status item = the app's `menubar@2x.png` template glyph + `Text(unreadCount)` (`NtfyBarApp.swift` MenuBarLabel). Menu rows copy `MenuContent`
 (`NtfyBarApp.swift:55-110`), Recent rows copy `AppModel.recentTitle` (`AppModel.swift:77`). Fake data: topics "Backups", "CI builds", "Home server" on

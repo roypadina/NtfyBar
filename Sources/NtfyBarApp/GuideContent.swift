@@ -1,4 +1,5 @@
 import NtfyBarCore
+import PadinaDesignSystem
 import SwiftUI
 
 /// The app's side of the guide kit (GuideState.swift + GuideWindow.swift are vendored and identical everywhere): the
@@ -165,29 +166,30 @@ struct GuidePicture: View {
     private func menuRow(_ title: String, key: String? = nil, submenu: Bool = false, dim: Bool = false,
                          highlighted: Bool = false) -> some View {
         HStack {
-            Text(title).foregroundStyle(highlighted ? AnyShapeStyle(.white) : dim ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+            Text(title).foregroundStyle(highlighted ? AnyShapeStyle(Theme.look.onAccent) : dim ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
             Spacer()
-            if let key { Text(key).foregroundStyle(highlighted ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary)) }
+            if let key { Text(key).foregroundStyle(highlighted ? AnyShapeStyle(Theme.look.onAccent) : AnyShapeStyle(.secondary)) }
             if submenu { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary) }
         }
         .font(.system(size: 13))
         .padding(.horizontal, 8).frame(height: 20)
-        .background(highlighted ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 4))
+        .background(highlighted ? Theme.look.accent : .clear, in: RoundedRectangle(cornerRadius: 4))
     }
 
     private var topics: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 10) {
-                SidebarRow(title: "Builds", subtitle: "Notification + popup · high and up: Popup, stays")
-                    .padding(6).background(Color.accentColor.opacity(0.18), in: RoundedRectangle(cornerRadius: 6))
-                SidebarRow(title: "Home", subtitle: "Popup, stays").padding(.horizontal, 6)
-                SidebarRow(title: "Alerts", subtitle: "Notification").padding(.horizontal, 6)
+            VStack(alignment: .leading, spacing: 4) {
+                SidebarRow(icon: "bell.fill", title: "Builds", subtitle: "Notification + popup · high and up: Popup, stays")
+                    .background(RoundedRectangle(cornerRadius: PDRadius.card, style: .continuous).fill(Theme.look.soft)).pdSelected(true)
+                SidebarRow(icon: "bell.fill", title: "Home", subtitle: "Popup, stays")
+                SidebarRow(icon: "bell.fill", title: "Alerts", subtitle: "Notification")
                 Spacer()
                 HStack(spacing: 12) { Image(systemName: "plus"); Image(systemName: "minus") }
                     .font(.body.weight(.medium)).padding(.leading, 6)
             }
-            .padding(10)
-            .frame(width: 170)
+            .padding(8)
+            .frame(width: 190)
+            .environment(\.pdTheme, Theme.look)
             Divider()
             form {
                 Text("Subscription").font(.headline).padding(.bottom, 2)
@@ -249,8 +251,8 @@ struct GuidePicture: View {
     }
 
     private func caption(_ text: String) -> some View {
-        // The theme's ink, not .secondary: the system style renders soft in these pictures.
-        Text(text).font(.system(size: 11, weight: .medium)).foregroundStyle(PopupTheme.nativeGlass.secondaryInk)
+        // The look's ink, not .secondary: the system style renders soft in these pictures.
+        Text(text).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.look.ink)
     }
 
     /// What's New hero: a Thread beside one popup in each other style as it first appears, each with its name.
@@ -261,7 +263,7 @@ struct GuidePicture: View {
                 Self.popup(PopupFixtures.thread(), style: .thread, scale: 0.44)
             }
             VStack(alignment: .leading, spacing: 9) {
-                ForEach([(AlertStyle.island, PopupUrgency.low, "a dark tab"), (.capsule, .normal, "a pill that opens"),
+                ForEach([(AlertStyle.island, PopupUrgency.low, "a small tab"), (.capsule, .normal, "a pill that opens"),
                          (.hairline, .urgent, "a flat card")], id: \.0) { style, u, line in
                     VStack(alignment: .leading, spacing: 4) {
                         caption("\(PopupStyleSection.name(style)) · \(line)")
@@ -344,8 +346,8 @@ struct GuidePicture: View {
     /// A macOS notification banner as NtfyBar posts one: the app's name, then the title.
     private func notification(title: String) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: "bell.fill").font(.title3).foregroundStyle(.white)
-                .frame(width: 32, height: 32).background(Color.accentColor, in: RoundedRectangle(cornerRadius: 8))
+            Image(systemName: "bell.fill").font(.title3).foregroundStyle(Theme.look.onAccent)
+                .frame(width: 32, height: 32).background(Theme.look.accent, in: RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 1) {
                 Text("NtfyBar").font(.caption).foregroundStyle(.secondary)
                 Text(title).font(.callout.weight(.semibold))

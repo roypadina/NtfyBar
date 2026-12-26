@@ -362,17 +362,10 @@ struct SupportPromptView: View {
         .padding(14)
         .frame(width: Self.width)
         .background {
-            ZStack {
-                if contrast == .increased {
-                    shape.fill(Color(nsColor: .windowBackgroundColor))
-                } else {
-                    shape.fill(.regularMaterial)
-                    shape.fill(Theme.ink)
-                }
-            }
+            shape.fill(Theme.look.hero)  // the paper stands out on it
             .shadow(color: .black.opacity(0.3), radius: 16, y: 8)
         }
-        .overlay(shape.strokeBorder(contrast == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(Color.primary.opacity(0.12)),
+        .overlay(shape.strokeBorder(contrast == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(Theme.look.stroke),
                                     lineWidth: contrast == .increased ? 2 : 1))
         .overlay { if bursting { CoffeeBurst() } }
     }
@@ -451,7 +444,7 @@ struct SupportPromptView: View {
                 Button("Nope, don't ask again") { answer(.never) }.buttonStyle(SupportButtonStyle())
             }
             Text("I only ask after you handle a notification — at most 3× a year.")
-                .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                .font(.system(size: 10.5)).foregroundStyle(Theme.look.secondaryInk)
                 .padding(.top, 3)
         }
         .padding(.top, 4)
@@ -537,7 +530,7 @@ struct SupportPromptView: View {
     }
 }
 
-/// Fill-the-card buttons. Custom on purpose (like PopupButtonStyle): the app is never active, so
+/// Fill-the-card buttons. Custom on purpose (like SignalButtonStyle): the app is never active, so
 /// system bordered buttons would render in their gray inactive look.
 private struct SupportButtonStyle: ButtonStyle {
     var prominent = false

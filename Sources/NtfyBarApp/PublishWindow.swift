@@ -1,5 +1,6 @@
 import AppKit
 import NtfyBarCore
+import PadinaDesignSystem
 import SwiftUI
 
 @MainActor enum PublishWindow {
@@ -65,7 +66,7 @@ struct PublishView: View {
             }
             Section {
                 if files.isEmpty {
-                    Text("Drop files here, or Add…").foregroundStyle(.secondary)
+                    Text("Drop files here, or Add…").foregroundStyle(Theme.look.secondaryInk)
                 }
                 ForEach(files, id: \.self) { url in
                     HStack {
@@ -88,15 +89,17 @@ struct PublishView: View {
         .formStyle(.grouped)
         .safeAreaInset(edge: .bottom) {
             HStack {
-                Text(status).foregroundStyle(failed ? Color.red : Color.secondary).lineLimit(2)
+                Text(status).foregroundStyle(failed ? Theme.look.tone(.fix).ink : Theme.look.secondaryInk).lineLimit(2)
                 Spacer()
                 Button("Send", action: send)
                     .keyboardShortcut(.return, modifiers: .command)
+                    .pdButton(.filled, tip: "Send to the topic (⌘↩)")
                     .disabled(sending || topicId == nil || (text.isEmpty && files.isEmpty))
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 14)
         }
+        .windowLook()
         .frame(minWidth: 440, minHeight: 500)
         // shortcut: a file dropped onto the Message box lands in its NSTextView as a path; drop on the rest of the window. Upgrade with an AppKit text view if that bites.
         .dropDestination(for: URL.self) { urls, _ in

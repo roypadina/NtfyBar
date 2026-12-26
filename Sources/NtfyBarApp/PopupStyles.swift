@@ -1,9 +1,11 @@
 import AppKit
+import PadinaDesignSystem
 import SwiftUI
 
-// Popup kit, part 2 of 2 (with PopupTheme.swift): the SHAPES. App-neutral on purpose: no app types and no colour or
-// font of its own; everything visual is a `PopupTheme` token from the environment. The host supplies `PopupShape`, a
-// CaseIterable enum with these cases (a typealias to the style enum its config stores).
+// The popup SHAPES, drawn with the design system's surfaces, type and buttons (`pdTheme`) plus the level's own colour.
+// The package's own notifications say plain words; these hold a message's markdown, links, tables and plugin blocks, so
+// the shapes stay here, at their own small size. No app types: the host supplies `PopupShape`, a CaseIterable enum with
+// these cases (a typealias to the style enum its config stores).
 // A new shape = one enum case + its geometry below + one view + its line in `PopupCardView.body`.
 
 /// Per-shape geometry. Capsule and Island keep a fixed, always-open panel frame plus a transparent inset for their
@@ -93,7 +95,7 @@ struct PopupCardView<Details: View>: View {
     let cards: [PopupCard]
     var open = true
     var attached = false       // Island only: hugs the menu bar (flat top)
-    var forceOpaque = false
+    var forceContrast = false  // renders of the Increase Contrast look
     /// Pointer entered or left the drawn shape (leaving is reported 0.3 s late, so passing the edge doesn't flicker).
     var onHover: (Bool) -> Void = { _ in }
     /// Thread's × (dismiss every message).
@@ -107,13 +109,11 @@ struct PopupCardView<Details: View>: View {
         for card in cards { if let close = card.close, !close.disabled { close.perform() } }
     }
 
-    @Environment(\.popupTheme) private var theme
+    @Environment(\.pdTheme) private var theme
     @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.self) private var environment
 
     private var isOpen: Bool { shape.collapsed == nil || open }
-    private var opaque: Bool { forceOpaque || contrast == .increased || reduceTransparency }
+    private var highContrast: Bool { forceContrast || contrast == .increased }
     private var newest: Int { cards.count - 1 }
     private var card: PopupCard { cards[newest] }
 
@@ -135,23 +135,22 @@ struct PopupCardView<Details: View>: View {
     // MARK: Hairline
 
     private var hairline: some View {
-        let shape = RoundedRectangle(cornerRadius: theme.hairlineRadius, style: .continuous)
-        return VStack(alignment: .leading, spacing: 8) {
+        let shape = RoundedRectangle(cornerRadius: PDRadius.notice, style: .continuous)
+        return VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
                 PopupSourceTag()
-                PopupSourceTag.dot(12)
-                stateLabel(theme.stateFont).foregroundStyle(theme.signal(card.level)).fixedSize()
-                Text(card.meta).font(theme.metaFont).foregroundStyle(theme.secondaryInk).lineLimit(1)
+                signalPill(card)
+                Text(card.meta).font(PDType.meta).foregroundStyle(theme.secondaryInk).lineLimit(1)
                 Spacer(minLength: 0)
                 trailing(card)
             }
-            Text(card.title).font(theme.titleFont).foregroundStyle(theme.ink).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-            details(newest, theme.signal(card.level))
-            actionRow(card, plain: true).padding(.leading, -8).padding(.top, 2)
+            Text(card.title).font(PDType.font(15, .bold)).foregroundStyle(theme.ink).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            details(newest, card.level.signal)
+            actionRow(card).padding(.top, 3)
         }
-        .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 10)
+        .padding(.horizontal, 16).padding(.vertical, 12)
         .frame(width: PopupShape.width, alignment: .topLeading)
-        .background(surface(shape, edge: theme.stroke))
+        .background(surface(shape))
         .clipShape(shape)
         .modifier(HoverOpen(shape: shape, onChange: onHover))
     }
@@ -160,48 +159,45 @@ struct PopupCardView<Details: View>: View {
 
     private var capsule: some View {
         let size = PopupShape.capsule.collapsed!
-        let visible = VisibleShape(size: isOpen ? nil : size, radius: theme.capsuleRadius)
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
+        let visible = VisibleShape(size: isOpen ? nil : size, radius: Self.capsuleRadius)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 7) {
                 PopupSourceTag()
-                PopupSourceTag.divider(22)
-                HStack(spacing: 7) {
-                    Text(Image(systemName: card.stateSymbol)).font(theme.capsuleSymbolFont)
-                    if let word = card.stateWord { Text(word.uppercased()).font(theme.wordFont).tracking(0.9) }
-                }
-                .foregroundStyle(theme.signal(card.level))
-                .fixedSize()
+                signalPill(card)
                 // Open, a long title gets a second line; the row keeps its height, so the measured size never changes.
-                Text(card.title).font(theme.compactTitleFont).foregroundStyle(theme.ink).lineLimit(isOpen ? 2 : 1)
+                Text(card.title).font(PDType.heading).foregroundStyle(theme.ink).lineLimit(isOpen ? 2 : 1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 topButtons
             }
             .frame(height: size.height)
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 6) {
-                    Text(card.meta).font(theme.metaFont).foregroundStyle(theme.secondaryInk).lineLimit(1)
+                    Text(card.meta).font(PDType.meta).foregroundStyle(theme.secondaryInk).lineLimit(1)
                     Spacer(minLength: 0)
                     trailing(card)
                 }
-                details(newest, theme.signal(card.level))
-                actionRow(card, skipPrimary: true).padding(.top, 2)
+                details(newest, card.level.signal)
+                actionRow(card, skipPrimary: true).padding(.top, 3)
             }
-            .padding(.bottom, 12)
+            .padding(.trailing, 4).padding(.bottom, 13)
             .opacity(isOpen ? 1 : 0)
             .allowsHitTesting(isOpen)
             .accessibilityHidden(!isOpen)
         }
-        .padding(.leading, 16).padding(.trailing, 10)
+        .padding(.leading, 16).padding(.trailing, 12)
         .frame(width: PopupShape.width, alignment: .topLeading)
         .background(alignment: .top) {
-            surface(RoundedRectangle(cornerRadius: theme.capsuleRadius, style: .continuous), edge: theme.compactStroke)
+            surface(RoundedRectangle(cornerRadius: Self.capsuleRadius, style: .continuous))
                 .frame(height: isOpen ? nil : size.height)
         }
-        // Clip to what is drawn (the material's layer is rectangular), then shadow that.
+        // Clip to what is drawn, then shadow that.
         .clipShape(visible)
-        .shadow(color: theme.shadow, radius: 14, y: 8)
+        .shadow(color: theme.shadow, radius: 12, y: 6)
         .modifier(HoverOpen(shape: visible, onChange: onHover))
     }
+
+    /// Half the closed pill, a little less: a full half circle draws stray ticks at its ends.
+    private static var capsuleRadius: CGFloat { 23 }
 
     /// Capsule top row, both states: the filled button stays put when the pill opens, so the pointer never loses it;
     /// "…" holds every other action while closed and keeps its slot (hidden) when open, where the full row takes over.
@@ -218,10 +214,9 @@ struct PopupCardView<Details: View>: View {
                 }
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
-                .buttonStyle(PopupButtonStyle(level: card.level))
+                .pdButton(tip: "More actions")
                 .fixedSize()
                 .accessibilityLabel("More Actions")
-                .help("More actions")
                 .opacity(isOpen ? 0 : 1)
                 .disabled(isOpen)
                 .accessibilityHidden(isOpen)
@@ -232,60 +227,47 @@ struct PopupCardView<Details: View>: View {
 
     // MARK: Island
 
+    /// A small tab that hangs from the menu bar, in the header's colours. The title moves to its own line when it opens.
     private var island: some View {
         let size = PopupShape.island.collapsed!
-        // Theme colours tint with the window's appearance, not the view's dark override: resolve them as dark.
-        var dark = environment
-        dark.colorScheme = .dark
-        let t = theme.resolved(in: dark)
-        let radius = isOpen ? t.islandOpenRadius : t.islandRadius
+        let radius = PDRadius.island
         let top: CGFloat = attached ? 0 : radius
         let shape = UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: radius,
                                            bottomTrailingRadius: radius, topTrailingRadius: top, style: .continuous)
-        let sidePad = isOpen ? 22 : 18 + (PopupShape.width - size.width) / 2
+        let sidePad = isOpen ? 16 : 14 + (PopupShape.width - size.width) / 2
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 PopupSourceTag()
-                PopupSourceTag.dot(13)
-                // Inside Text: a bare Image tints with the window's appearance, not the dark override.
-                Text(Image(systemName: card.stateSymbol)).font(t.islandSymbolFont).foregroundStyle(t.signal(card.level))
-                if let word = card.stateWord {
-                    Text(word).font(t.compactTitleFont).foregroundStyle(t.signal(card.level)).fixedSize()
-                }
+                signalPill(card)
                 if isOpen {  // open, the title has its own line below
-                    Text(card.meta).font(t.metaFont).foregroundStyle(t.secondaryInk).lineLimit(1)
+                    Text(card.meta).font(PDType.meta).foregroundStyle(theme.secondaryInk).lineLimit(1)
                 } else {
-                    Text(card.title).font(t.compactTitleFont).foregroundStyle(t.islandInk).lineLimit(1)
+                    Text(card.title).font(PDType.heading).foregroundStyle(theme.ink).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 trailing(card)
             }
-            .frame(height: 22)
+            .frame(height: size.height)
             .padding(.horizontal, sidePad)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(card.title).font(t.openTitleFont).foregroundStyle(t.islandInk).lineLimit(2)
+            VStack(alignment: .leading, spacing: 7) {
+                Text(card.title).font(PDType.font(15, .bold)).foregroundStyle(theme.ink).lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
-                details(newest, t.signal(card.level))
-                actionRow(card).padding(.top, 2)
+                details(newest, card.level.signal)
+                actionRow(card).padding(.top, 3)
             }
-            .padding(.horizontal, 22).padding(.top, 8).padding(.bottom, 16)
+            .padding(.horizontal, 16).padding(.top, 1).padding(.bottom, 13)
             .opacity(isOpen ? 1 : 0)
             .allowsHitTesting(isOpen)
             .accessibilityHidden(!isOpen)
         }
-        .padding(.top, 9)
         .frame(width: PopupShape.width, alignment: .topLeading)
-        .environment(\.popupTheme, t)
+        // Nothing shows outside the drawn shape while it opens. A plain rectangle: clipped to the uneven shape, layered symbols draw white.
+        .mask(alignment: .top) { Rectangle().frame(width: isOpen ? nil : size.width, height: isOpen ? nil : size.height) }
         .background(alignment: .top) {
-            shape.fill(t.islandFill)
-                .overlay { if opaque { shape.strokeBorder(t.islandInk, lineWidth: 2) } }
+            surface(shape, hero: true)
                 .frame(width: isOpen ? nil : size.width, height: isOpen ? nil : size.height)
+                .shadow(color: theme.shadow, radius: 12, y: 6)
         }
-        // Nothing paints outside the drawn shape (clicks pass through there), then shadow that.
-        .mask(alignment: .top) { shape.frame(width: isOpen ? nil : size.width, height: isOpen ? nil : size.height) }
-        .shadow(color: t.islandShadow, radius: 14, y: 8)
-        // Always dark, set in the view (not panel.appearance) so offscreen renders match too.
-        .environment(\.colorScheme, .dark)
         .modifier(HoverOpen(shape: VisibleShape(size: isOpen ? nil : size, radius: radius), onChange: onHover))
     }
 
@@ -295,7 +277,7 @@ struct PopupCardView<Details: View>: View {
     /// the way through. Past `threadMaxHeight` the feed scrolls, pinned to the top (the newest); × (dismiss everything)
     /// stays put at the top right.
     private var thread: some View {
-        let shape = RoundedRectangle(cornerRadius: theme.hairlineRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: PDRadius.notice, style: .continuous)
         let feed = threadFeed(Self.threadGroups(cards), tag: true).padding(.top, 4).padding(.bottom, 10)
         return ViewThatFits(in: .vertical) {
             feed
@@ -303,18 +285,26 @@ struct PopupCardView<Details: View>: View {
         }
         .frame(width: PopupShape.width, alignment: .topLeading)
         .frame(maxHeight: PopupShape.threadMaxHeight, alignment: .top)
-        .overlay(alignment: .topTrailing) { closeButton.padding(.top, 4).padding(.trailing, 8) }
-        .background(surface(shape, edge: theme.stroke))
+        .overlay(alignment: .topTrailing) { closeButton.padding(.top, 6).padding(.trailing, 9) }
+        .background(surface(shape))
         .clipShape(shape)
         .modifier(HoverOpen(shape: shape, onChange: onHover))
     }
 
     /// × at the top right: dismiss every message.
     private var closeButton: some View {
-        Button(action: onClose) { Image(systemName: "xmark") }
-            .buttonStyle(PopupButtonStyle(level: card.level, plain: true))
-            .help("Dismiss all")
-            .accessibilityLabel(cards.count == 1 ? "Dismiss" : "Dismiss All")
+        xButton(cards.count == 1 ? "Dismiss" : "Dismiss All", tip: "Dismiss all", action: onClose)
+    }
+
+    private func xButton(_ label: String, tip: String, disabled: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.secondaryInk)
+                .frame(width: 26, height: 26).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .pdTip(tip)
+        .accessibilityLabel(label)
     }
 
     /// Topic groups of bubbles (the Thread's body; the block's lower part).
@@ -322,21 +312,18 @@ struct PopupCardView<Details: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(groups.enumerated()), id: \.element.id) { n, group in
                 VStack(alignment: .leading, spacing: 6) {
-                    if n > 0 { Rectangle().fill(theme.stroke).frame(height: theme.strokeWidth).padding(.bottom, 4) }
+                    if n > 0 { Rectangle().fill(highContrast ? theme.ink : theme.stroke).frame(height: 1).padding(.bottom, 4) }
                     HStack(spacing: 7) {
-                        if tag && n == 0 {
-                            PopupSourceTag()
-                            PopupSourceTag.divider(14)
-                        }
-                        Image(systemName: "tray").font(theme.stateFont).foregroundStyle(theme.secondaryInk)
-                        Text(cards[group.indices[0]].meta).font(theme.topicFont).foregroundStyle(theme.ink).lineLimit(1)
+                        if tag && n == 0 { PopupSourceTag() }
+                        Image(systemName: "tray").font(PDType.meta).foregroundStyle(theme.secondaryInk)
+                        Text(cards[group.indices[0]].meta).font(PDType.heading).foregroundStyle(theme.ink).lineLimit(1)
                         Text("· \(group.indices.count) message\(group.indices.count == 1 ? "" : "s")")
-                            .font(theme.stateFont).foregroundStyle(theme.secondaryInk)
+                            .font(PDType.meta).foregroundStyle(theme.secondaryInk).fixedSize()
                     }
                     .padding(.leading, 15).padding(.trailing, 44)
                     .frame(height: 28)
                     .accessibilityAddTraits(.isHeader)
-                    ForEach(group.indices, id: \.self) { i in bubble(i, cards[i]) }
+                    ForEach(group.indices, id: \.self) { i in bubble(i, cards[i], onHero: !tag) }
                 }
                 .padding(.top, n > 0 ? 10 : 0)
             }
@@ -359,26 +346,28 @@ struct PopupCardView<Details: View>: View {
         return groups.sorted { $0.indices.last! > $1.indices.last! }.map { ThreadGroup(id: $0.id, indices: $0.indices.reversed()) }
     }
 
-    private func bubble(_ i: Int, _ c: PopupCard) -> some View {
+    /// `onHero`: on the block's gradient a bubble is a card; on the Thread's plain panel a soft fill.
+    private func bubble(_ i: Int, _ c: PopupCard, onHero: Bool) -> some View {
+        let shape = UnevenRoundedRectangle(topLeadingRadius: 4, bottomLeadingRadius: PDRadius.inner, bottomTrailingRadius: PDRadius.inner,
+                                           topTrailingRadius: PDRadius.inner, style: .continuous)
         let rest = c.actions.contains { !$0.isDismiss }
         return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 5) {
                 if let word = c.stateWord {
-                    Text(Image(systemName: c.stateSymbol)).foregroundStyle(theme.signal(c.level))
+                    Text(Image(systemName: c.stateSymbol)).foregroundStyle(c.level.signal)
                     Text(word).foregroundStyle(theme.ink)
                 }
                 if let time = c.trailing { Text(time).foregroundStyle(theme.secondaryInk) }
             }
-            .font(theme.smallFont)
-            Text(c.title).font(theme.compactTitleFont).foregroundStyle(theme.ink).fixedSize(horizontal: false, vertical: true)
-            details(i, theme.signal(c.level))
-            if rest { actionRow(c, compact: true, skipDismiss: true).padding(.top, 4) }
+            .font(PDType.small)
+            Text(c.title).font(PDType.heading).foregroundStyle(theme.ink).fixedSize(horizontal: false, vertical: true)
+            details(i, c.level.signal)
+            if rest { actionRow(c, skipDismiss: true).padding(.top, 4) }
         }
         .padding(.horizontal, 11).padding(.top, 8).padding(.bottom, 9)
         .frame(maxWidth: 440, alignment: .leading)
-        .background(UnevenRoundedRectangle(topLeadingRadius: 4, bottomLeadingRadius: theme.bubbleRadius,
-                                           bottomTrailingRadius: theme.bubbleRadius, topTrailingRadius: theme.bubbleRadius,
-                                           style: .continuous).fill(theme.softFill.opacity(0.06)))
+        .background(shape.fill(onHero ? theme.surface : theme.soft))
+        .overlay(shape.strokeBorder(highContrast ? theme.ink : theme.stroke))
         .padding(.leading, 15).padding(.trailing, 14)
         .accessibilityElement(children: .contain)
     }
@@ -386,41 +375,31 @@ struct PopupCardView<Details: View>: View {
     // MARK: Block
 
     private func blockCard(_ b: PopupBlock) -> some View {
-        let shape = RoundedRectangle(cornerRadius: theme.hairlineRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: PDRadius.island, style: .continuous)
         let (shown, _) = PopupBlock.split(b.rows)
         let bubbles = cards.indices.filter { !b.rows.contains($0) }
-        let list = VStack(alignment: .leading, spacing: 0) {
-            ForEach(shown, id: \.self) { i in
-                divider
-                blockRow(i, b)
-            }
+        let list = VStack(alignment: .leading, spacing: 3) {
+            ForEach(shown, id: \.self) { i in blockRow(i, b).padding(.horizontal, 8) }
             if let more = b.more {
-                divider
                 Button(more, action: b.onMore)
-                    .buttonStyle(PopupButtonStyle(level: card.level, plain: true))
-                    .help(b.moreHelp)
-                    .accessibilityHint(b.moreHelp)
-                    .padding(.leading, 7).frame(height: 36)
+                    .pdButton(tip: b.moreHelp)
+                    .padding(.leading, 12).padding(.top, 2)
             }
-            if !bubbles.isEmpty {
-                divider
-                threadFeed(Self.threadGroups(cards, only: bubbles)).padding(.top, 6).padding(.bottom, 10)
-            }
+            if !bubbles.isEmpty { threadFeed(Self.threadGroups(cards, only: bubbles)).padding(.top, 2) }
         }
+        .padding(.bottom, 8)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
                 PopupSourceTag()
-                PopupSourceTag.dot(13)
-                Image(systemName: "square.stack").font(theme.stateFont).foregroundStyle(theme.secondaryInk).accessibilityHidden(true)
-                Text(b.header).font(theme.compactTitleFont).foregroundStyle(theme.ink).lineLimit(1)
+                Image(systemName: "square.stack").font(PDType.meta).foregroundStyle(theme.secondaryInk).accessibilityHidden(true)
+                Text(b.header).font(PDType.heading).foregroundStyle(theme.ink).lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 4)
                 Button("Dismiss All", action: onClose)
-                    .buttonStyle(PopupButtonStyle(level: card.level, plain: true))
-                    .help("Dismiss every message")
+                    .pdButton(tip: "Dismiss every message")
             }
-            .padding(.leading, 15).padding(.trailing, 8)
-            .frame(height: 38)
+            .padding(.leading, 15).padding(.trailing, 10)
+            .frame(height: 40)
             // The header stays put; past `maxHeight` the rows scroll under it.
             ViewThatFits(in: .vertical) {
                 list
@@ -429,21 +408,18 @@ struct PopupCardView<Details: View>: View {
         }
         .frame(width: PopupShape.width, alignment: .topLeading)
         .frame(maxHeight: b.maxHeight, alignment: .top)
-        .background(surface(shape, edge: theme.stroke))
+        .background(surface(shape, hero: true))
         .clipShape(shape)
         .modifier(HoverOpen(shape: shape, onChange: onHover))
     }
 
-    private var divider: some View {
-        Rectangle().fill(contrast == .increased ? theme.contrastStroke : theme.stroke).frame(height: theme.strokeWidth)
-    }
-
-    /// One row: chevron, symbol + state word, title, time and, closed, the primary button plus "…" for the rest. Open:
+    /// One row on its own card: chevron, symbol + state word, title, time and, closed, the primary button plus "…" for the rest. Open:
     /// the topic, the body and every button. Clicking the title part toggles it.
     private func blockRow(_ i: Int, _ b: PopupBlock) -> some View {
         let c = cards[i]
         let open = b.alwaysOpen || b.open.contains(c.id)
-        return VStack(alignment: .leading, spacing: 8) {
+        let shape = RoundedRectangle(cornerRadius: PDRadius.inner, style: .continuous)
+        return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 // Always expanded: a plain label (a disabled button would dim the title under 4.5:1).
                 if b.alwaysOpen {
@@ -459,41 +435,38 @@ struct PopupCardView<Details: View>: View {
                 trailing(c)
                 if !open { rowButtons(c) }
                 if let close = c.close {  // the ✕ stays in the top line, open or closed
-                    Button(action: close.perform) { Label("Dismiss \(c.title)", systemImage: "xmark") }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(PopupButtonStyle(level: c.level, plain: true, compact: true))
-                        .disabled(close.disabled)
-                        .help(close.help)
+                    xButton("Dismiss \(c.title)", tip: close.help, disabled: close.disabled, action: close.perform)
                 }
             }
             .frame(minHeight: 36)
             if open {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(c.meta).font(theme.metaFont).foregroundStyle(theme.secondaryInk).lineLimit(1)
-                    details(i, theme.signal(c.level))
-                    actionRow(c, compact: true, skipDismiss: c.close != nil).padding(.top, 2)
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(c.meta).font(PDType.meta).foregroundStyle(theme.secondaryInk).lineLimit(1)
+                    details(i, c.level.signal)
+                    actionRow(c, skipDismiss: c.close != nil).padding(.top, 2)
                 }
                 .padding(.leading, b.alwaysOpen ? 0 : 19)
                 .padding(.bottom, 10)
             }
         }
-        .padding(.leading, 15).padding(.trailing, 10)
+        .padding(.leading, 11).padding(.trailing, 5)
+        .background(shape.fill(theme.surface))
+        .overlay(shape.strokeBorder(highContrast ? theme.ink : theme.stroke))
         .accessibilityElement(children: .contain)
     }
 
     private func rowLabel(_ c: PopupCard, open: Bool, chevron: Bool) -> some View {
-                    HStack(spacing: 7) {
-                        if chevron {
-                            Image(systemName: open ? "chevron.down" : "chevron.right").font(theme.smallFont)
-                                .foregroundStyle(theme.secondaryInk).frame(width: 12)
-                        }
-                        Text(Image(systemName: c.stateSymbol)).font(theme.stateFont).foregroundStyle(theme.signal(c.level))
-                        if let word = c.stateWord { Text(word).font(theme.stateFont).foregroundStyle(theme.signal(c.level)).fixedSize() }
-                        Text(c.title).font(theme.compactTitleFont).foregroundStyle(theme.ink).lineLimit(open ? 3 : 1)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 4)
-                    }
-                    .contentShape(Rectangle())
+        HStack(spacing: 7) {
+            if chevron {
+                Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(theme.secondaryInk).frame(width: 12)
+            }
+            signalPill(c)
+            Text(c.title).font(PDType.rowTitle).foregroundStyle(theme.ink).lineLimit(open ? 3 : 1)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+        }
+        .contentShape(Rectangle())
     }
 
     /// A closed row's buttons: its primary (unfilled: one row is not the whole card) and "…" with the rest; Dismiss is the ✕.
@@ -503,7 +476,7 @@ struct PopupCardView<Details: View>: View {
         let rest = actions.filter { $0.id != primary?.id }
         primary?.prominent = false
         return HStack(spacing: 6) {
-            if let primary { actionButton(primary, level: c.level, compact: true) }
+            if let primary { actionButton(primary, level: c.level) }
             if !rest.isEmpty {
                 Menu {
                     ForEach(rest) { a in Button(a.label, action: a.perform) }
@@ -512,10 +485,9 @@ struct PopupCardView<Details: View>: View {
                 }
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
-                .buttonStyle(PopupButtonStyle(level: c.level, compact: true))
+                .pdButton(tip: "More actions")
                 .fixedSize()
                 .accessibilityLabel("More Actions")
-                .help("More actions")
             }
         }
         .fixedSize()
@@ -523,38 +495,23 @@ struct PopupCardView<Details: View>: View {
 
     // MARK: Shared
 
-    @ViewBuilder
-    private func stateLabel(_ font: Font) -> some View {
-        if let word = card.stateWord {
-            Label(word, systemImage: card.stateSymbol).font(font)
-        } else {
-            Image(systemName: card.stateSymbol).font(font)
-        }
-    }
+    /// The priority; a popup without one (a plugin's, the flood notice) has its symbol alone.
+    private func signalPill(_ c: PopupCard) -> some View { SignalPill(symbol: c.stateSymbol, word: c.stateWord, level: c.level) }
 
     @ViewBuilder
     private func trailing(_ c: PopupCard) -> some View {
-        if let text = c.trailing { TrailingText(text: text) }
+        if let text = c.trailing { Text(text).font(PDType.small).foregroundStyle(theme.secondaryInk).fixedSize() }
     }
 
-    /// Glass surface (tint over material); opaque with a 2 pt edge under Increase Contrast or Reduce Transparency.
-    private func surface<S: InsettableShape>(_ shape: S, edge: Color) -> some View {
-        ZStack {
-            if opaque {
-                shape.fill(theme.opaqueSurface)
-            } else {
-                shape.fill(theme.material)
-                shape.fill(theme.surfaceTint)
-            }
-        }
-        .clipShape(shape)  // the material's backing view is rectangular: keep it out of the rounded corners
-        .overlay(shape.strokeBorder(opaque ? theme.contrastStroke : edge, lineWidth: opaque ? 2 : theme.strokeWidth))
+    /// A plain card or the header's gradient (`hero`), with a soft edge: 2 pt of ink under Increase Contrast.
+    private func surface<S: InsettableShape>(_ shape: S, hero: Bool = false) -> some View {
+        shape.fill(hero ? AnyShapeStyle(theme.hero) : AnyShapeStyle(theme.surface))
+            .overlay(shape.strokeBorder(highContrast ? theme.ink : theme.stroke, lineWidth: highContrast ? 2 : 1))
     }
 
     /// The full button row: the filled button first, the rest folding into "More" as the width requires, dismiss on the
     /// right. `skipPrimary`: Capsule keeps its filled button in the top row. `skipDismiss`: Thread's × replaces it.
-    private func actionRow(_ c: PopupCard, plain: Bool = false, compact: Bool = false, skipPrimary: Bool = false,
-                           skipDismiss: Bool = false) -> some View {
+    private func actionRow(_ c: PopupCard, skipPrimary: Bool = false, skipDismiss: Bool = false) -> some View {
         let primary = skipPrimary ? c.primary : nil
         let all = c.actions.filter { $0.id != primary?.id }
         let dismiss = skipDismiss ? nil : all.first { $0.isDismiss }
@@ -562,18 +519,18 @@ struct PopupCardView<Details: View>: View {
         let first = others.filter(\.prominent)
         let rest = others.filter { !$0.prominent }
         func row(_ shown: [PopupCard.Action], _ overflow: [PopupCard.Action]) -> some View {
-            HStack(spacing: 8) {
-                ForEach(shown) { a in actionButton(a, level: c.level, plain: plain, compact: compact).fixedSize() }
+            HStack(spacing: PDSpace.gap) {
+                ForEach(shown) { a in actionButton(a, level: c.level).fixedSize() }
                 if !overflow.isEmpty {
                     Menu("More") {
                         ForEach(overflow) { a in Button(a.label, action: a.perform) }
                     }
                     .menuStyle(.button)
-                    .buttonStyle(PopupButtonStyle(level: c.level, plain: plain, compact: compact))
+                    .pdButton(tip: "More actions")
                     .fixedSize()
                 }
                 Spacer(minLength: 0)
-                if let dismiss { actionButton(dismiss, level: c.level, plain: plain, compact: compact).fixedSize() }
+                if let dismiss { actionButton(dismiss, level: c.level).fixedSize() }
             }
         }
         return ViewThatFits(in: .horizontal) {
@@ -584,70 +541,47 @@ struct PopupCardView<Details: View>: View {
         }
     }
 
-    private func actionButton(_ a: PopupCard.Action, level: PopupLevel, plain: Bool = false, compact: Bool = false) -> some View {
-        Button(action: a.perform) {
+    private func actionButton(_ a: PopupCard.Action, level: PopupLevel) -> some View {
+        let button = Button(action: a.perform) {
             if let image = a.systemImage { Label(a.label, systemImage: image) } else { Text(a.label) }
         }
-        .buttonStyle(PopupButtonStyle(level: level, prominent: a.prominent, plain: plain, compact: compact))
-        .help(a.help)
+        return Group {
+            if a.prominent { button.buttonStyle(SignalButtonStyle(level: level)).pdTip(a.help) } else { button.pdButton(tip: a.help) }
+        }
         .accessibilityLabel(a.accessibilityLabel ?? a.label)
     }
 }
 
-/// Trailing time / countdown / badge, in the theme's small type.
-private struct TrailingText: View {
-    let text: String
-    @Environment(\.popupTheme) private var theme
+/// A level's symbol and word on its own colour.
+struct SignalPill: View {
+    let symbol: String
+    var word: String?
+    let level: PopupLevel
 
     var body: some View {
-        Text(text).font(theme.smallFont).foregroundStyle(theme.secondaryInk)
+        HStack(spacing: 4) {
+            Text(Image(systemName: symbol)).font(.system(size: 10, weight: .bold)).accessibilityHidden(word != nil)
+            if let word { Text(word).font(PDType.pill.weight(.bold)) }
+        }
+        .foregroundStyle(PopupLevel.onSignal)
+        .padding(.horizontal, word == nil ? 6 : 8)
+        .frame(height: 19)
+        .background(Capsule().fill(level.signal))
+        .fixedSize()
     }
 }
 
-/// One button look for every shape (MeetAlert SignalButtonStyle). `prominent` fills with the level's hue (exactly one
-/// per popup); the rest have a soft fill and no outline (Roy), an outline only under Increase Contrast. `plain`
-/// (Hairline, Thread's ×): flat text buttons, the filled one a rounded rectangle. Custom on purpose: the app is never
-/// active and the panel is not key until clicked, so system `.borderedProminent` buttons would render grey.
-struct PopupButtonStyle: ButtonStyle {
-    var level: PopupLevel
-    var prominent = false
-    var plain = false
-    var compact = false  // Thread bubbles: smaller type and height
+/// The one filled button of a popup, in its level's colour and the shape of the design system's buttons. Those have only the accent.
+struct SignalButtonStyle: ButtonStyle {
+    let level: PopupLevel
 
     func makeBody(configuration: Configuration) -> some View {
-        StyledBody(cfg: configuration, level: level, prominent: prominent, plain: plain, compact: compact)
-    }
-
-    private struct StyledBody: View {
-        let cfg: Configuration
-        let level: PopupLevel
-        let prominent: Bool
-        let plain: Bool
-        let compact: Bool
-        @State private var hover = false
-        @Environment(\.popupTheme) private var theme
-        @Environment(\.colorSchemeContrast) private var contrast
-
-        var body: some View {
-            let shape = plain ? AnyShape(RoundedRectangle(cornerRadius: theme.plainButtonRadius, style: .continuous)) : AnyShape(Capsule())
-            let soft = plain ? (hover ? 0.08 : 0) : (hover ? 0.14 : 0.08)
-            cfg.label
-                .font(compact ? theme.compactButtonFont : plain ? (prominent ? theme.plainProminentButtonFont : theme.plainButtonFont) : theme.buttonFont)
-                .lineLimit(1)
-                .padding(.horizontal, compact ? 10 : plain ? (prominent ? 12 : 8) : 14)
-                .frame(height: compact ? 26 : plain ? 28 : 32)
-                // .destructive keeps an ink label: the critical hue on the soft fill is under 4.5:1.
-                .foregroundStyle(prominent ? theme.onSignal : theme.ink)
-                .background(shape.fill(prominent ? theme.signal(level) : theme.softFill.opacity(soft)))
-                // No outline (Roy): soft fill only; an edge under Increase Contrast so it still reads as a button.
-                .overlay(shape.stroke(contrast == .increased && !prominent ? theme.contrastStroke : .clear, lineWidth: 1.5))
-                // Hover never brightens the filled button: white on a lighter fill fell to ~4.1:1.
-                .opacity(prominent && hover ? 0.92 : 1)
-                .scaleEffect(cfg.isPressed ? 0.97 : 1)
-                .animation(.easeOut(duration: 0.12), value: hover)
-                .contentShape(shape)
-                .onHover { hover = $0 }
-        }
+        configuration.label.font(PDType.button).lineLimit(1)
+            .padding(.horizontal, PDSpace.inner).frame(height: 26)
+            .foregroundStyle(PopupLevel.onSignal)
+            .background(Capsule().fill(level.signal))
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .contentShape(Capsule())
     }
 }
 

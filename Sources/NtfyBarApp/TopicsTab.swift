@@ -1,4 +1,5 @@
 import NtfyBarCore
+import PadinaDesignSystem
 import SwiftUI
 
 struct TopicsTab: View {
@@ -13,7 +14,8 @@ struct TopicsTab: View {
             SidebarPane(selection: $selection, onAdd: addTopic, onRemove: { confirmDelete = true }, removeDisabled: selection == nil) {
                 ForEach(engine.config.topics) { t in
                     // Subtitle is the plan, never the topic name (a secret).
-                    SidebarRow(enabled: t.enabled, title: t.displayLabel, subtitle: planSummary(t)).tag(t.id).help(planSummary(t))
+                    SidebarRow(enabled: t.enabled, icon: t.enabled ? "bell.fill" : "bell.slash.fill", title: t.displayLabel, subtitle: planSummary(t))
+                        .pdListSelection(selection == t.id).tag(t.id).help(planSummary(t))
                 }
             } extraButtons: { EmptyView() }
             Divider()
@@ -26,8 +28,8 @@ struct TopicsTab: View {
             } else if let id = selection, let topic = engine.config.topic(id) {
                 TopicEditor(model: model, engine: engine, draft: topic, isNew: false, onRemove: { confirmDelete = true }) { _ in }.id(id)
             } else {
-                EmptyState(icon: "bell.badge", title: engine.config.topics.isEmpty ? "No topics yet" : "Select a topic",
-                           caption: "Add a topic with +. Use the same topic name as in the ntfy app on your phone.")
+                EmptyPane(icon: "bell.badge", title: engine.config.topics.isEmpty ? "No topics yet" : "Select a topic",
+                           text: "Add a topic with +. Use the same topic name as in the ntfy app on your phone.")
             }
         }
         .onAppear { if selection == nil { selection = engine.config.topics.first?.id } }
@@ -123,7 +125,7 @@ struct TopicEditor: View {
                     LabeledContent("Topic") {
                         HStack {
                             TextField("Topic", text: $draft.topic, prompt: Text("e.g. ntfybar-k3Xq9Lw2…")).labelsHidden()
-                                .font(.system(.body, design: .monospaced)).multilineTextAlignment(.trailing)
+                                .font(.system(.body, design: .monospaced)).fontDesign(.monospaced).multilineTextAlignment(.trailing)
                             Button("Random") { draft.topic = TopicConfig.randomName() }
                         }
                     }
@@ -180,7 +182,7 @@ struct TopicEditor: View {
                             if let d = engine.dispatcher.rules.registry.descriptors[card.providerId] {
                                 ForEach(d.params, id: \.key) { spec in ParamField(spec: spec, params: cardParams, engine: engine, inForm: true) }
                             } else {
-                                Text("Plugin unavailable — its settings are kept.").foregroundStyle(.secondary)
+                                Text("Plugin unavailable — its settings are kept.").foregroundStyle(Theme.look.secondaryInk)
                             }
                         }
                         // A card's own level/position parameters replace these, so they are not shown twice.
@@ -219,7 +221,7 @@ struct TopicEditor: View {
                     if commandOn {
                         LabeledContent("Command") {
                             TextField("Command", text: commandBinding, prompt: Text("say \"$NTFY_TITLE\""), axis: .vertical).labelsHidden()
-                                .font(.system(.body, design: .monospaced)).lineLimit(1...4).frame(maxWidth: .infinity, alignment: .leading)
+                                .font(.system(.body, design: .monospaced)).fontDesign(.monospaced).lineLimit(1...4).frame(maxWidth: .infinity, alignment: .leading)
                         }
                         Stepper("Time limit \(draft.command?.timeoutSec ?? 30) s", value: Binding(
                             get: { draft.command?.timeoutSec ?? 30 }, set: { draft.command?.timeoutSec = $0 }), in: 1...600)
@@ -242,7 +244,7 @@ struct TopicEditor: View {
                         LabeledContent("Command") {
                             TextField("Command", text: Binding(get: { draft.runLatestCommand ?? "" }, set: { draft.runLatestCommand = $0 }),
                                       prompt: Text("~/bin/find-code")).labelsHidden()
-                                .font(.system(.body, design: .monospaced)).frame(maxWidth: .infinity, alignment: .leading)
+                                .font(.system(.body, design: .monospaced)).fontDesign(.monospaced).frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                     hotkeyRow(.sendClipboard, $draft.sendClipboardHotkey)
@@ -258,8 +260,8 @@ struct TopicEditor: View {
                         ForEach(rules) { rule in
                             HStack {
                                 Text(rule.name)
-                                Pill(rule.skipTopicDefaults ? "Instead" : "Also", tint: rule.skipTopicDefaults ? .orange : nil)
-                                if !rule.enabled { Pill("Off") }
+                                if rule.skipTopicDefaults { PDPill("Instead", symbol: "arrow.triangle.swap", role: .turn) } else { PDPill("Also", symbol: "plus", role: .quiet) }
+                                if !rule.enabled { PDPill("Off", symbol: "pause.fill", role: .quiet) }
                                 Spacer()
                             }
                         }
@@ -280,9 +282,9 @@ struct TopicEditor: View {
             if let onRemove { Button("Remove Topic…", role: .destructive, action: onRemove) }
             Button("Send Test Message", action: sendTest).disabled(isNew)
                 .help("Publishes to this topic. NtfyBar ignores its own messages, so it shows on your other devices, not here.")
-            if let status { Text(status).foregroundStyle(.secondary).lineLimit(1) }
+            if let status { Text(status).foregroundStyle(Theme.look.secondaryInk).lineLimit(1) }
         } trailing: {
-            if let error { Text(error).foregroundStyle(.red).lineLimit(1) }
+            if let error { Text(error).foregroundStyle(Theme.look.tone(.fix).ink).lineLimit(1) }
             Button("Save", action: save).keyboardShortcut(.defaultAction)
         }
         .onAppear {
@@ -310,7 +312,7 @@ struct TopicEditor: View {
         let saved = engine.config.topic(draft.id)?.hotkey(action) == text.wrappedValue
         // A saved row can still clash with a combo just recorded on another row: fall back to the draft plan.
         if let problem = (saved ? model.hotkeys.problems[slot] : nil) ?? draftHotkeyPlan.problems[slot] {
-            Text(problem).foregroundStyle(.red).font(.callout)
+            Text(problem).foregroundStyle(Theme.look.tone(.fix).ink).font(.callout)
         }
     }
 
@@ -488,7 +490,7 @@ private struct HotkeyRecorder: View {
             }
             if text != nil, !recording {
                 Button { text = nil } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.borderless).foregroundStyle(.secondary)
+                    .buttonStyle(.borderless).foregroundStyle(Theme.look.secondaryInk)
                     .help("Clear shortcut").accessibilityLabel("Clear shortcut")
             }
         }

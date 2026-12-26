@@ -1,4 +1,5 @@
 import NtfyBarCore
+import PadinaDesignSystem
 import SwiftUI
 
 struct RulesTab: View {
@@ -22,11 +23,12 @@ struct RulesTab: View {
                         }))
                         .labelsHidden().toggleStyle(.checkbox)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(r.name).lineLimit(1)
-                            Text(scope(r)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(r.name).font(PDType.titleCalm).foregroundStyle(r.enabled ? Theme.look.ink : Theme.look.secondaryInk).lineLimit(1)
+                            Text(scope(r)).font(PDType.meta).foregroundStyle(Theme.look.secondaryInk).lineLimit(2)
                         }
                     }
-                    .tag(r.id)
+                    .padding(.horizontal, PDSpace.inner).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
+                    .pdListSelection(selection == r.id).tag(r.id)
                 }
             } extraButtons: {
                 Button { move(-1) } label: { Image(systemName: "arrow.up") }.disabled(selection == nil)
@@ -44,8 +46,8 @@ struct RulesTab: View {
             } else if let id = selection, let rule = rules.first(where: { $0.id == id }) {
                 RuleEditor(engine: engine, draft: rule, onRemove: { confirmRemove = true }) { _ in }.id(id)
             } else {
-                EmptyState(icon: "bolt.badge.clock", title: rules.isEmpty ? "No rules" : "Select a rule",
-                           caption: "Rules are exceptions to a topic's plan: when a message matches, also do something — or do it instead. To change what a topic always does, edit the topic in Topics.")
+                EmptyPane(icon: "bolt.badge.clock", title: rules.isEmpty ? "No rules" : "Select a rule",
+                           text: "Rules are exceptions to a topic's plan: when a message matches, also do something — or do it instead. To change what a topic always does, edit the topic in Topics.")
             }
         }
         .onAppear { if selection == nil { selection = rules.first?.id } }
@@ -90,7 +92,7 @@ struct RuleEditor: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     TextField("Rule name", text: $draft.name).textFieldStyle(.roundedBorder)
-                    GroupBox {
+                    PDSection("Topics") {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 6) {
                             Toggle("Any topic", isOn: Binding(get: { draft.topicIds.isEmpty }, set: { if $0 { draft.topicIds = [] } }))
                                 .toggleStyle(.checkbox)
@@ -103,12 +105,9 @@ struct RuleEditor: View {
                                     .toggleStyle(.checkbox)
                             }
                         }
-                        .padding(6)
-                    } label: {
-                        Text("Topics").font(.headline)
                     }
                     StepList(title: "Conditions", kind: .condition, steps: $draft.conditions, engine: engine, matchMode: $draft.matchMode)
-                    GroupBox {
+                    PDSection("Then") {
                         VStack(alignment: .leading, spacing: 8) {
                             Picker("Then", selection: $draft.skipTopicDefaults) {
                                 Text("Also do the actions below").tag(false)
@@ -118,11 +117,8 @@ struct RuleEditor: View {
                             Text(draft.skipTopicDefaults
                                 ? "For matching messages the topic's plan (notification, popup, sound, copy, download, command) is skipped; only the actions below run."
                                 : "The topic's plan runs as usual, plus the actions below.")
-                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                                .font(PDType.meta).foregroundStyle(Theme.look.secondaryInk).fixedSize(horizontal: false, vertical: true)
                         }
-                        .padding(6).frame(maxWidth: .infinity, alignment: .leading)
-                    } label: {
-                        Text("Then").font(.headline)
                     }
                     StepList(title: "Actions", kind: .action, steps: $draft.actions, engine: engine)
                 }
@@ -130,7 +126,7 @@ struct RuleEditor: View {
             }
         } leading: {
             if onRemove != nil { Button("Remove Rule…", role: .destructive) { onRemove?() } }
-            if let status { Text(status).foregroundStyle(.secondary).lineLimit(1) }
+            if let status { Text(status).foregroundStyle(Theme.look.secondaryInk).lineLimit(1) }
         } trailing: {
             Button("Save", action: save).keyboardShortcut(.defaultAction)
         }
@@ -158,7 +154,7 @@ struct StepList: View {
 
     var body: some View {
         let catalog = engine.dispatcher.rules.registry.catalog(kind)
-        GroupBox {
+        PDSection(title) {
             VStack(alignment: .leading, spacing: 8) {
                 if let matchMode {
                     Picker("Match", selection: matchMode) {
@@ -170,7 +166,7 @@ struct StepList: View {
                 if steps.isEmpty {
                     Text(kind == .condition ? "No conditions — this rule never runs. To change what a topic always does, edit its plan in Topics."
                                             : "No actions yet.")
-                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(Theme.look.secondaryInk).fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach($steps) { $step in
                     StepRow(step: $step, catalog: catalog, engine: engine) { steps.removeAll { $0.id == step.id } }
@@ -179,11 +175,8 @@ struct StepList: View {
                 Button { steps.append(RuleStep(catalog.first?.id ?? "")) } label: {
                     Label(kind == .condition ? "Add condition" : "Add action", systemImage: "plus")
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.borderless).foregroundStyle(Theme.look.accent)
             }
-            .padding(6).frame(maxWidth: .infinity, alignment: .leading)
-        } label: {
-            Text(title).font(.headline)
         }
     }
 }
@@ -213,7 +206,7 @@ struct StepRow: View {
                 .help(descriptor?.description ?? "")
                 if let d = descriptor {
                     Button { showHelp.toggle() } label: { Image(systemName: "info.circle") }
-                        .buttonStyle(.borderless).foregroundStyle(.secondary)
+                        .buttonStyle(.borderless).foregroundStyle(Theme.look.secondaryInk)
                         .accessibilityLabel("Description")
                         .popover(isPresented: $showHelp) { Text(d.description).padding().frame(maxWidth: 320) }
                 }

@@ -1,4 +1,5 @@
 import NtfyBarCore
+import PadinaDesignSystem
 import SwiftUI
 
 /// What the consent sheet shows, for a package already on disk (bundled / local) or one that was
@@ -68,7 +69,7 @@ struct PluginsTab: View {
 
     @ViewBuilder private var installedView: some View {
         if engine.pluginPackages.isEmpty {
-            EmptyState(icon: "puzzlepiece.extension", title: "No plugins yet", caption: "Browse Available, or add a folder under Sources.")
+            EmptyPane(icon: "puzzlepiece.extension", title: "No plugins yet", text: "Browse Available, or add a folder under Sources.")
         } else {
             installedList
         }
@@ -83,7 +84,7 @@ struct PluginsTab: View {
                     case .needsConsent:
                         HStack {
                             Text(pkg.manifest.map { engine.config.plugins.grants[$0.id] == nil ? "Not enabled yet." : "Asks for new permissions." } ?? "")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.look.secondaryInk)
                             Spacer()
                             Button("Review and Enable…") { consent = ConsentRequest(kind: .package(pkg)) }
                         }
@@ -98,7 +99,7 @@ struct PluginsTab: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(p.consent)
                                         if let reason = m.permissionReasons?[p.rawValue] {
-                                            Text("Plugin says: \(reason)").font(.caption).foregroundStyle(.secondary)
+                                            Text("Plugin says: \(reason)").font(PDType.small).foregroundStyle(Theme.look.secondaryInk)
                                         }
                                     }
                                 }
@@ -108,7 +109,7 @@ struct PluginsTab: View {
                         EmptyView()
                     }
                     ForEach(pkg.errors, id: \.self) { e in
-                        Label(e, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(pkg.state == .invalid ? .red : .orange)
+                        Label(e, systemImage: "exclamationmark.triangle").font(PDType.small).foregroundStyle(Theme.look.tone(pkg.state == .invalid ? .fix : .turn).ink)
                     }
                 }
             }
@@ -121,26 +122,26 @@ struct PluginsTab: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 Text(pkg.manifest?.name ?? pkg.id).fontWeight(.semibold)
-                if let m = pkg.manifest { Text(m.version).foregroundStyle(.secondary) }
-                Pill(sourceName(pkg.source), tint: .accentColor)
-                if !pkg.verified { Pill("Unverified", tint: .orange, icon: "exclamationmark.shield") }
+                if let m = pkg.manifest { Text(m.version).foregroundStyle(Theme.look.secondaryInk) }
+                PDPill(sourceName(pkg.source), symbol: "shippingbox", role: .news)
+                if !pkg.verified { PDPill("Unverified", symbol: "exclamationmark.shield", role: .turn) }
                 Spacer()
                 if pkg.source == .installed {
                     Button(role: .destructive) { uninstalling = pkg } label: {
-                        Label("Uninstall", systemImage: "trash").font(.caption)
+                        Label("Uninstall", systemImage: "trash").font(PDType.small)
                     }
                     .buttonStyle(.borderless)
                 }
             }
             if let m = pkg.manifest {
-                Text(m.description).font(.caption).foregroundStyle(.secondary)
+                Text(m.description).font(PDType.small).foregroundStyle(Theme.look.secondaryInk)
                 if !m.providers.isEmpty {
                     Text("Adds: " + m.providers.map { p in
                         "\(p.name) — " + (p.kind == "condition" ? "rule condition" : m.popup != nil ? "popup card for a topic or a rule" : "rule action")
                     }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                        .font(PDType.small).foregroundStyle(Theme.look.secondaryInk).lineLimit(3)
                 }
-                if let author = m.author?.name { Text("by \(author)").font(.caption).foregroundStyle(.secondary) }
+                if let author = m.author?.name { Text("by \(author)").font(PDType.small).foregroundStyle(Theme.look.secondaryInk) }
             }
         }
     }
@@ -161,7 +162,7 @@ struct PluginsTab: View {
                 HStack {
                     Button(busy ? "Loading…" : "Refresh") { refresh() }.disabled(busy)
                     if busy { ProgressView().controlSize(.small) }
-                    if let status { Text(status).foregroundStyle(.secondary).lineLimit(2) }
+                    if let status { Text(status).foregroundStyle(Theme.look.secondaryInk).lineLimit(2) }
                 }
             } footer: {
                 FormFooter("NtfyBar only contacts marketplaces when you press Refresh or Install. Every file is checked against its published SHA-256 before anything is written.")
@@ -171,25 +172,25 @@ struct PluginsTab: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .top, spacing: 6) {
                             Text(item.entry.name).fontWeight(.medium)
-                            Text(item.entry.version).foregroundStyle(.secondary)
+                            Text(item.entry.version).foregroundStyle(Theme.look.secondaryInk)
                             if item.source != PluginSettings.officialMarketplace {
-                                Pill("Unverified", tint: .orange, icon: "exclamationmark.shield")
+                                PDPill("Unverified", symbol: "exclamationmark.shield", role: .turn)
                             }
                             Spacer()
                             if let conflict = engine.installConflict(id: item.entry.id, marketplaceURL: item.source) {
-                                Text(conflict).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.trailing).frame(maxWidth: 200)
+                                Text(conflict).font(PDType.small).foregroundStyle(Theme.look.secondaryInk).multilineTextAlignment(.trailing).frame(maxWidth: 200)
                             } else if installLabel(item.entry) == "Installed" {
-                                Pill("Installed")
+                                PDPill("Installed", symbol: "checkmark", role: .done)
                             } else {
                                 Button(installLabel(item.entry)) { install(item.entry, from: item.source) }.disabled(busy)
                             }
                         }
-                        Text(item.entry.description).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        Text(item.entry.description).font(PDType.small).foregroundStyle(Theme.look.secondaryInk).lineLimit(2)
                         Text(item.entry.permissions.isEmpty ? "No extra permissions" : "Asks for: " + item.entry.permissions.joined(separator: ", "))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(PDType.small).foregroundStyle(Theme.look.secondaryInk)
                         Text("From " + (item.source == PluginSettings.officialMarketplace ? "the official marketplace"
                                                                                            : URL(string: item.source)?.host() ?? item.source))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(PDType.small).foregroundStyle(Theme.look.secondaryInk)
                     }
                 }
             }
@@ -266,7 +267,7 @@ struct PluginsTab: View {
             Section {
                 ForEach(engine.config.plugins.localFolders, id: \.self) { path in
                     HStack {
-                        Image(systemName: "folder").foregroundStyle(.secondary)
+                        Image(systemName: "folder").foregroundStyle(Theme.look.secondaryInk)
                         Text((path as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.middle)
                         Spacer()
                         removeButton { updateFolders { $0.removeAll { $0 == path } } }
@@ -284,9 +285,9 @@ struct PluginsTab: View {
             Section("Marketplaces") {
                 ForEach(engine.config.plugins.marketplaces, id: \.self) { url in
                     HStack {
-                        Image(systemName: "globe").foregroundStyle(.secondary)
+                        Image(systemName: "globe").foregroundStyle(Theme.look.secondaryInk)
                         Text(url == PluginSettings.officialMarketplace ? "Official (NtfyBar-Plugins)" : url).lineLimit(1).truncationMode(.middle)
-                        if url == PluginSettings.officialMarketplace { Pill("Official", tint: .accentColor) }
+                        if url == PluginSettings.officialMarketplace { PDPill("Official", symbol: "checkmark.seal", role: .news) }
                         Spacer()
                         removeButton { try? engine.update { $0.plugins.marketplaces.removeAll { $0 == url } } }
                     }
@@ -306,7 +307,7 @@ struct PluginsTab: View {
 
     private func removeButton(_ action: @escaping () -> Void) -> some View {
         Button(role: .destructive, action: action) { Image(systemName: "trash") }
-            .buttonStyle(.borderless).foregroundStyle(.secondary).help("Remove").accessibilityLabel("Remove")
+            .buttonStyle(.borderless).foregroundStyle(Theme.look.secondaryInk).help("Remove").accessibilityLabel("Remove")
     }
 
     private func updateFolders(_ change: (inout [String]) -> Void) {
@@ -333,46 +334,38 @@ struct ConsentSheet: View {
 
     var body: some View {
         let m = request.manifest
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                Image(systemName: request.verified ? "puzzlepiece.extension.fill" : "exclamationmark.shield.fill").font(.title2)
-                    .foregroundStyle(request.verified ? Color.accentColor : .orange)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Enable “\(m.name)” \(m.version)?").font(.headline)
-                    if let author = m.author?.name { Text("by \(author)").foregroundStyle(.secondary) }
+        PDSheet("Enable “\(m.name)” \(m.version)?", text: m.author.map { "by \($0.name)" } ?? "",
+                icon: PDIcon(request.verified ? "puzzlepiece.extension.fill" : "exclamationmark.shield.fill"), role: request.verified ? .news : .turn) {
+            VStack(alignment: .leading, spacing: 14) {
+                if !request.verified {
+                    PDBanner("Unverified source. Only continue if you trust whoever made this plugin.", symbol: "exclamationmark.shield", role: .turn, lines: nil) {}
                 }
-            }
-            if !request.verified {
-                Label("Unverified source. Only continue if you trust whoever made this plugin.", systemImage: "exclamationmark.shield")
-                    .foregroundStyle(.orange)
-            }
-            Text("It will be able to:").font(.headline)
-            VStack(alignment: .leading, spacing: 10) {
-                Label(Permission.implicitConsent, systemImage: "envelope.open")
-                ForEach(m.grantedPermissions, id: \.self) { p in
-                    Label {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(p.consent)
-                            if let reason = m.permissionReasons?[p.rawValue] {
-                                Text("Why: \(reason)").font(.callout).foregroundStyle(.secondary)
+                Text("It will be able to:").font(PDType.title)
+                VStack(alignment: .leading, spacing: 10) {
+                    Label(Permission.implicitConsent, systemImage: "envelope.open")
+                    ForEach(m.grantedPermissions, id: \.self) { p in
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(p.consent)
+                                if let reason = m.permissionReasons?[p.rawValue] {
+                                    Text("Why: \(reason)").font(PDType.meta).foregroundStyle(Theme.look.secondaryInk)
+                                }
                             }
+                        } icon: {
+                            Image(systemName: icon(p))
                         }
-                    } icon: {
-                        Image(systemName: icon(p))
                     }
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                Text("Plugins can never run commands, use the network, read your clipboard or files, change your settings, or subscribe to topics.")
+                    .font(PDType.meta).foregroundStyle(Theme.look.secondaryInk).fixedSize(horizontal: false, vertical: true)
             }
-            .fixedSize(horizontal: false, vertical: true)
-            Text("Plugins can never run commands, use the network, read your clipboard or files, change your settings, or subscribe to topics.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Spacer()
-                Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction)
-                Button("Allow and Enable", action: onAllow).keyboardShortcut(.defaultAction)
-            }
+        } buttons: {
+            Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction).pdButton(tip: "Leave the plugin off (Esc)")
+            Button("Allow and Enable", action: onAllow).keyboardShortcut(.defaultAction).pdButton(.filled, tip: "Allow all this and turn the plugin on (↩)")
         }
-        .padding(20)
         .frame(width: 460)
+        .windowLook()
     }
 
     private func icon(_ p: Permission) -> String {
