@@ -19,6 +19,9 @@ uses [Semantic Versioning](https://semver.org/).
 - Settings opens with its pages in a sidebar, and under the open page its parts: a click goes there. Topics, Servers and Rules have their list and their editor side by side. The settings, their words and what they store are the same, and an edit you haven't saved is still there after a look at another page. Welcome matches, and buttons, switches and pop-up menus in every window are the current macOS ones.
 - A new look, shared with the author's other menu-bar apps: soft colours in light and dark, rounded type, the priority as a filled pill on every pop-up, and each message of a group on its own card. Island is still a small tab under the menu bar, now in those colours instead of black. Pop-ups keep their size, their buttons and their settings; History, Settings, Publish, Welcome and About match.
 
+### Fixed
+- The Guide and What's New windows use the app's own colours again, and the example text in the feedback form's title field is light again.
+
 ## [1.15.3] - 2026-12-25
 
 ### Fixed
