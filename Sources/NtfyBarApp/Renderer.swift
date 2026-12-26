@@ -81,6 +81,11 @@ enum Renderer {
             } else {
                 // For this process only, never stored.
                 UserDefaults.standard.setVolatileDomain([SettingsRoot.pageKey: tab, "AppleShowScrollBars": "WhenScrolling"], forName: UserDefaults.argumentDomain)
+                if ProcessInfo.processInfo.environment["NTFYBAR_RENDER_NEW"] == "1" {  // after +
+                    edits.add(\.newTopic, \.topicId) { TopicEdit(TopicConfig(serverId: model.engine.config.servers[0].id, topic: "", label: ""), isNew: true) }
+                    edits.add(\.newServer, \.serverId) { ServerEdit(ServerConfig(url: "https://")) }
+                    edits.add(\.newRule, \.ruleId) { RuleEdit(Rule(name: "New rule")) }
+                }
                 edits.plugins.section = ProcessInfo.processInfo.environment["NTFYBAR_RENDER_PLUGINS"] ?? "installed"
                 return write(AnyView(SettingsRoot(model: model, edits: edits)), to: url, settingsWindow: true)
             }

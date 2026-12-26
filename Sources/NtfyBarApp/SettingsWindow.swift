@@ -86,6 +86,26 @@ final class SettingsEdits {
     let server = Kept<ServerEdit>()
     let rule = Kept<RuleEdit>()
     let plugins = PluginsEdit()
+    /// What was selected in a list when + was pressed, for Cancel.
+    @ObservationIgnored private var before: [PartialKeyPath<SettingsEdits>: UUID] = [:]
+
+    typealias Selection = ReferenceWritableKeyPath<SettingsEdits, UUID?>
+    typealias New<Edit> = ReferenceWritableKeyPath<SettingsEdits, Edit?>
+
+    /// +: a new item beside the list, or the one already begun.
+    func add<Edit>(_ new: New<Edit>, _ selection: Selection, _ make: () -> Edit) {
+        if self[keyPath: new] == nil {
+            before[selection] = self[keyPath: selection]
+            self[keyPath: new] = make()
+        }
+        self[keyPath: selection] = nil
+    }
+
+    /// Cancel: the new item is gone, and what was selected before it is open again, unless another one was picked since. `ids`: the list's items.
+    func cancel<Edit>(_ new: New<Edit>, _ selection: Selection, in ids: [UUID]) {
+        self[keyPath: new] = nil
+        self[keyPath: selection] = self[keyPath: selection] ?? ids.first { $0 == before[selection] } ?? ids.first
+    }
 
     /// The edit of the one item that is open: another item starts a new one.
     final class Kept<Edit> {

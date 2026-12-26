@@ -18,7 +18,7 @@ struct TopicsTab: View {
                 }
             } extraButtons: { EmptyView() }
             if let new = edits.newTopic {
-                TopicEditor(model: model, engine: engine, edit: new) { saved in
+                TopicEditor(model: model, engine: engine, edit: new, onCancel: { edits.cancel(\.newTopic, \.topicId, in: engine.config.topics.map(\.id)) }) { saved in
                     edits.newTopic = nil
                     edits.topicId = saved
                 }
@@ -30,7 +30,7 @@ struct TopicsTab: View {
                            text: "Add a topic with +. Use the same topic name as in the ntfy app on your phone.")
             }
         }
-        .onOpen(edits) { if edits.topicId == nil { edits.topicId = engine.config.topics.first?.id } }
+        .onOpen(edits) { if edits.topicId == nil, edits.newTopic == nil { edits.topicId = engine.config.topics.first?.id } }
         .alert("Remove this topic?", isPresented: $confirmDelete) {
             Button("Remove", role: .destructive) { removeSelected() }
             Button("Cancel", role: .cancel) {}
@@ -41,8 +41,7 @@ struct TopicsTab: View {
 
     private func addTopic() {
         guard let server = engine.config.servers.first else { return }
-        edits.topicId = nil
-        if edits.newTopic == nil { edits.newTopic = TopicEdit(TopicConfig(serverId: server.id, topic: "", label: ""), isNew: true) }
+        edits.add(\.newTopic, \.topicId) { TopicEdit(TopicConfig(serverId: server.id, topic: "", label: ""), isNew: true) }
     }
 
     private func removeSelected() {
@@ -118,6 +117,7 @@ struct TopicEditor: View {
     let engine: Engine
     @Bindable var edit: TopicEdit
     var onRemove: (() -> Void)? = nil
+    var onCancel: (() -> Void)? = nil
     let onDone: (UUID?) -> Void
     @State private var confirmSimplify = false
 
@@ -262,9 +262,11 @@ struct TopicEditor: View {
                 if let onRemove { Button("Remove Topic…", role: .destructive, action: onRemove).pdButton(tip: "Stop listening to this topic") }
                 Button("Send Test Message", action: sendTest)
                     .pdButton(tip: "Publishes to this topic. NtfyBar ignores its own messages, so it shows on your other devices, not here.").disabled(edit.isNew)
+                if let onCancel { CancelNew(what: "topic", action: onCancel) }
                 Button("Save", action: save).keyboardShortcut(.defaultAction).pdButton(.filled, tip: "Save this topic (↩)")
             }
         }
+        .onExitCommand(perform: onCancel)  // Escape while typing in a field never reaches the button
         .onChange(of: edit.commandOn) { _, on in
             if on && draft.command == nil { edit.draft.command = CommandSettings(command: "") }
             if !on { edit.draft.command = nil }

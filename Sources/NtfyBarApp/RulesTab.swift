@@ -31,7 +31,7 @@ struct RulesTab: View {
                     .accessibilityLabel("Move Down").disabled(edits.ruleId == nil)
             }
             if let new = edits.newRule {
-                RuleEditor(engine: engine, edit: new) { saved in
+                RuleEditor(engine: engine, edit: new, onCancel: { edits.cancel(\.newRule, \.ruleId, in: rules.map(\.id)) }) { saved in
                     edits.newRule = nil
                     edits.ruleId = saved
                 }
@@ -43,7 +43,7 @@ struct RulesTab: View {
                            text: "Rules are exceptions to a topic's plan: when a message matches, also do something — or do it instead. To change what a topic always does, edit the topic in Topics.")
             }
         }
-        .onOpen(edits) { if edits.ruleId == nil { edits.ruleId = rules.first?.id } }
+        .onOpen(edits) { if edits.ruleId == nil, edits.newRule == nil { edits.ruleId = rules.first?.id } }
         .alert("Remove this rule?", isPresented: $confirmRemove) {
             Button("Remove", role: .destructive) { remove() }
             Button("Cancel", role: .cancel) {}
@@ -51,8 +51,7 @@ struct RulesTab: View {
     }
 
     private func addRule() {
-        if edits.newRule == nil { edits.newRule = RuleEdit(Rule(name: "New rule")) }
-        edits.ruleId = nil
+        edits.add(\.newRule, \.ruleId) { RuleEdit(Rule(name: "New rule")) }
     }
 
     /// "Instead · NAS · Monitoring +2": which topics the rule touches, so the top-to-bottom order reads.
@@ -90,6 +89,7 @@ struct RuleEditor: View {
     let engine: Engine
     @Bindable var edit: RuleEdit
     var onRemove: (() -> Void)? = nil
+    var onCancel: (() -> Void)? = nil
     let onDone: (UUID?) -> Void
 
     var body: some View {
@@ -129,9 +129,11 @@ struct RuleEditor: View {
                 if onRemove != nil {
                     Button("Remove Rule…", role: .destructive) { onRemove?() }.pdButton(tip: "Delete this rule")
                 }
+                if let onCancel { CancelNew(what: "rule", action: onCancel) }
                 Button("Save", action: save).keyboardShortcut(.defaultAction).pdButton(.filled, tip: "Save this rule (↩)")
             }
         }
+        .onExitCommand(perform: onCancel)  // Escape while typing in a field never reaches the button
     }
 
     private func save() {

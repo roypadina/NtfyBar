@@ -153,7 +153,7 @@ struct ServersTab: View {
                 }
             } extraButtons: { EmptyView() }
             if let new = edits.newServer {
-                ServerEditor(engine: engine, edit: new) { saved in
+                ServerEditor(engine: engine, edit: new, onCancel: { edits.cancel(\.newServer, \.serverId, in: engine.config.servers.map(\.id)) }) { saved in
                     edits.newServer = nil
                     edits.serverId = saved
                 }
@@ -164,7 +164,7 @@ struct ServersTab: View {
                 EmptyPane(icon: "server.rack", title: "Select a server", text: "Add your own ntfy server with +. ntfy.sh is built in.")
             }
         }
-        .onOpen(edits) { if edits.serverId == nil { edits.serverId = engine.config.servers.first?.id } }
+        .onOpen(edits) { if edits.serverId == nil, edits.newServer == nil { edits.serverId = engine.config.servers.first?.id } }
         .alert("Remove this server?", isPresented: $confirmRemove) {
             Button("Remove", role: .destructive) { remove() }
             Button("Cancel", role: .cancel) {}
@@ -174,8 +174,7 @@ struct ServersTab: View {
     }
 
     private func addServer() {
-        if edits.newServer == nil { edits.newServer = ServerEdit(ServerConfig(url: "https://")) }
-        edits.serverId = nil
+        edits.add(\.newServer, \.serverId) { ServerEdit(ServerConfig(url: "https://")) }
     }
 
     private func authKind(_ auth: ServerAuth) -> String {
@@ -217,6 +216,7 @@ struct ServerEditor: View {
     let engine: Engine
     @Bindable var edit: ServerEdit
     var onRemove: (() -> Void)? = nil
+    var onCancel: (() -> Void)? = nil
     let onDone: (UUID?) -> Void
 
     var body: some View {
@@ -250,9 +250,11 @@ struct ServerEditor: View {
                         .pdButton(tip: inUse ? "Remove or move its topics first" : "Delete this server from NtfyBar")
                         .disabled(inUse)
                 }
+                if let onCancel { CancelNew(what: "server", action: onCancel) }
                 Button("Save", action: save).keyboardShortcut(.defaultAction).pdButton(.filled, tip: "Save this server (↩)")
             }
         }
+        .onExitCommand(perform: onCancel)  // Escape while typing in a field never reaches the button
     }
 
     private func save() {

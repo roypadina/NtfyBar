@@ -63,6 +63,13 @@ struct EmptyPane: View {
     }
 }
 
+/// Beside Save while a new item is open: throws it away without a question, as picking another item does with an unsaved edit.
+struct CancelNew: View {
+    let what: String
+    let action: () -> Void
+    var body: some View { Button("Cancel", action: action).keyboardShortcut(.cancelAction).pdButton(tip: "Don't add this \(what) (Esc)") }
+}
+
 /// A command to type or paste: code, one line high, up to four.
 struct CommandField: View {
     @Binding var text: String
