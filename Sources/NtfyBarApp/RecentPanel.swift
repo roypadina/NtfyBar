@@ -356,11 +356,13 @@ struct RecentPanelView: View {
                 if let link = state.content.buttons.first(where: { $0.id == "open" }) { list.model.performer.handle(link, in: state) } else { toggle(m) }
                 return .handled
             }
-            .onKeyPress(keys: ["c", "r", .delete, .deleteForward], phases: .down) { press in  // shown in the card's menu
-                guard let m = current, press.modifiers.isEmpty else { return .ignored }
+            // "C" and "R": Caps Lock on. U+007F: what the Backspace key sends (`.delete` is U+0008).
+            .onKeyPress(keys: ["c", "C", "r", "R", "\u{7F}", .delete, .deleteForward], phases: .down) { press in  // shown in the card's menu
+                // Caps Lock and the function flag (forward Delete) don't count.
+                guard let m = current, press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]) else { return .ignored }
                 switch press.key {
-                case "c": list.copy(m)
-                case "r": list.model.setRead(m, !m.read)
+                case "c", "C": list.copy(m)
+                case "r", "R": list.model.setRead(m, !m.read)
                 default: withAnimation(PDMotion.open(reduceMotion)) { list.delete(m) }
                 }
                 return .handled

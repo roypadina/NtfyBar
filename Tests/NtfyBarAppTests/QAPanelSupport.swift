@@ -69,7 +69,7 @@ private final class QAKeyWindow: NSWindow {
 @MainActor
 final class QAHost {
     enum Key {
-        case up, down, space, enter, c, r, backspace, forwardDelete
+        case up, down, space, enter, c, r, capsR, backspace, forwardDelete
         var event: (code: UInt16, characters: String, flags: NSEvent.ModifierFlags) {
             switch self {
             case .up: (126, "\u{F700}", [.function, .numericPad])
@@ -78,6 +78,7 @@ final class QAHost {
             case .enter: (36, "\r", [])
             case .c: (8, "c", [])
             case .r: (15, "r", [])
+            case .capsR: (15, "R", [.capsLock])
             case .backspace: (51, "\u{7F}", [])
             case .forwardDelete: (117, "\u{F728}", [.function])
             }

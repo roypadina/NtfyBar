@@ -29,14 +29,12 @@ final class PanelKeysQATests: QACase {
         }
         let backspace = press(.backspace), forward = press(.forwardDelete), capsLock = press(.backspace, adding: .capsLock)
         evidence("then-keys.txt", "deleted the selected message and offered Undo:\nBackspace (51, U+007F): \(backspace)\nforward Delete (117, U+F728, fn): \(forward)\nBackspace + Caps Lock: \(capsLock)\nleft: \(app.history.keys.sorted())")
-        knownBug("K-01", "RecentPanel.swift onKeyPress listens for U+0008 and wants no modifiers") {
-            XCTAssertTrue(backspace, "Backspace deletes the selected message")
-            XCTAssertTrue(forward, "forward Delete deletes the selected message")
-            XCTAssertTrue(capsLock, "Backspace with Caps Lock on deletes the selected message")
-        }
+        XCTAssertTrue(backspace, "Backspace deletes the selected message")
+        XCTAssertTrue(forward, "forward Delete deletes the selected message")
+        XCTAssertTrue(capsLock, "Backspace with Caps Lock on deletes the selected message")
     }
 
-    /// K-02: arrows, Space, Return, C and R.
+    /// K-02: arrows, Space, Return, C and R; Caps Lock + R marks and deletes nothing, Command+Backspace deletes nothing.
     func test_K02_arrowsSpaceReturnCopyAndRead() throws {
         let app = try QAApp(sandbox: sandbox)
         defer { app.close() }
@@ -70,6 +68,11 @@ final class PanelKeysQATests: QACase {
         XCTAssertEqual(app.history["m3"], false, "R marks it unread")
         press(.r)
         XCTAssertEqual(app.history["m3"], true, "R marks it read")
+        press(.capsR)
+        XCTAssertEqual(app.history["m3"], false, "Caps Lock + R marks it unread")
+        XCTAssertEqual(app.history.count, 3, "and deletes nothing")
+        host.press(.backspace, adding: .command)
+        XCTAssertEqual(app.history.count, 3, "Command+Backspace deletes nothing")
     }
 
     /// K-03: under the Unread filter, R moves the cursor to the next card (the one above for the last).

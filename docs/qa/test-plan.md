@@ -298,13 +298,13 @@ What a muted topic may and may not do, and when the mute ends.
 
 The keys the panel answers to, and closing it.
 
-#### K-01 | P0 | it | XFAIL-S | The real Backspace and forward Delete keys delete the selected message
+#### K-01 | P0 | it | GUARD | The real Backspace and forward Delete keys delete the selected message
 - Status when built: XFAIL-S.
 - Given: the panel hosted off screen (H10) with 4 old messages; the cursor on one of them.
 - When: real `keyDown` events are sent, each on a fresh selected message: Backspace (keyCode 51, `\u{7F}`), forward Delete (keyCode 117, `\u{F728}`, function flag), Backspace with Caps Lock on.
 - HARNESS (outside knownBug): first `r` (keyCode 15) toggles the selected message's read state, so key events reach the list.
 - Then: each key removes exactly the selected message from the history and offers Undo.
-- Today: the handler listens for `.delete` (U+0008) and `.deleteForward` and returns early when `press.modifiers` is not empty.
+- Was: none of the three keys deleted; the panel now listens for U+007F too and ignores a press only for Command, Control, Option or Shift.
 - Evidence: `RecentPanel.swift:359-360`; README: "Delete deletes it". The first run decides which of the three keys fail.
 - First run (B5): all three fail. Controls: `r` works, and so do U+0008 and a forward Delete without the function flag, which no hardware key sends.
 - Discriminates: the characters and flags a hardware keyboard sends (calling `list.delete` or sending U+0008 would pass with a dead key).
@@ -312,10 +312,10 @@ The keys the panel answers to, and closing it.
 #### K-02 | P0 | it | GUARD | Arrows, Space, Return, C and R work from the keyboard
 - Status when built: GUARD.
 - Given: the panel hosted off screen (H10), 3 old unread messages without links; private pasteboard (H8).
-- When: real `keyDown` events: down, down, up; Space, Space; Return; `c`; `r`, `r`.
-- Then: the cursor is on the first, second, then first card; Space opens (and reads) it and closes it again; Return opens it (no link); `c` puts its body on the private pasteboard; `r` makes it unread, then read.
+- When: real `keyDown` events: down, down, up; Space, Space; Return; `c`; `r`, `r`; Caps Lock + `R`; Command+Backspace.
+- Then: the cursor is on the first, second, then first card; Space opens (and reads) it and closes it again; Return opens it (no link); `c` puts its body on the private pasteboard; `r` makes it unread, then read; Caps Lock + `R` makes it unread and deletes nothing; Command+Backspace deletes nothing.
 - Evidence: `RecentPanel.swift:342-367`. No message carries a link, so Return never reaches the browser.
-- Discriminates: down, down, up (a handler that only moves down ends on card 3); Return on a message without a link (a handler for links only leaves it closed).
+- Discriminates: down, down, up (a handler that only moves down ends on card 3); Return on a message without a link (a handler for links only leaves it closed); Caps Lock + `R` (a key added to the handler but not to the switch falls into delete); Command+Backspace (a handler that ignores no modifier).
 
 #### K-03 | P1 | it | XFAIL-S | Marking read under the Unread filter moves the cursor to the next card, not back to the top
 - Status when built: XFAIL-S.
