@@ -5,7 +5,12 @@ import SwiftUI
 @MainActor enum HistoryWindow {
     private static var window: NSWindow?
 
-    static func show(model: AppModel) {
+    /// The message a card's Open in History asks for; the view shows it and clears this.
+    @Observable final class Target { var message: Message? }
+    static let target = Target()
+
+    static func show(model: AppModel, reveal: Message? = nil) {
+        target.message = reveal
         if window == nil {
             let w = NSWindow(contentViewController: NSHostingController(rootView: HistoryView(model: model, engine: model.engine)))
             w.title = "NtfyBar History"
@@ -32,6 +37,7 @@ struct HistoryView: View {
     @State private var limit = 200
     @State private var messages: [Message] = []
     @State private var confirmClear = false
+    @State private var revealed: Message.ID?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -42,7 +48,7 @@ struct HistoryView: View {
                 }
                 .frame(width: 220)
                 TextField("Search titles and messages", text: $search).textFieldStyle(.roundedBorder)
-                Button("Mark All Read") { engine.markAllRead() }.pdButton(tip: "Nothing counts as unread any more").disabled(engine.unreadCount == 0)
+                Button("Mark All Read") { model.markRead(HistoryFilter()) }.pdButton(tip: "Nothing counts as unread any more").disabled(engine.unreadCount == 0)
                 Button("Clear…") { confirmClear = true }.pdButton(tip: "Delete these messages from this Mac").disabled(messages.isEmpty)
             }
             .padding(10)
@@ -51,35 +57,41 @@ struct HistoryView: View {
                 EmptyPane(icon: "tray", title: search.isEmpty ? "No messages yet" : "No matches",
                            text: search.isEmpty ? "Messages from your topics will show up here." : "Try a different search or topic.")
             } else {
+                ScrollViewReader { proxy in
                 List {
                     ForEach(messages) { m in
                         HistoryRow(message: m, label: model.label(for: m.topicId))
                             .contentShape(Rectangle())
-                            .listRowBackground(Theme.look.window).listRowSeparatorTint(Theme.look.stroke)
+                            .listRowBackground(revealed == m.id ? Theme.look.accentPale : Theme.look.window).listRowSeparatorTint(Theme.look.stroke)
                             .onTapGesture(count: 2) { model.showRecent(m) }
-                            .contextMenu {
-                                Button("Show Popup") { model.showRecent(m) }
-                                Button("Copy Message") { model.performer.copy(m.body) }
-                                if SafeOpen.url(m.ntfy.click) != nil {
-                                    Button("Open Link") { model.performer.open(m.ntfy.click) }
+                            .overlay {
+                                RightClickMenu {
+                                    MessageMenu.make(m, model: model, list: HistoryFilter(topicId: topicFilter, text: search), inPanel: false,
+                                                     copy: { model.performer.copy(AppModel.copyText(m)) }, delete: { model.delete(m) })
                                 }
-                                Button("Mark Read") { engine.markRead(m) }.disabled(m.read)
                             }
+                            .id(m.id)
                     }
                     if messages.count >= limit {
                         Button("Load More") { limit += 200; reload() }.pdButton(tip: "Show 200 older messages").frame(maxWidth: .infinity)
                     }
                 }
                 .listStyle(.inset)
+                .onAppear { if let revealed { proxy.scrollTo(revealed, anchor: .center) } }
+                .onChange(of: revealed) { if let revealed { proxy.scrollTo(revealed, anchor: .center) } }
+                }
             }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let offer = model.undo.offer { UndoBar(undo: model.undo, offer: offer).background(Theme.look.window) }
         }
         .windowLook()
         .frame(minWidth: 560, minHeight: 400)
-        .onAppear(perform: reload)
+        .onAppear { reload(); reveal() }
+        .onChange(of: HistoryWindow.target.message) { reveal() }
         .onChange(of: topicFilter) { _, _ in reload() }
         .onChange(of: search) { _, _ in reload() }
-        .onChange(of: engine.recent) { _, _ in reload() }
-        .onChange(of: engine.unreadCount) { _, _ in reload() }
+        .onChange(of: engine.historyChanges) { _, _ in reload() }
         .alert(topicFilter == nil ? "Clear all history?" : "Clear this topic's history?", isPresented: $confirmClear) {
             Button("Clear", role: .destructive) {
                 engine.clearHistory(topicId: topicFilter)
@@ -89,6 +101,16 @@ struct HistoryView: View {
         } message: {
             Text("Messages are deleted from this Mac. This can't be undone.")
         }
+    }
+
+    /// Its topic alone, as far down as the message is.
+    private func reveal() {
+        guard let m = HistoryWindow.target.message else { return }
+        HistoryWindow.target.message = nil
+        (topicFilter, search, limit) = (m.topicId, "", 200)
+        reload()
+        while !messages.contains(where: { $0.id == m.id }), messages.count >= limit { limit += 200; reload() }
+        revealed = m.id
     }
 
     private func reload() {
@@ -109,13 +131,20 @@ struct HistoryRow: View {
     var inPanel = false
     /// Opened there: the whole title, and the body is below.
     var isOpen = false
+    /// Its topic's alerts are off.
+    var muted = false
 
     private var title: String { Emoji.prefix(for: message.tags) + (message.title?.isEmpty == false ? message.title! : label) }
     private var when: String { message.date.formatted(date: inPanel ? .omitted : .abbreviated, time: .shortened) }
 
+    private var words: Text {
+        if message.ntfy.isMarkdown, let md = try? AttributedString(markdown: message.body, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) { return Text(md) }
+        return Text(verbatim: message.body)
+    }
+
     /// The row in one sentence, for VoiceOver.
     var spoken: String {
-        [message.read ? "" : "Unread", "\(PopupContent.priorityInfo(message.priority).word) priority", label, title, message.body, when, message.isCatchUp ? "while away" : ""]
+        [message.read ? "" : "Unread", "\(PopupContent.priorityInfo(message.priority).word) priority", label, title, message.body, when, message.isCatchUp ? "while away" : "", muted ? "topic muted" : ""]
             .filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
@@ -129,23 +158,18 @@ struct HistoryRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
                     Text(label).font(PDType.meta).foregroundStyle(Theme.look.secondaryInk)
+                    if muted { Image(systemName: "bell.slash.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.look.secondaryInk).accessibilityHidden(true) }
                     if message.isCatchUp { Text("· while away").font(PDType.meta).foregroundStyle(Theme.look.secondaryInk) }
                     Spacer()
                     Text(when).font(PDType.meta).foregroundStyle(Theme.look.secondaryInk)
                 }
-                Text(title)
-                    .lineLimit(inPanel && !isOpen ? 2 : nil)
-                    .font(PDType.font(14, message.read ? .regular : .bold)).foregroundStyle(Theme.look.ink)
-                if !message.body.isEmpty, !isOpen {
-                    Group {
-                        if message.ntfy.isMarkdown,
-                           let md = try? AttributedString(markdown: message.body, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
-                            Text(md)
-                        } else {
-                            Text(verbatim: message.body)
-                        }
-                    }
-                    .font(PDType.font(13, .regular)).lineLimit(2).foregroundStyle(Theme.look.secondaryInk)
+                let title = Text(title).font(PDType.font(14, message.read ? .regular : .bold)).foregroundStyle(Theme.look.ink)
+                let words = words.font(PDType.font(13, .regular)).foregroundStyle(Theme.look.secondaryInk)
+                if inPanel, !isOpen, !message.body.isEmpty {
+                    (title + Text(verbatim: "\n") + words).lineLimit(3)  // together, so a card stays as low with a long title
+                } else {
+                    title
+                    if !message.body.isEmpty, !isOpen { words.lineLimit(2) }
                 }
             }
             if !message.read {

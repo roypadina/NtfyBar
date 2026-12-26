@@ -7,10 +7,14 @@ uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- Clicking the bell opens a panel with your recent messages, newest first by day, from the same history the History window shows. Unread ones stand out, and a card has the message's main button and Mark Read. Click a message to open it in place, with its full text, links and buttons. Filter by topic or unread, or search titles and messages; the topic and Unread choices are remembered. History, Publish, Settings and Mark All Read (for what the filter shows) are at the bottom, and a pause or a lost connection shows at the top. It works with the arrow keys, Return, Space and Escape too.
-- Settings › General › Clicking the bell opens: Panel or Menu. In `config.json` it is `bellOpens` (`panel` or `menu`). The usage report says which one is chosen.
+- Clicking the bell opens a panel with your recent messages, newest first by day, from the same history the History window shows. Unread ones stand out, and each card has its actions in view: the message's own button, Copy, Mark Read or Mark Unread, and a … menu (also a right click on the card) with Open Link, Copy Title, Copy Link, Mark Older as Read, Show Its Popup Again, Open in History, Mute This Topic and Delete from History. Click a message to open it in place, with its full text, links and buttons. Filter by topic or unread, or search titles and messages; the topic and Unread choices are remembered. Mark All Read is beside the search, and with a filter on it says how many it marks; each day has its own Mark Read. History, Publish and Settings are at the bottom, and a pause or a lost connection shows at the top. It works with the arrow keys, Return, Space and Escape too, and C copies, R marks read and Delete deletes the selected message.
+- Marking several messages read and deleting one can be undone for ten seconds, in the panel and in History.
+- Mute one topic for an hour, until tomorrow morning or until you turn it back on: no notifications, popups or sounds from it, while its messages are still stored and its commands still run.
+- Settings › General › Topics in the panel: choose which topics the panel lists. A topic left out isn't counted on the bell either; its popups and its messages in History stay.
+- Settings › General › Clicking the bell opens: Panel or Menu. In `config.json` it is `bellOpens` (`panel` or `menu`). The usage report says which one is chosen, whether any topic is muted and whether any is left out of the panel.
 
 ### Changed
+- A right click on a message in History opens the same menu as in the panel.
 - The bell's menu now opens with a right click or Control-click. Nothing in it changed.
 - A new look, shared with the author's other menu-bar apps: soft colours in light and dark, rounded type, the priority as a filled pill on every pop-up, and each message of a group on its own card. Island is still a small tab under the menu bar, now in those colours instead of black. Pop-ups keep their size, their buttons and their settings; History, Settings, Publish, Welcome and About match.
 

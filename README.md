@@ -37,13 +37,13 @@ a copy to the clipboard, a shell command, or rules and plugins.
 - **Rules** — exceptions to a plan: when a message matches (priority, text, regex, tags, JSON, …) also or instead do something (popup, copy, open a URL, run a command or Shortcut, publish a reply, play a sound). Edit them in Settings or in `rules.json`.
 - **Plugins** — JavaScript conditions, actions and popups in a sandbox with permissions you approve one by one ([marketplace](https://github.com/roypadina/NtfyBar-Plugins)).
 - **Global shortcuts per topic** — copy the topic's newest message from anywhere (e.g. ⌃⌥⇧⌘S for the latest SMS), or run your command on it and copy what it prints (e.g. just the 2FA code).
-- **Recent messages under the bell** — click it for a panel with the newest messages by day; open one in place with its links and buttons, filter by topic, unread or words. Right-click for the menu.
+- **Recent messages under the bell** — click it for a panel with the newest messages by day; copy, mark read, mute the topic or delete right there, open one in place with its links and buttons, filter by topic, unread or words, and choose which topics it lists. Right-click for the menu.
 - **History** — every message, searchable, per topic, with read/unread.
 - **Calm by design** — flood guard (a burst of messages becomes one notice and one counting popup), pause for 15 min / 1 h / until resumed, quiet hours for anything NtfyBar sends.
 - **Private** — no account; your topics, messages and rules stay on your Mac. Besides your ntfy servers it sends one anonymous usage report a day (you can turn it off, see [Privacy](#privacy)) and a bug report or feature request when you send one. NtfyBar asks once (on its second launch) whether to check for updates automatically; with your yes it checks once a day by downloading the release feed from GitHub, which sends nothing about you.
 
 <p align="center">
-  <img src="docs/screenshots/panel.png" width="400" alt="The bell's panel: two unread messages, filters for unread and topic, and today's messages with their buttons">
+  <img src="docs/screenshots/panel.png" width="400" alt="The bell's panel: two unread messages, filters for unread and topic, and today's messages, each with Copy, Mark Read and more">
 </p>
 
 <p align="center">
@@ -121,9 +121,13 @@ New to NtfyBar? **NtfyBar Guide** in the bell's menu (right-click the bell; also
 update with new features, a short What's New window shows them once.
 
 **Click the bell** for your recent messages, newest first (the number next to the bell counts unread ones). Click a message
-to open it in place, or use its button and **Mark Read** on the card. The chips show unread messages only or one topic, the field searches
-titles and messages, and **Mark All Read** is for what the filter shows. A pause or a lost connection shows at the top.
-Keys: ↑ ↓ move, Space opens or closes a message, Return opens its link (or the message when it has none), ⌘F searches, Escape closes the panel.
+to open it in place, or use the buttons on its card: the message's own, **Copy**, **Mark Read** and **…** for the rest (also a right click):
+copy the title or link, mark older ones read, show its popup again, open it in History, mute its topic, delete it. The chips show unread messages
+only or one topic, the field searches titles and messages, and **Mark All Read** beside it is for what the filter shows. Marking several and deleting
+can be undone for ten seconds. **Settings › General › Topics in the panel** picks the topics it lists and the bell counts (`"inPanel": false` on a topic in `config.json`). A pause or a lost connection shows at the top.
+Keys: ↑ ↓ move, Space opens or closes a message, Return opens its link (or the message when it has none), C copies it, R marks it read or unread, Delete deletes it, ⌘Z undoes, ⌘F searches, Escape closes the panel.
+
+A **muted** topic shows no notifications or popups and plays no sound; its messages are still stored, copied and handed to its command (`mutedUntil` in `config.json`).
 
 **Right-click or Control-click the bell** for the menu. To have it the other way round, choose **Settings › General › Clicking the bell opens › Menu**
 (or `"bellOpens": "menu"` in `config.json`).
@@ -356,7 +360,7 @@ Tipped on [Ko-fi](https://ko-fi.com/roypadina)? Add your Ko-fi name to the reque
 - a random ID made on your Mac (not tied to you, your Mac or your Apple ID), the day, the app version and build, the macOS major version (for example 27), Apple Silicon or Intel, and your language;
 - how long ago NtfyBar was installed, in ranges (0, 1, 2–7, 8–30, 31–90, 91+ days);
 - which of my other apps are installed on this Mac: only their names, checked against a fixed list of my apps (for example MeetAlert or PullPing);
-- which features are on: booleans, choices and count ranges (0, 1–2, 3–5, 6–10, 11+), how many topics (and how many are on), servers, rules and plugins you have; whether a server is self-hosted or needs a login; whether any topic runs a command, copies to the clipboard, downloads attachments, catches up on missed messages or has a shortcut (and how many shortcuts); whether quiet hours are on and their highest priority; whether notifications are paused; whether clicking the bell opens the panel or the menu; whether groups are always expanded; open at login; whether macOS notifications are allowed; the popup style per priority; per-topic choices summed up as "any topic" (custom or important-message plans, popups, silent topics, sounds, popups that stay open, popup position and level, popup buttons hidden, plugin cards, attachment copy, command time limit and failure alert, a latest-message command, each shortcut kind, custom retention); default or changed quiet-hours times and publish settings; how many rules are on; how many plugins are off, plugin folders and whether you added a marketplace ([the full list](Sources/NtfyBarApp/FeedbackWiring.swift), `UsageSettings.snapshot`);
+- which features are on: booleans, choices and count ranges (0, 1–2, 3–5, 6–10, 11+), how many topics (and how many are on), servers, rules and plugins you have; whether a server is self-hosted or needs a login; whether any topic runs a command, copies to the clipboard, downloads attachments, catches up on missed messages or has a shortcut (and how many shortcuts); whether quiet hours are on and their highest priority; whether notifications are paused; whether clicking the bell opens the panel or the menu; whether any topic is muted or left out of the panel; whether groups are always expanded; open at login; whether macOS notifications are allowed; the popup style per priority; per-topic choices summed up as "any topic" (custom or important-message plans, popups, silent topics, sounds, popups that stay open, popup position and level, popup buttons hidden, plugin cards, attachment copy, command time limit and failure alert, a latest-message command, each shortcut kind, custom retention); default or changed quiet-hours times and publish settings; how many rules are on; how many plugins are off, plugin folders and whether you added a marketplace ([the full list](Sources/NtfyBarApp/FeedbackWiring.swift), `UsageSettings.snapshot`);
 - how NtfyBar was installed (Homebrew, downloaded into Applications, or elsewhere; found from Homebrew's folder names and links, no file is read) and its update settings (automatic checks on, off or not asked yet, automatic install on/off, whether you skipped a version);
 - counts since the last report: launches, launches after a run that did not quit normally (a crash, force quit or power loss), Settings, the Guide and What's New opened by you, notifications and popups shown, popup and notification buttons used, messages you published, shortcuts pressed, and which button you chose on the feedback and Ko-fi cards.
 

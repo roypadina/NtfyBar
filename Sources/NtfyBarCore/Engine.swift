@@ -12,6 +12,15 @@ public final class Engine {
     public private(set) var unread: [UnreadCount] = []
     public var unreadCount: Int { unread.reduce(0) { $0 + $1.count } }
     public private(set) var recent: [Message] = []
+    /// Goes up with every change in the history: a list that shows it reloads.
+    public private(set) var historyChanges = 0
+    /// The topics Settings leaves out of the bell's panel.
+    public var hiddenInPanel: Set<UUID> { Set(config.topics.filter { !$0.inPanel }.map(\.id)) }
+    /// The number on the bell: what the panel lists.
+    public var panelUnread: [UnreadCount] {
+        let hidden = hiddenInPanel
+        return unread.filter { !hidden.contains($0.topicId) }
+    }
 
     public private(set) var rules: RulesFile
     public private(set) var pluginPackages: [PluginManager.Package] = []
@@ -358,9 +367,38 @@ public final class Engine {
         refreshCounters()
     }
 
-    public func markRead(matching filter: HistoryFilter) {
-        history.markRead(matching: filter)
+    /// Which ones it marked, for `markUnread(rows:)`.
+    @discardableResult
+    public func markRead(matching filter: HistoryFilter, times: Range<Int64>? = nil, olderThan: Message? = nil) -> [Int64] {
+        defer { refreshCounters() }
+        return history.markRead(matching: filter, times: times, olderThan: olderThan)
+    }
+
+    public func markUnread(rows: [Int64]) {
+        history.markUnread(rows: rows)
         refreshCounters()
+    }
+
+    public func markUnread(_ m: Message) {
+        history.markUnread(m)
+        refreshCounters()
+    }
+
+    public func delete(_ m: Message) {
+        history.delete(m)
+        refreshCounters()
+    }
+
+    public func restore(_ m: Message) {
+        history.restore(m)
+        refreshCounters()
+    }
+
+    /// nil = on again. A date in the past needs no cleaning up: it says nothing any more.
+    public func mute(_ topicId: UUID, until: Date?) {
+        try? update { c in
+            if let i = c.topics.firstIndex(where: { $0.id == topicId }) { c.topics[i].mutedUntil = until }
+        }
     }
 
     public func markRead(_ m: Message) {
@@ -375,6 +413,7 @@ public final class Engine {
 
     public func refreshCounters() {
         unread = history.unread()
+        historyChanges += 1
         recent = history.recent(limit: 8)
     }
 

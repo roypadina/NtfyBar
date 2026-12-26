@@ -67,6 +67,7 @@ public final class Dispatcher {
             if collapsed == 1, hadNotify { effects.append(.floodNotification(topicId: m.topicId, label: topic.displayLabel)) }
             if hadPopup { effects.append(.summaryPopup(topicId: m.topicId, label: topic.displayLabel, count: collapsed)) }
         }
+        if topic.isMuted(at: now) { effects.removeAll(where: \.isMutable) }
         return config.isPaused(at: now) ? effects.filter { !$0.interrupts } : effects
     }
 
@@ -76,7 +77,7 @@ public final class Dispatcher {
         defer { catchUpCounts.removeAll() }
         guard !config.isPaused(at: now) else { return [] }
         return catchUpCounts.sorted { $0.key.uuidString < $1.key.uuidString }.compactMap { topicId, count in
-            guard let topic = config.topic(topicId), Self.actsOnMessages(topic) else { return nil }
+            guard let topic = config.topic(topicId), !topic.isMuted(at: now), Self.actsOnMessages(topic) else { return nil }
             return .summaryNotification(topicId: topicId, label: topic.displayLabel, count: count)
         }
     }

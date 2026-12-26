@@ -28,13 +28,22 @@ enum Renderer {
             view = AnyView(PopupView(state: PopupState(PopupContent.forMessage(DemoData.popupRequest(model.engine))),
                                      forceOpen: true)
                 .padding(24))
-        case "--render-panel":  // NTFYBAR_RENDER_PANEL: open, filter, empty, offline, paused
+        case "--render-panel":  // NTFYBAR_RENDER_PANEL: open, filter, empty, offline, paused, muted, undo, topics (the Settings list)
             let state = ProcessInfo.processInfo.environment["NTFYBAR_RENDER_PANEL"] ?? ""
             let list = RecentList(model: model, defaults: UserDefaults(suiteName: "ntfybar-render-\(UUID().uuidString)")!)  // never written
             switch state {
             case "open": list.toggle(list.messages[0])
             case "filter": list.filter = HistoryFilter(topicId: DemoData.home, unreadOnly: true)
             case "empty": list.filter = HistoryFilter(topicId: DemoData.backups, unreadOnly: true, text: "disk")
+            case "muted":
+                model.engine.mute(DemoData.home, until: Date().addingTimeInterval(3600))
+                list.filter = HistoryFilter(topicId: DemoData.home)
+            case "undo":
+                model.markRead(HistoryFilter())
+                list.reload()
+            case "topics":
+                try? model.engine.update { $0.topics[0].inPanel = false }
+                return write(AnyView(PanelTopicsList(engine: model.engine).background(windowBackground)), to: url)
             case "paused": model.pause(until: .distantFuture)
             default: break
             }

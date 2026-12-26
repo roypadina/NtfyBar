@@ -148,9 +148,11 @@ final class RecentPanelTests: XCTestCase {
         add("2", topic: 1, time: 2)
         let list = list()
         list.filter.topicId = topics[0].id
-        XCTAssertTrue(list.hasUnread)
-        model.engine.markRead(matching: list.filter)
-        XCTAssertFalse(list.hasUnread)
+        XCTAssertEqual(list.unread, 1)
+        XCTAssertEqual(list.markTitle, "Mark 1 Read")
+        model.markRead(list.scope)
+        list.reload()
+        XCTAssertEqual(list.unread, 0)
         XCTAssertEqual(model.engine.unread, [UnreadCount(topicId: topics[1].id, priority: model.engine.unread[0].priority, count: 1)])
     }
 
@@ -182,5 +184,105 @@ final class RecentPanelTests: XCTestCase {
     func testWordsOfAFilter() {
         XCTAssertEqual(RecentList.words(HistoryFilter(unreadOnly: true, text: "disk"), topic: "Home"), "unread messages from Home with “disk”")
         XCTAssertEqual(RecentList.words(HistoryFilter(text: "disk"), topic: nil), "messages with “disk”")
+    }
+
+    // MARK: actions
+
+    func testUndoOfABulkMark() {
+        for i in 0..<3 { add("\(i)", topic: i % 2, time: Int64(i)) }
+        add("read", time: 9, read: true)
+        model.markRead(HistoryFilter())
+        XCTAssertEqual(model.engine.unreadCount, 0)
+        XCTAssertEqual(model.undo.offer?.text, "Marked 3 read")
+        model.undo.undo()
+        XCTAssertEqual(model.engine.unreadCount, 3)
+        XCTAssertNil(model.undo.offer)
+        model.engine.markAllRead()
+        model.markRead(HistoryFilter())
+        XCTAssertNil(model.undo.offer, "nothing marked, nothing to undo")
+    }
+
+    func testUndoIsOfferedForAWhile() async throws {
+        add("1", time: 1)
+        model.undo.seconds = 0.05
+        model.markRead(HistoryFilter())
+        XCTAssertNotNil(model.undo.offer)
+        for _ in 0..<100 where model.undo.offer != nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNil(model.undo.offer)
+        XCTAssertEqual(UndoOffer().seconds, 10)
+    }
+
+    func testMarkADay() throws {
+        let noon = try XCTUnwrap(Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date(timeIntervalSince1970: 1_700_000_000)))
+        let time = Int64(noon.timeIntervalSince1970)
+        add("today", time: time)
+        add("before", time: time - 86_400)
+        let list = list()
+        list.markDay(RecentList.days(list.messages)[0].start)
+        XCTAssertEqual(model.engine.history.page(HistoryFilter(unreadOnly: true), limit: 9).map(\.ntfy.id), ["before"])
+    }
+
+    func testDeleteMovesTheCursorAndCanBeUndone() {
+        for i in 1...3 { add("\(i)", time: Int64(i)) }
+        let list = list()
+        list.cursor = list.messages[1].id
+        list.delete(list.messages[1])
+        XCTAssertEqual(ids(list), ["3", "1"])
+        XCTAssertEqual(list.cursor, list.messages[1].id)
+        list.delete(list.messages[1])
+        XCTAssertEqual(list.cursor, list.messages[0].id, "the last one: up")
+        model.undo.undo()
+        list.reload()
+        XCTAssertEqual(ids(list), ["3", "1"])
+        XCTAssertEqual(model.engine.unreadCount, 2, "back unread, as it was")
+    }
+
+    func testMuteTimes() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let night = Date(timeIntervalSince1970: 1_700_000_000)  // 14 November 2023, 22:13 UTC
+        XCTAssertEqual(MuteTime.hour.until(night), night.addingTimeInterval(3600))
+        XCTAssertEqual(MuteTime.tomorrow.until(night, calendar: calendar), Date(timeIntervalSince1970: 1_700_035_200), "15 November, 8:00")
+        XCTAssertEqual(MuteTime.always.until(night), .distantFuture)
+        XCTAssertEqual(MuteTime.words(.distantFuture, now: night), "until you turn it back on")
+    }
+
+    func testCardMenu() throws {
+        add("old", time: 1)
+        add("new", time: 2, click: "https://example.com")
+        let list = list(), m = list.messages[0]
+        func titles(_ menu: NSMenu) -> [String] { menu.items.map { $0.isSeparatorItem ? "-" : $0.title } }
+        XCTAssertEqual(titles(list.menu(m)), ["Open Link", "Copy Message", "Copy Title", "Copy Link", "-", "Mark Read", "Mark Older as Read", "-",
+                                              "Show Its Popup Again", "Open in History", "Mute This Topic", "-", "Delete from History"])
+        XCTAssertEqual(list.menu(m).items.filter { !$0.keyEquivalent.isEmpty }.map(\.keyEquivalent), ["c", "r", "\u{8}"])
+        XCTAssertTrue(list.menu(m).items.allSatisfy { $0.keyEquivalent.isEmpty || $0.keyEquivalentModifierMask.isEmpty })
+        let history = MessageMenu.make(m, model: model, list: HistoryFilter(), inPanel: false, copy: {}, delete: {})
+        XCTAssertEqual(titles(history), titles(list.menu(m)).filter { $0 != "Open in History" })
+        XCTAssertTrue(history.items.allSatisfy(\.keyEquivalent.isEmpty), "History has no such keys")
+        XCTAssertFalse(titles(list.menu(list.messages[1])).contains("Open Link"))
+        XCTAssertEqual(list.menu(list.messages[1]).items.first { $0.title == "Mark Older as Read" }?.isEnabled, false, "nothing is older")
+
+        model.engine.mute(m.topicId, until: .distantFuture)
+        XCTAssertTrue(titles(list.menu(m)).contains("Unmute This Topic (muted until you turn it back on)"))
+        XCTAssertTrue(model.engine.config.topics[0].isMuted(at: Date()))
+        model.engine.mute(m.topicId, until: nil)
+        XCTAssertTrue(titles(list.menu(m)).contains("Mute This Topic"))
+    }
+
+    // MARK: topics in the panel
+
+    func testATopicLeftOutOfThePanel() throws {
+        add("1", topic: 0, time: 1)
+        add("2", topic: 1, time: 2)
+        let first = list()
+        first.filter.topicId = topics[1].id
+        try model.engine.update { $0.topics[1].inPanel = false }
+        let list = list()
+        XCTAssertNil(list.filter.topicId, "the remembered topic is gone from the panel")
+        XCTAssertEqual(ids(list), ["1"])
+        XCTAssertEqual(model.engine.panelUnread.map(\.topicId), [topics[0].id])
+        XCTAssertEqual(list.markTitle, "Mark All Read")
+        model.markRead(list.scope)
+        XCTAssertEqual(model.engine.unreadCount, 1, "the hidden topic stays unread, in History")
     }
 }

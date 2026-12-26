@@ -277,4 +277,19 @@ struct AlertStylesConfigTests {
         #expect(BellOpens.menu.opened(secondary: false) == .menu)
         #expect(BellOpens.menu.opened(secondary: true) == .panel)
     }
+
+    @Test func muteAndPanel_defaultsAndRoundTrip() throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        var t = try JSONDecoder().decode(TopicConfig.self, from: Data("{}".utf8))
+        #expect(t.inPanel, "a topic from before is listed")
+        #expect(!t.isMuted(at: now))
+        t.mutedUntil = now.addingTimeInterval(60)
+        t.inPanel = false
+        let back = try ConfigStore.decoder.decode(TopicConfig.self, from: ConfigStore.encoder.encode(t))
+        #expect(!back.inPanel)
+        #expect(back.isMuted(at: now))
+        #expect(!back.isMuted(at: now.addingTimeInterval(61)), "over by itself")
+        t.mutedUntil = .distantFuture
+        #expect(try ConfigStore.decoder.decode(TopicConfig.self, from: ConfigStore.encoder.encode(t)).isMuted(at: now.addingTimeInterval(1e9)))
+    }
 }

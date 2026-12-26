@@ -46,7 +46,7 @@ final class StatusItem: NSObject, NSPopoverDelegate {
     private func render() {
         guard let model, let button = item?.button else { return }
         withObservationTracking {
-            let config = model.engine.config, unread = model.engine.unreadCount, paused = config.isPaused(at: Date())
+            let config = model.engine.config, unread = model.engine.panelUnread.reduce(0) { $0 + $1.count }, paused = config.isPaused(at: Date())
             let image = paused ? NSImage(systemSymbolName: "bell.slash", accessibilityDescription: nil) : Self.bell
             image?.isTemplate = true
             button.image = image
@@ -208,7 +208,7 @@ final class StatusItem: NSObject, NSPopoverDelegate {
             }
         }
         add("Publish…") { PublishWindow.show(model: model) }
-        add("Mark All Read", enabled: engine.unreadCount > 0) { engine.markAllRead() }
+        add("Mark All Read", enabled: engine.unreadCount > 0) { model.markRead(HistoryFilter()) }
         add("Dismiss All Popups") { PopupPanel.dismissAll() }
         submenu("Pause Notifications") { sub in
             if engine.config.isPaused(at: Date()) {

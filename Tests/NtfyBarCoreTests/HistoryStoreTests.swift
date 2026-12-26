@@ -189,4 +189,78 @@ struct HistoryStoreTests {
         h.markRead(matching: HistoryFilter())
         #expect(h.unreadCount() == 0)
     }
+
+    /// Undo makes unread exactly what the bulk mark took, not what was read before.
+    @Test func bulkMarkAndUndoWithEachFilter() throws {
+        let filters: [(HistoryFilter, Set<String>)] = [
+            (HistoryFilter(), ["1", "2", "3"]), (HistoryFilter(topicId: a), ["1", "2"]), (HistoryFilter(unreadOnly: true), ["1", "2", "3"]),
+            (HistoryFilter(text: "disk"), ["1", "3"]), (HistoryFilter(topicId: a, unreadOnly: true, text: "disk"), ["1"]),
+        ]
+        let h = try store()
+        h.insert(makeMessage(topicId: a, id: "1", time: 100, title: "Disk"))
+        h.insert(makeMessage(topicId: a, id: "2", time: 200, title: "Door"))
+        h.insert(makeMessage(topicId: b, id: "3", time: 300, title: "Disk"))
+        h.insert(makeMessage(topicId: a, id: "read", time: 400, title: "Disk"))
+        h.markRead(topicId: a, id: "read")
+        func unread() -> Set<String> { Set(h.page(HistoryFilter(unreadOnly: true), limit: 9).map(\.ntfy.id)) }
+        for (filter, marked) in filters {
+            #expect(h.unreadCount(matching: filter) == marked.count)
+            let rows = h.markRead(matching: filter)
+            #expect(unread() == Set(["1", "2", "3"]).subtracting(marked))
+            h.markUnread(rows: rows)
+            #expect(unread() == ["1", "2", "3"])
+        }
+        #expect(h.markRead(matching: HistoryFilter(), times: 100..<200).count == 1, "a day: from its start to the next one")
+        #expect(unread() == ["2", "3"])
+        let third = try #require(h.message(topicId: b, id: "3"))
+        #expect(h.unreadCount(matching: HistoryFilter(), olderThan: third) == 1)
+        h.markRead(matching: HistoryFilter(), olderThan: third)
+        #expect(unread() == ["3"], "older ones only, not the message itself")
+    }
+
+    @Test func undoOfThousands() throws {
+        let h = try store()
+        for i in 0..<6000 { h.insert(makeMessage(topicId: a, id: "\(i)", time: Int64(i))) }
+        let rows = h.markRead(matching: HistoryFilter())
+        #expect(h.unreadCount() == 0)
+        h.markUnread(rows: rows)
+        #expect(h.unreadCount() == 6000)
+    }
+
+    @Test func hiddenTopicsAreLeftOutUnlessChosen() throws {
+        let h = try store()
+        h.insert(makeMessage(topicId: a, id: "1"))
+        h.insert(makeMessage(topicId: b, id: "2"))
+        var filter = HistoryFilter()
+        filter.hidden = [b]
+        #expect(h.page(filter, limit: 9).map(\.ntfy.id) == ["1"])
+        #expect(h.markRead(matching: filter).count == 1)
+        #expect(h.unreadCount(topicId: b) == 1, "Mark All Read leaves a hidden topic alone")
+    }
+
+    /// The server sends the newest message again after a reconnect.
+    @Test func deletedStaysDeletedAndUndoBringsItBack() throws {
+        let h = try store()
+        let m = makeMessage(topicId: a, id: "1", time: 1000)
+        h.insert(m)
+        h.markRead(topicId: a, id: "1")
+        let read = try #require(h.message(topicId: a, id: "1"))
+        h.delete(read)
+        #expect(h.count() == 0)
+        #expect(h.insert(m) == .duplicate)
+        h.restore(read)
+        #expect(h.message(topicId: a, id: "1")?.read == true, "as it was")
+        h.delete(read)
+        h.purge(topicId: a, keep: 10, days: 1, now: Date(timeIntervalSince1970: 1000 + 3 * 86_400))
+        #expect(h.insert(m) == .inserted, "forgotten after the topic's retention")
+    }
+
+    @Test func markOneUnread() throws {
+        let h = try store()
+        let m = makeMessage(topicId: a, id: "1")
+        h.insert(m)
+        h.markRead(topicId: a, id: "1")
+        h.markUnread(m)
+        #expect(h.unreadCount() == 1)
+    }
 }

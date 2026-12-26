@@ -28,10 +28,11 @@ struct GeneralTab: View {
                     Text("Panel").tag(BellOpens.panel)
                     Text("Menu").tag(BellOpens.menu)
                 }
+                if !engine.config.topics.isEmpty { PanelTopicsRow(engine: engine) }
             } header: {
                 Text("Menu bar")
             } footer: {
-                FormFooter("Panel lists your recent messages. A right click or Control-click on the bell opens the other one.")
+                FormFooter("Panel lists your recent messages. A right click or Control-click on the bell opens the other one. A topic left out of the panel isn't counted on the bell either; its popups and History stay.")
             }
             Section("Guide") {
                 Button("NtfyBar Guide") { GuideWindow.showTour() }
@@ -364,3 +365,48 @@ struct PopupStyleSection: View {
     }
 }
 
+
+/// Which topics the bell's panel lists. A popover, not a menu: it stays open while several are picked.
+private struct PanelTopicsRow: View {
+    let engine: Engine
+    @State private var choosing = false
+
+    var body: some View {
+        let topics = engine.config.topics, shown = topics.count { $0.inPanel }
+        LabeledContent("Topics in the panel") {
+            Button(shown == topics.count ? "All Topics…" : "\(shown) of \(topics.count)…") { choosing = true }
+                .help("Choose the topics the bell's panel lists")
+                .popover(isPresented: $choosing, arrowEdge: .bottom) { PanelTopicsList(engine: engine) }
+        }
+    }
+}
+
+struct PanelTopicsList: View {
+    let engine: Engine
+
+    var body: some View {
+        let topics = engine.config.topics
+        VStack(alignment: .leading, spacing: 10) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 7) {
+                    ForEach(topics) { t in
+                        Toggle(t.displayLabel, isOn: Binding(get: { t.inPanel }, set: { on in set { if $0.id == t.id { $0.inPanel = on } } })).lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(height: min(CGFloat(topics.count) * 25, 320))
+            Divider()
+            HStack {
+                Button("Select All") { set { $0.inPanel = true } }.disabled(topics.allSatisfy(\.inPanel))
+                Button("Select None") { set { $0.inPanel = false } }.disabled(!topics.contains(where: \.inPanel))
+            }
+        }
+        .toggleStyle(.checkbox)
+        .padding(14).frame(width: 260)
+    }
+
+    private func set(_ change: (inout TopicConfig) -> Void) {
+        try? engine.update { c in for i in c.topics.indices { change(&c.topics[i]) } }
+    }
+}

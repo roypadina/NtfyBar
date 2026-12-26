@@ -286,6 +286,12 @@ public struct TopicConfig: Codable, Equatable, Identifiable, Sendable {
     public var sendClipboardHotkey: String? = nil
     /// Run with /bin/zsh on the newest message (stdin + NTFY_* env, like `command`); its output is copied.
     public var runLatestCommand: String? = nil
+    /// No alerts and sounds until then (.distantFuture = until turned back on). Like `Config.pausedUntil`, for one topic, but its commands and rules go on.
+    public var mutedUntil: Date? = nil
+    /// Listed in the bell's panel and counted on the bell. History and popups don't look at it.
+    public var inPanel = true
+
+    public func isMuted(at now: Date) -> Bool { mutedUntil.map { $0 > now } ?? false }
 
     public static let priorities = [5, 4, 3, 2, 1]  // display order
     public static let defaultAlerts: [String: AlertBand] = Dictionary(uniqueKeysWithValues: priorities.map { (String($0), AlertBand()) })
@@ -299,7 +305,7 @@ public struct TopicConfig: Codable, Equatable, Identifiable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, serverId, topic, label, enabled, alerts, popup, copyToClipboard, downloadAttachments, copyAttachment, command, retention, processMissed
-        case copyLatestHotkey, runLatestHotkey, sendClipboardHotkey, runLatestCommand
+        case copyLatestHotkey, runLatestHotkey, sendClipboardHotkey, runLatestCommand, mutedUntil, inPanel
     }
     /// Pre-1.4 keys: read to expand into `alerts`, never written.
     private enum LegacyKeys: String, CodingKey { case notify, popup, soundOverride }
@@ -322,6 +328,8 @@ public struct TopicConfig: Codable, Equatable, Identifiable, Sendable {
         runLatestHotkey = c.value(.runLatestHotkey, nil)
         sendClipboardHotkey = c.value(.sendClipboardHotkey, nil)
         runLatestCommand = c.value(.runLatestCommand, nil)
+        mutedUntil = c.value(.mutedUntil, nil)
+        inPanel = c.value(.inPanel, true)
         if c.contains(.alerts) {
             let read: [String: AlertBand] = c.value(.alerts, [:])
             // Only "1"…"5", every one present, so the file always round-trips with all five.

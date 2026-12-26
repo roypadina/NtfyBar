@@ -30,8 +30,8 @@ enum GuideApp {
     static let tour: [GuidePage] = [
         GuidePage(tour: "menu-bar", introduced: "1.10.0", updated: "NEXT", changed: "A click opens a panel of recent messages; right-click for the menu.",
                   title: "NtfyBar lives in the menu bar",
-                  text: "Click the bell to see your recent messages, with History, Publish and Settings below them. Right-click or Control-click it for the menu, which also has this guide. The number next to the bell counts unread messages.",
-                  picture: "The bell's panel with two unread messages and a read one, and its filters above them.", art: .recentPanel),
+                  text: "Click the bell to see your recent messages, with Copy, Mark Read and more on each. Right-click or Control-click it for the menu, which also has this guide. The number next to the bell counts unread messages.",
+                  picture: "The bell's panel with two unread messages and a read one, each with its actions.", art: .recentPanel),
         GuidePage(tour: "topics", introduced: "1.10.0",
                   title: "Add the topics you follow",
                   text: "In Settings › Topics, click + and give the topic a label, its server and its name, the same one your phone or scripts use. Random makes a name that is hard to guess.",
@@ -83,8 +83,8 @@ enum GuideApp {
                   picture: "A group of four messages: three high rows closed and an urgent row open with its buttons.", art: .groupBlock, guide: "popup-style"),
         GuidePage(news: "recent-panel", introduced: "NEXT",
                   title: "Recent messages, one click away",
-                  text: "Click the bell to see your newest messages. Click one to read all of it and use its buttons, or filter by topic, unread or words. The menu is now a right click; Settings › General › Clicking the bell opens swaps them.",
-                  picture: "The bell's panel with two unread messages and a read one, and its filters above them.", art: .recentPanel, guide: "menu-bar"),
+                  text: "Click the bell for your newest messages. Copy one, mark it read, mute its topic or delete it from its card, or click it to read it all. Settings › General chooses the topics listed. The menu is now a right click on the bell.",
+                  picture: "The bell's panel with two unread messages and a read one, each with its actions.", art: .recentPanel, guide: "menu-bar"),
         GuidePage(news: "fixes", introduced: "1.15.1", updated: "1.15.3", changed: "Lists the fixes in this update",
                   title: "Fixes in this update",
                   text: "Maintenance release: small internal fixes, nothing changes in how you use the app.",
@@ -185,13 +185,13 @@ struct GuidePicture: View {
         .background(Theme.look.window, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
         .environment(\.pdTheme, Theme.look)
-        .fixedSize().scaleEffect(0.86).frame(width: 370, height: 240)
+        .fixedSize().scaleEffect(0.7).frame(width: 320, height: 240)
         .allowsHitTesting(false)
     }
 
     private func panelRow(_ m: Message, _ label: String) -> some View {
         let content = PopupContent.forMessage(PopupRequest(message: m, label: label, settings: PopupSettings()))
-        return RecentRow(message: m, label: label, state: PopupState(content, style: .hairline), isOpen: false, perform: { _, _ in }, markRead: {}) {}
+        return RecentRow(message: m, label: label, state: PopupState(content, style: .hairline), isOpen: false, perform: { _, _ in }, setRead: { _ in }, menu: { NSMenu() }) {}
     }
 
     private func menuRow(_ title: String, key: String? = nil, submenu: Bool = false, dim: Bool = false,

@@ -11,6 +11,7 @@ final class AppModel {
     let notifier = Notifier()
     let support: SupportPrompt  // the Ko-fi card's timing (SupportPrompt.swift)
     let hotkeys = GlobalHotkeys()
+    let undo = UndoOffer()
     private(set) lazy var performer = EffectPerformer(model: self)
     let isTestMode = ProcessInfo.processInfo.environment["NTFYBAR_TEST"] == "1"
     private var started = false

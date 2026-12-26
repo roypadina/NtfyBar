@@ -15,6 +15,8 @@ public struct HistoryFilter: Codable, Equatable, Sendable {
     public var topicId: UUID?
     public var unreadOnly = false
     public var text = ""
+    /// Topics left out while no single one is chosen. Not saved: the config says which (`TopicConfig.inPanel`).
+    public var hidden: Set<UUID> = []
 
     public init(topicId: UUID? = nil, unreadOnly: Bool = false, text: String = "") {
         (self.topicId, self.unreadOnly, self.text) = (topicId, unreadOnly, text)
@@ -56,6 +58,7 @@ public final class HistoryStore {
               catch_up INTEGER NOT NULL DEFAULT 0, read INTEGER NOT NULL DEFAULT 0,
               PRIMARY KEY (topic_id, id))
             """)
+        try exec("CREATE TABLE IF NOT EXISTS deleted (topic_id TEXT NOT NULL, id TEXT NOT NULL, time INTEGER NOT NULL, PRIMARY KEY (topic_id, id))")
         try exec("CREATE INDEX IF NOT EXISTS messages_topic_time ON messages(topic_id, time)")
         try exec("CREATE INDEX IF NOT EXISTS messages_time ON messages(time)")  // the bell's panel: every topic by time
     }
@@ -69,7 +72,7 @@ public final class HistoryStore {
     public func insert(_ m: Message) -> InsertResult {
         let sql = """
             INSERT OR IGNORE INTO messages (topic_id, id, time, received_at, priority, title, message, json, catch_up, read)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10 WHERE NOT EXISTS (SELECT 1 FROM deleted WHERE topic_id = ?1 AND id = ?2)
             """
         let ok = run(sql, [.text(m.topicId.uuidString), .text(m.ntfy.id), .int(m.ntfy.time),
                            .real(m.receivedAt.timeIntervalSince1970), .int(Int64(m.priority)), .textOrNull(m.title),
@@ -93,9 +96,36 @@ public final class HistoryStore {
         run(sql, args)
     }
 
-    public func markRead(matching filter: HistoryFilter) {
-        let (clause, args) = Self.clause(filter)
-        run("UPDATE messages SET read = 1 WHERE read = 0 AND \(clause)", args)
+    /// Marks what `filter` lets through and gives back which ones, for Undo (`markUnread`).
+    /// `times`: only these (a day). `olderThan`: only what a list shows below that message.
+    @discardableResult
+    public func markRead(matching filter: HistoryFilter, times: Range<Int64>? = nil, olderThan: Message? = nil) -> [Int64] {
+        let (clause, args) = Self.clause(filter, times: times, before: olderThan)
+        var rows: [Int64] = []
+        each("UPDATE messages SET read = 1 WHERE read = 0 AND \(clause) RETURNING rowid", args) { rows.append(sqlite3_column_int64($0, 0)) }
+        return rows
+    }
+
+    public func markUnread(rows: [Int64]) {
+        for start in stride(from: 0, to: rows.count, by: 5000) {  // far below SQLite's limit for one statement
+            run("UPDATE messages SET read = 0 WHERE rowid IN (\(rows[start..<min(start + 5000, rows.count)].map(String.init).joined(separator: ",")))", [])
+        }
+    }
+
+    public func markUnread(_ m: Message) {
+        run("UPDATE messages SET read = 0 WHERE topic_id = ? AND id = ?", [.text(m.topicId.uuidString), .text(m.ntfy.id)])
+    }
+
+    /// Its id is kept until the topic's retention is over: a reconnect asks for the newest message again, and it must not come back.
+    public func delete(_ m: Message) {
+        run("INSERT OR REPLACE INTO deleted (topic_id, id, time) VALUES (?, ?, ?)", [.text(m.topicId.uuidString), .text(m.ntfy.id), .int(m.ntfy.time)])
+        run("DELETE FROM messages WHERE topic_id = ? AND id = ?", [.text(m.topicId.uuidString), .text(m.ntfy.id)])
+    }
+
+    /// Undo of `delete`.
+    public func restore(_ m: Message) {
+        run("DELETE FROM deleted WHERE topic_id = ? AND id = ?", [.text(m.topicId.uuidString), .text(m.ntfy.id)])
+        insert(m)
     }
 
     /// Keeps the newest `keep` messages of the topic and drops anything older than `days`.
@@ -105,6 +135,7 @@ public final class HistoryStore {
             DELETE FROM messages WHERE topic_id = ?1 AND (time < ?2 OR rowid NOT IN (
               SELECT rowid FROM messages WHERE topic_id = ?1 ORDER BY time DESC, rowid DESC LIMIT ?3))
             """, [.text(topicId.uuidString), .int(cutoff), .int(Int64(max(keep, 0)))])
+        run("DELETE FROM deleted WHERE topic_id = ? AND time < ?", [.text(topicId.uuidString), .int(cutoff)])
     }
 
     /// topicId nil = everything.
@@ -151,11 +182,7 @@ public final class HistoryStore {
 
     /// One page of the messages `filter` lets through, by their own time. `before`: the last message of the page above.
     public func page(_ filter: HistoryFilter, before: Message? = nil, limit: Int) -> [Message] {
-        var (clause, args) = Self.clause(filter)
-        if let before {
-            clause += " AND (time, rowid) < (?, (SELECT rowid FROM messages WHERE topic_id = ? AND id = ?))"
-            args += [.int(before.ntfy.time), .text(before.topicId.uuidString), .text(before.ntfy.id)]
-        }
+        let (clause, args) = Self.clause(filter, before: before)
         return query("SELECT \(Self.columns) FROM messages WHERE \(clause) ORDER BY time DESC, rowid DESC LIMIT \(max(0, limit))", args)
     }
 
@@ -168,15 +195,29 @@ public final class HistoryStore {
         return out
     }
 
-    private static func clause(_ filter: HistoryFilter) -> (String, [SQLValue]) {
+    public func unreadCount(matching filter: HistoryFilter, olderThan: Message? = nil) -> Int {
+        let (clause, args) = Self.clause(filter, before: olderThan)
+        var count = 0
+        each("SELECT COUNT(*) FROM messages WHERE read = 0 AND \(clause)", args) { count = Int(sqlite3_column_int64($0, 0)) }
+        return count
+    }
+
+    private static func clause(_ filter: HistoryFilter, times: Range<Int64>? = nil, before: Message? = nil) -> (String, [SQLValue]) {
         var parts = ["1"], args: [SQLValue] = []
-        if let topicId = filter.topicId { parts.append("topic_id = ?"); args.append(.text(topicId.uuidString)) }
+        if let topicId = filter.topicId { parts.append("topic_id = ?"); args.append(.text(topicId.uuidString)) } else if !filter.hidden.isEmpty {
+            parts.append("topic_id NOT IN (\(filter.hidden.map { "'\($0.uuidString)'" }.joined(separator: ",")))")
+        }
         if filter.unreadOnly { parts.append("read = 0") }
         if !filter.text.isEmpty {
             let pattern = "%" + filter.text.replacingOccurrences(of: "\\", with: "\\\\")
                 .replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_") + "%"
             parts.append("(title LIKE ? ESCAPE '\\' OR message LIKE ? ESCAPE '\\')")
             args += [.text(pattern), .text(pattern)]
+        }
+        if let times { parts.append("time >= ? AND time < ?"); args += [.int(times.lowerBound), .int(times.upperBound)] }
+        if let before {
+            parts.append("(time, rowid) < (?, (SELECT rowid FROM messages WHERE topic_id = ? AND id = ?))")
+            args += [.int(before.ntfy.time), .text(before.topicId.uuidString), .text(before.ntfy.id)]
         }
         return (parts.joined(separator: " AND "), args)
     }

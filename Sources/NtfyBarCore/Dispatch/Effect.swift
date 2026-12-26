@@ -30,6 +30,16 @@ public enum Effect: Equatable, Sendable {
     }
 }
 
+extension Effect {
+    /// A muted topic is quiet: no alerts, sounds or browser windows. Its commands still run (Pause stops those too).
+    var isMutable: Bool {
+        switch self {
+        case .runCommand, .runShortcut: false
+        default: interrupts
+        }
+    }
+}
+
 /// What a rule's Run command does once the command finishes. "Found" = exit 0 with non-empty
 /// trimmed stdout; then `{output}` is that text in the templates.
 public struct CommandOutput: Equatable, Sendable {

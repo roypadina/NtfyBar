@@ -74,6 +74,7 @@ struct TopicsTab: View {
         }
         let n = rulesTouching(t.id, engine).count
         if n > 0 { s += " · \(n) rule\(n == 1 ? "" : "s")" }
+        if t.isMuted(at: Date()) { s = "Muted · " + s }
         return s
     }
 }
@@ -454,7 +455,11 @@ struct TopicEditor: View {
         }
         let topic = draft
         try? engine.update { c in
-            if let i = c.topics.firstIndex(where: { $0.id == topic.id }) { c.topics[i] = topic } else { c.topics.append(topic) }
+            if let i = c.topics.firstIndex(where: { $0.id == topic.id }) {
+                let now = c.topics[i]
+                c.topics[i] = topic
+                (c.topics[i].mutedUntil, c.topics[i].inPanel) = (now.mutedUntil, now.inPanel)  // changed elsewhere (the bell's panel, General) while this was open
+            } else { c.topics.append(topic) }
         }
         error = nil
         status = "Saved"

@@ -44,6 +44,8 @@ enum UsageSettings {
             "quietMax": String(c.quietHours.maxPriority),
             "paused": String(c.isPaused(at: now)),
             "bellOpens": c.bellOpens.rawValue,
+            "topicsMuted": String(c.topics.contains { $0.isMuted(at: now) }),
+            "panelTopicsHidden": String(c.topics.contains { !$0.inPanel }),
             "groupAlwaysExpanded": String(c.groupRows == .alwaysExpanded),
             "launchAtLogin": String(openAtLogin),
             "notifications": String(notificationsAllowed),

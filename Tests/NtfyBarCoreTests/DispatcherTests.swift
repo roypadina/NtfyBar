@@ -189,4 +189,17 @@ struct DispatcherTests {
         for i in 0..<5 { #expect(g.record(topicId, at: now.addingTimeInterval(Double(i) * 3)) == nil) }
         #expect(g.record(topicId, at: now.addingTimeInterval(15)) == nil, "only 4 in the last 10 s")
     }
+
+    /// A muted topic is quiet, and still copies and runs its command; the other topics go on as before.
+    @Test func mutedTopic() {
+        var c = config
+        c.topics[0].copyToClipboard = true
+        c.topics[0].command = CommandSettings(command: "true")
+        c.topics[0].mutedUntil = now.addingTimeInterval(60)
+        let d = Dispatcher()
+        #expect(kinds(d.handle(makeMessage(topicId: topicId), config: c, now: now)) == ["copy", "command"])
+        #expect(kinds(d.handle(makeMessage(topicId: topicId), config: c, now: now.addingTimeInterval(61))).contains("notify"))
+        _ = d.handle(makeMessage(topicId: topicId, isCatchUp: true), config: c, now: now)
+        #expect(d.flushCatchUp(config: c, now: now).isEmpty, "no while-away notice either")
+    }
 }

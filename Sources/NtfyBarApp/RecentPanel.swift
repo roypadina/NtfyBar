@@ -34,14 +34,24 @@ final class RecentList {
     init(model: AppModel, defaults: UserDefaults = .standard) {
         (self.model, self.defaults) = (model, defaults)
         filter = defaults.data(forKey: Self.filterKey).flatMap { try? JSONDecoder().decode(HistoryFilter.self, from: $0) } ?? HistoryFilter()
-        if let topic = filter.topicId, model.engine.config.topic(topic) == nil { filter.topicId = nil }  // removed since
+        if let id = filter.topicId, model.engine.config.topic(id)?.inPanel != true { filter.topicId = nil }  // removed or left out since
         reload()
     }
+
+    /// `filter` without the topics Settings leaves out.
+    var scope: HistoryFilter {
+        var scope = filter
+        scope.hidden = engine.hiddenInPanel
+        return scope
+    }
+    /// Unread messages the filter lets through, on pages not loaded yet too: what Mark Read marks.
+    private(set) var unread = 0
 
     /// As many as were loaded: something arrived, was read or was cleared.
     func reload() {
         let limit = max(messages.count, Self.page), kept = open.flatMap { id in messages.first { $0.id == id } }
-        var fresh = engine.history.page(filter, limit: limit)
+        var fresh = engine.history.page(scope, limit: limit)
+        unread = engine.history.unreadCount(matching: scope)
         hasMore = fresh.count == limit
         if let kept, !fresh.contains(where: { $0.id == kept.id }), let now = engine.history.message(topicId: kept.topicId, id: kept.ntfy.id) {
             fresh.insert(now, at: fresh.firstIndex { $0.ntfy.time <= now.ntfy.time } ?? fresh.count)
@@ -51,16 +61,34 @@ final class RecentList {
         if let cursor, !fresh.contains(where: { $0.id == cursor }) { self.cursor = nil }
     }
 
-    /// Something the filter lets through is unread, on a page not loaded yet too.
-    var hasUnread: Bool {
-        var unread = filter
-        unread.unreadOnly = true
-        return engine.unreadCount > 0 && !engine.history.page(unread, limit: 1).isEmpty
+    /// "Mark All Read", or with a filter on how many that is.
+    var markTitle: String { filter == HistoryFilter() ? "Mark All Read" : "Mark \(unread) Read" }
+
+    /// One day of what the filter shows.
+    func markDay(_ start: Date, calendar: Calendar = .current) {
+        let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
+        model.markRead(scope, times: Int64(start.timeIntervalSince1970)..<Int64(end.timeIntervalSince1970))
+    }
+
+    /// The cursor goes to the next card, so Delete can be pressed again.
+    func delete(_ m: Message) {
+        if cursor == m.id, let at = messages.firstIndex(where: { $0.id == m.id }) {
+            cursor = messages.dropFirst(at + 1).first?.id ?? messages.prefix(at).last?.id
+        }
+        model.delete(m)
+        reload()
+    }
+
+    /// "Copied ✓" shows on the card's own button.
+    func copy(_ m: Message) { model.performer.handle(RecentRow.copyButton(m), in: state(m)) }
+
+    func menu(_ m: Message) -> NSMenu {
+        MessageMenu.make(m, model: model, list: scope, inPanel: true, copy: { self.copy(m) }, delete: { self.delete(m) })
     }
 
     func loadMore() {
         guard hasMore, let last = messages.last else { return }
-        let next = engine.history.page(filter, before: last, limit: Self.page)
+        let next = engine.history.page(scope, before: last, limit: Self.page)
         hasMore = next.count == Self.page
         messages += next
     }
@@ -90,12 +118,12 @@ final class RecentList {
     }
 
     /// The messages by day, newest first.
-    static func days(_ messages: [Message], now: Date = Date(), calendar: Calendar = .current) -> [(title: String, messages: [Message])] {
-        var out: [(title: String, messages: [Message])] = []
+    static func days(_ messages: [Message], now: Date = Date(), calendar: Calendar = .current) -> [(title: String, start: Date, messages: [Message])] {
+        var out: [(title: String, start: Date, messages: [Message])] = []
         var day: Date?
         for m in messages {
             let start = calendar.startOfDay(for: m.date)
-            if start != day { out.append((title(start, now: now, calendar: calendar), [])); day = start }
+            if start != day { out.append((title(start, now: now, calendar: calendar), start, [])); day = start }
             out[out.count - 1].messages.append(m)
         }
         return out
@@ -117,7 +145,7 @@ final class RecentList {
 
 /// The bell's panel: how things are, the filters, the messages by day, and the ways out.
 struct RecentPanelView: View {
-    static let size = CGSize(width: 430, height: 660)
+    static let size = CGSize(width: 430, height: 724)
 
     @State var list: RecentList
     /// The screen's room under the menu bar (`StatusItem`).
@@ -160,17 +188,16 @@ struct RecentPanelView: View {
         .background(theme.window)
         .fontDesign(.rounded).tint(theme.accent).foregroundStyle(theme.ink)
         .environment(\.pdTheme, theme)
-        .onChange(of: engine.recent) { list.reload() }
-        .onChange(of: engine.unread) { list.reload() }
+        .onChange(of: engine.historyChanges) { list.reload() }
     }
 
     // MARK: header
 
     private var header: some View {
-        let unread = engine.unread
+        let unread = engine.panelUnread
         func count(_ priorities: ClosedRange<Int>) -> Int { unread.filter { priorities.contains($0.priority) }.reduce(0) { $0 + $1.count } }
         let counts = [PDCount(.fix, count(5...5), words: "urgent"), PDCount(.turn, count(4...4), words: "high"), PDCount(.news, count(0...3), words: "other")]
-        let all = engine.unreadCount
+        let all = unread.reduce(0) { $0 + $1.count }
         return PDHeader(all > 0 ? "\(all) unread message\(all == 1 ? "" : "s")" : engine.recent.isEmpty ? "No messages yet" : "All read",
                         counts: counts, tip: counts.filter { $0.count > 0 }.map { "\($0.count) \($0.words)" }.joined(separator: " · "),
                         status: PDStatus(status.problem == .settings ? "Not connected" : status.text, problem: status.problem != nil, tip: "Reconnect now (⌘R)"),
@@ -204,9 +231,15 @@ struct RecentPanelView: View {
                 }
             case nil: EmptyView()
             }
+            if let topic = mutedTopic, let until = topic.mutedUntil {
+                PDBanner("\(topic.displayLabel) is muted \(MuteTime.words(until, now: Date())).", symbol: "bell.slash.fill", role: .waiting) {
+                    Button("Unmute") { engine.mute(topic.id, until: nil) }.pdButton(tip: "Alerts and sounds for this topic again")
+                }
+            }
+            HStack(spacing: PDSpace.gap) {
             HStack(spacing: PDSpace.gap) {
                 Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.secondaryInk).accessibilityHidden(true)
-                TextField("Search titles and messages", text: $list.filter.text).textFieldStyle(.plain).font(PDType.font(13)).focused($focus, equals: .search)
+                TextField("Search titles and messages", text: $list.filter.text, prompt: Text("Search titles and messages").foregroundStyle(theme.secondaryInk)).textFieldStyle(.plain).font(PDType.font(13)).focused($focus, equals: .search)
                     .onKeyPress(keys: [.downArrow, .return]) { _ in
                         focus = .list
                         list.move(0)
@@ -220,8 +253,13 @@ struct RecentPanelView: View {
             .padding(.horizontal, 9).frame(height: 28)
             .background(RoundedRectangle(cornerRadius: PDRadius.chip, style: .continuous).fill(theme.soft))
             .overlay(RoundedRectangle(cornerRadius: PDRadius.chip, style: .continuous).strokeBorder(focus == .search ? theme.accent : theme.stroke))
+            if list.unread > 0 {
+                Button(list.markTitle, systemImage: "checkmark") { list.model.markRead(list.scope) }
+                    .pdButton(.tinted, tip: markTip).fixedSize().accessibilityHint(markTip)
+            }
+            }
             HStack(spacing: PDSpace.gap) {
-                let shown = engine.unread.filter { list.filter.topicId == nil || $0.topicId == list.filter.topicId }.reduce(0) { $0 + $1.count }
+                let shown = engine.panelUnread.filter { list.filter.topicId == nil || $0.topicId == list.filter.topicId }.reduce(0) { $0 + $1.count }
                 chip("All", chosen: !list.filter.unreadOnly, tip: "Show read and unread messages") { list.filter.unreadOnly = false }
                 chip("Unread", count: shown, chosen: list.filter.unreadOnly, tip: "Show unread messages only") { list.filter.unreadOnly = true }
                 Spacer(minLength: 4)
@@ -230,6 +268,14 @@ struct RecentPanelView: View {
             }
         }
         .padding(.horizontal, PDSpace.edge).padding(.vertical, 9)
+    }
+
+    private var mutedTopic: TopicConfig? {
+        list.filter.topicId.flatMap(engine.config.topic).flatMap { $0.isMuted(at: Date()) ? $0 : nil }
+    }
+
+    private var markTip: String {
+        list.filter == HistoryFilter() ? "Mark every message here read" : "Mark all \(RecentList.words(HistoryFilter(topicId: list.filter.topicId, unreadOnly: true, text: list.filter.text), topic: topicName)) read"
     }
 
     private func chip(_ title: String, count: Int? = nil, chosen: Bool, tip: String, choose: @escaping () -> Void) -> some View {
@@ -248,11 +294,13 @@ struct RecentPanelView: View {
             if unread > 0 { item.badge = NSMenuItemBadge(count: unread) }
             menu.addItem(item)
         }
-        add("All Topics", nil, unread: engine.unreadCount)
+        add("All Topics", nil, unread: engine.panelUnread.reduce(0) { $0 + $1.count })
         menu.addItem(.separator())
-        for topic in engine.config.topics {
+        for topic in engine.config.topics where topic.inPanel {
             add(topic.displayLabel, topic.id, unread: engine.unread.filter { $0.topicId == topic.id }.reduce(0) { $0 + $1.count })
         }
+        menu.addItem(.separator())
+        menu.addItem(ClosureMenuItem(title: "Choose Topics…") { SettingsWindow.show(.general) })
         return menu
     }
 
@@ -264,10 +312,19 @@ struct RecentPanelView: View {
                 LazyVStack(alignment: .leading, spacing: PDSpace.gap) {
                     if list.messages.isEmpty { empty }
                     ForEach(RecentList.days(list.messages), id: \.title) { day in
-                        PDHeading(day.title)
+                        HStack {
+                            PDHeading(day.title)
+                            Spacer()
+                            if day.messages.contains(where: { !$0.read }) {
+                                Button("Mark Read") { list.markDay(day.start) }.buttonStyle(.plain).font(PDType.meta).foregroundStyle(theme.secondaryInk)
+                                    .padding(.top, 8).padding(.trailing, 4).pdTip("Mark what is listed under \(day.title) read")
+                                    .accessibilityLabel("Mark Read: \(day.title)")
+                            }
+                        }
                         ForEach(day.messages) { m in
                             RecentRow(message: m, label: list.model.label(for: m.topicId), state: list.state(m), isOpen: list.open == m.id,
-                                      perform: list.model.performer.handle, markRead: { engine.markRead(m) }) { toggle(m) }
+                                      muted: engine.config.topic(m.topicId)?.isMuted(at: Date()) == true, perform: list.model.performer.handle,
+                                      setRead: { list.model.setRead(m, $0) }, menu: { list.menu(m) }) { toggle(m) }
                                 .pdSelected(focus == .list && list.cursor == m.id)
                                 .id(m.id)
                                 .onAppear { if m.id == list.messages.last?.id { list.loadMore() } }
@@ -299,6 +356,15 @@ struct RecentPanelView: View {
                 if let link = state.content.buttons.first(where: { $0.id == "open" }) { list.model.performer.handle(link, in: state) } else { toggle(m) }
                 return .handled
             }
+            .onKeyPress(keys: ["c", "r", .delete, .deleteForward], phases: .down) { press in  // shown in the card's menu
+                guard let m = current, press.modifiers.isEmpty else { return .ignored }
+                switch press.key {
+                case "c": list.copy(m)
+                case "r": list.model.setRead(m, !m.read)
+                default: withAnimation(PDMotion.open(reduceMotion)) { list.delete(m) }
+                }
+                return .handled
+            }
             .onChange(of: list.filter) { proxy.scrollTo("top", anchor: .top) }
             .onAppear { focus = .list }
         }
@@ -312,6 +378,10 @@ struct RecentPanelView: View {
             PDEmpty("Nothing to show", text: "The filter shows only \(RecentList.words(list.filter, topic: topicName)).", icon: "line.3.horizontal.decrease", role: .quiet) {
                 Button("Show All Messages") { list.filter = HistoryFilter() }.pdButton(.filled, tip: "Clear the filter and the search")
             }
+        } else if !engine.config.topics.isEmpty, engine.config.topics.allSatisfy({ !$0.inPanel }) {
+            PDEmpty("No topics in the panel", text: "Settings › General leaves every topic out of it.", icon: "line.3.horizontal.decrease", role: .quiet) {
+                Button("Choose Topics") { SettingsWindow.show(.general) }.pdButton(.filled, tip: "Settings › General")
+            }
         } else if engine.config.topics.isEmpty {
             PDEmpty("No topics yet", text: "Add the ntfy topics you want to follow.", icon: "bell.badge", role: .news) {
                 Button("Add a Topic") { SettingsWindow.show(.topics) }.pdButton(.filled, tip: "Settings › Topics")
@@ -323,51 +393,76 @@ struct RecentPanelView: View {
 
     // MARK: footer
 
-    private var footer: some View {
+    @ViewBuilder private var footer: some View {
+        if let offer = list.model.undo.offer { UndoBar(undo: list.model.undo, offer: offer, keys: focus != .search) } else { ways }
+    }
+
+    private var ways: some View {
         HStack(spacing: PDSpace.gap) {
             Button("History") { HistoryWindow.show(model: list.model) }.pdButton(tip: "Open the window with every message")
             Button("Publish") { PublishWindow.show(model: list.model) }.pdButton(tip: "Send a message to a topic")
             Button("Settings") { SettingsWindow.show() }.pdButton(tip: "Open Settings (⌘,)").keyboardShortcut(",")
             Spacer(minLength: 4)
-            Button("Mark All Read") { engine.markRead(matching: list.filter) }
-                .pdButton(tip: list.filter == HistoryFilter() ? "Mark every message read" : "Mark all \(RecentList.words(HistoryFilter(topicId: list.filter.topicId, unreadOnly: true, text: list.filter.text), topic: topicName)) read")
-                .disabled(!list.hasUnread)
         }
         .padding(.horizontal, PDSpace.edge).padding(.vertical, 9)
         .overlay(alignment: .top) { Rectangle().fill(theme.stroke).frame(height: 1) }
     }
 }
 
-/// One message on its card: History's row, its first button and Mark Read; opened, all of it as its popup has it.
+/// One message on its card: History's row and, under it, its first button, Copy, Mark Read and the rest in a menu; opened, all of it as its popup has it.
 struct RecentRow: View {
     let message: Message
     let label: String
     @ObservedObject var state: PopupState
     let isOpen: Bool
+    var muted = false
     let perform: PopupPanel.Perform
-    let markRead: () -> Void
+    let setRead: (Bool) -> Void
+    let menu: () -> NSMenu
     let toggle: () -> Void
+
+    /// Also there when the topic's popups have no Copy button.
+    static func copyButton(_ m: Message) -> PopupContent.Button { PopupContent.Button(id: "copy", label: "Copy", action: .copy(AppModel.copyText(m))) }
 
     var body: some View {
         let popup = PopupView(state: state, perform: perform)
-        let row = HistoryRow(message: message, label: label, inPanel: true, isOpen: isOpen)
-        let actions = popup.card(state).actions.filter { !$0.isDismiss }, main = isOpen ? nil : actions.first { $0.prominent } ?? actions.first
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: PDSpace.gap) {
-                row.contentShape(Rectangle()).onTapGesture(perform: toggle)
-                    .accessibilityElement(children: .ignore).accessibilityLabel(row.spoken)
-                    .accessibilityAddTraits(.isButton).accessibilityValue(isOpen ? "Expanded" : "Collapsed").accessibilityAction { toggle() }
+            let row = HistoryRow(message: message, label: label, inPanel: true, isOpen: isOpen, muted: muted)
+            row.contentShape(Rectangle()).onTapGesture(perform: toggle)
+                .accessibilityElement(children: .ignore).accessibilityLabel(row.spoken)
+                .accessibilityAddTraits(.isButton).accessibilityValue(isOpen ? "Expanded" : "Collapsed").accessibilityAction { toggle() }
+            VStack(alignment: .leading, spacing: 8) {
+                if isOpen { popup.bare }
+                actions(popup)
+            }
+            .padding(.leading, 38).padding(.bottom, isOpen ? 6 : 4)  // level with the words
+        }
+        .padding(.horizontal, PDSpace.inner).padding(.vertical, 2)
+        .pdCard()
+        .overlay { RightClickMenu(menu: menu) }
+    }
+
+    /// An open message has its own buttons above, Copy too.
+    private func actions(_ popup: PopupView) -> some View {
+        let own = popup.card(state).actions.filter { !$0.isDismiss && $0.id != "copy" }, main = own.first { $0.prominent } ?? own.first
+        return HStack(spacing: PDSpace.gap) {
+            if !isOpen {
                 if let main {
                     Button(action: main.perform) {
                         if let image = main.systemImage { Label(main.label, systemImage: image) } else { Text(main.label) }
                     }
-                    .pdButton(.tinted, small: true, tip: main.help).accessibilityLabel(main.accessibilityLabel ?? main.label).fixedSize()
+                    .pdButton(.tinted, small: true, tip: main.help).accessibilityLabel(main.accessibilityLabel ?? main.label)
                 }
-                if !message.read { PDDismissButton(PDDismiss("Mark Read", tip: "Mark this message read", run: markRead)) }
+                Button(state.flashed == "copy" ? "Copied ✓" : "Copy") { perform(Self.copyButton(message), state) }
+                    .pdButton(main == nil ? .tinted : .quiet, small: true, tip: "Copy the message (C)").fixedSize()
             }
-            if isOpen { popup.bare.padding(.leading, 38).padding(.bottom, 8) }  // level with the words
+            Button(message.read ? "Mark Unread" : "Mark Read") { setRead(!message.read) }
+                .pdButton(small: true, tip: message.read ? "Count it as unread again (R)" : "Mark this message read (R)").fixedSize()
+            Spacer(minLength: 0)
+            PDMenuButton(menu: menu) {
+                Image(systemName: "ellipsis").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.look.ink).frame(width: 26, height: 22).contentShape(Rectangle())
+            }
+            .pdTip("More: mute, delete, open in History").accessibilityLabel("More")
         }
-        .padding(.horizontal, PDSpace.inner).padding(.vertical, 3)
-        .pdCard()
     }
 }
