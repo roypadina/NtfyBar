@@ -49,6 +49,7 @@ final class RecentList {
 
     /// As many as were loaded: something arrived, was read or was cleared.
     func reload() {
+        let old = messages
         let limit = max(messages.count, Self.page), kept = open.flatMap { id in messages.first { $0.id == id } }
         var fresh = engine.history.page(scope, limit: limit)
         unread = engine.history.unreadCount(matching: scope)
@@ -58,7 +59,11 @@ final class RecentList {
         }
         messages = fresh
         if let open, !fresh.contains(where: { $0.id == open }) { self.open = nil }
-        if let cursor, !fresh.contains(where: { $0.id == cursor }) { self.cursor = nil }
+        // Its card left the list: on to the next one still listed, else the one above, so R and Delete can be pressed again.
+        if let cursor, !fresh.contains(where: { $0.id == cursor }) {
+            let at = old.firstIndex { $0.id == cursor } ?? old.endIndex, listed = Set(fresh.map(\.id))
+            self.cursor = (old.dropFirst(at + 1).first { listed.contains($0.id) } ?? old.prefix(at).last { listed.contains($0.id) })?.id
+        }
     }
 
     /// "Mark All Read", or with a filter on how many that is.
@@ -70,11 +75,7 @@ final class RecentList {
         model.markRead(scope, times: Int64(start.timeIntervalSince1970)..<Int64(end.timeIntervalSince1970))
     }
 
-    /// The cursor goes to the next card, so Delete can be pressed again.
     func delete(_ m: Message) {
-        if cursor == m.id, let at = messages.firstIndex(where: { $0.id == m.id }) {
-            cursor = messages.dropFirst(at + 1).first?.id ?? messages.prefix(at).last?.id
-        }
         model.delete(m)
         reload()
     }

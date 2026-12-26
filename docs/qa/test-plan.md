@@ -317,14 +317,14 @@ The keys the panel answers to, and closing it.
 - Evidence: `RecentPanel.swift:342-367`. No message carries a link, so Return never reaches the browser.
 - Discriminates: down, down, up (a handler that only moves down ends on card 3); Return on a message without a link (a handler for links only leaves it closed); Caps Lock + `R` (a key added to the handler but not to the switch falls into delete); Command+Backspace (a handler that ignores no modifier).
 
-#### K-03 | P1 | it | XFAIL-S | Marking read under the Unread filter moves the cursor to the next card, not back to the top
+#### K-03 | P1 | it | GUARD | Marking read under the Unread filter moves the cursor to the next card, not back to the top
 - Status when built: XFAIL-S.
 - Given: the panel hosted off screen (H10), Unread filter, 4 unread messages; the cursor on the second card.
 - When: `r` is pressed; then, in a second run, `r` with the cursor on the last card.
 - HARNESS (outside knownBug): the pressed message is read and no longer listed.
 - Then: the cursor is on the card that was below it (for the last card: the one above).
-- Today: `reload()` clears a cursor whose row left the list, so the next arrow jumps to the top; Delete moves to the next card.
-- Evidence: `RecentPanel.swift:61` and `:363` (compare `RecentList.delete`, `:73-80`).
+- Was: the cursor was cleared, so the next arrow jumped to the top; `reload()` now moves it to the next listed card, or the one above, for R and Delete alike.
+- Evidence: `RecentList.reload`, `RecentPanel.swift` `onKeyPress` (`r`).
 - Discriminates: cursor on the second of 4 cards (a jump to the top or nil differs from the next card).
 
 #### K-04 | P0 | manual | DEFERRED | A click outside the panel, or Escape, closes it

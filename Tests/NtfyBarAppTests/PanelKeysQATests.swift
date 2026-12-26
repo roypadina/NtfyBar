@@ -98,9 +98,7 @@ final class PanelKeysQATests: QACase {
         }
         let second = try run(downs: 2), last = try run(downs: 4)
         evidence("then-cursor.txt", lines.joined(separator: "\n"))
-        knownBug("K-03", "RecentList.reload clears a cursor whose row left the list") {
-            XCTAssertEqual(second.cursor, second.expected, "second card: the cursor goes to the card below")
-            XCTAssertEqual(last.cursor, last.expected, "last card: the cursor goes to the card above")
-        }
+        XCTAssertEqual(second.cursor, second.expected, "second card: the cursor goes to the card below")
+        XCTAssertEqual(last.cursor, last.expected, "last card: the cursor goes to the card above")
     }
 }
