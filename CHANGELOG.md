@@ -6,22 +6,20 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-27
+
 ### Added
-- Clicking the bell opens a panel with your recent messages, newest first by day, from the same history the History window shows. Unread ones stand out, and each card has its actions in view: the message's own button, Copy, Mark Read or Mark Unread, and a … menu (also a right click on the card) with Open Link, Copy Title, Copy Link, Mark Older as Read, Show Its Popup Again, Open in History, Mute This Topic and Delete from History. Click a message to open it in place, with its full text, links and buttons. Filter by topic or unread, or search titles and messages; the topic and Unread choices are remembered. Mark All Read is beside the search, and with a filter on it says how many it marks; each day has its own Mark Read. History, Publish and Settings are at the bottom, and a pause or a lost connection shows at the top. It works with the arrow keys, Return, Space and Escape too, and C copies, R marks read and Delete deletes the selected message.
-- Cancel beside Save (or Escape) for a new topic, server or rule in Settings: it isn't added, and the one you had selected before is open again.
-- Marking several messages read and deleting one can be undone for ten seconds, in the panel and in History.
-- Mute one topic for an hour, until tomorrow morning or until you turn it back on: no notifications, popups or sounds from it, while its messages are still stored and its commands still run.
-- Settings › General › Topics in the panel: choose which topics the panel lists. A topic left out isn't counted on the bell either; its popups and its messages in History stay.
-- Settings › General › Clicking the bell opens: Panel or Menu. In `config.json` it is `bellOpens` (`panel` or `menu`). The usage report says which one is chosen, whether any topic is muted and whether any is left out of the panel.
+- **A panel on the bell.** Click it for your recent messages: read them in place, use their buttons and links, Copy, Mark Read, Delete, filter by topic or unread, and search. It works from the keyboard too (C copies, R marks read, Delete deletes). Marking several messages read, and deleting one, can be undone for ten seconds.
+- **Mute a topic** for an hour, until tomorrow morning or until you turn it back on. Its messages are still stored and its commands still run.
+- Choose which topics the panel lists (Settings › General › Topics in the panel).
+- Settings › General › Clicking the bell opens: Panel or Menu.
+- Cancel (or Escape) for a new topic, server or rule in Settings.
 
 ### Changed
-- A right click on a message in History opens the same menu as in the panel.
-- The bell's menu now opens with a right click or Control-click. Nothing in it changed.
-- Settings opens with its pages in a sidebar, and under the open page its parts: a click goes there. Topics, Servers and Rules have their list and their editor side by side. The settings, their words and what they store are the same, and an edit you haven't saved is still there after a look at another page. Welcome matches, and buttons, switches and pop-up menus in every window are the current macOS ones.
-- A new look, shared with the author's other menu-bar apps: soft colours in light and dark, rounded type, the priority as a filled pill on every pop-up, and each message of a group on its own card. Island is still a small tab under the menu bar, now in those colours instead of black. Pop-ups keep their size, their buttons and their settings; History, Settings, Publish, Welcome and About match.
-
-### Fixed
-- The Guide and What's New windows use the app's own colours again, and the example text in the feedback form's title field is light again.
+- The bell's menu now opens with a right click or Control-click.
+- **A new look** in light and dark for pop-ups and every window, with the priority as a pill. Island is still a small tab, in these colours instead of black.
+- Settings has its pages in a sidebar, with lists and editors side by side.
+- The usage report now also says what the bell opens and whether any topic is muted or left out of the panel.
 
 ## [1.15.3] - 2026-12-25
 

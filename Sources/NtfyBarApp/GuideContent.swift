@@ -28,9 +28,11 @@ enum GuideApp {
 
     /// A release with Added/Changed entries that deliberately gets no What's New page: set to that version.
     static let reviewedFor = "1.15.2"
+    /// A release whose fixes nobody can notice leaves the fixes page alone: set to that version.
+    static let fixesReviewedFor = "1.16.0"
 
     static let tour: [GuidePage] = [
-        GuidePage(tour: "menu-bar", introduced: "1.10.0", updated: "NEXT", changed: "A click opens a panel of recent messages; right-click for the menu.",
+        GuidePage(tour: "menu-bar", introduced: "1.10.0", updated: "1.16.0", changed: "A click opens a panel of recent messages; right-click for the menu.",
                   title: "NtfyBar lives in the menu bar",
                   text: "Click the bell to see your recent messages, with Copy, Mark Read and more on each. Right-click or Control-click it for the menu, which also has this guide. The number next to the bell counts unread messages.",
                   picture: "The bell's panel with two unread messages and a read one, each with its actions.", art: .recentPanel),
@@ -58,7 +60,7 @@ enum GuideApp {
                   title: "Rules and plugins do more",
                   text: "Settings › Rules holds exceptions: when a message matches, also or instead copy, open a link or run a command. Settings › Plugins › Available lists plugins from the marketplace after you click Refresh.",
                   picture: "Settings, Plugins, Available: one plugin to install and one bundled with NtfyBar.", art: .plugins),
-        GuidePage(tour: "history", introduced: "1.10.0", updated: "NEXT", changed: "The bell's panel shows the newest messages too.",
+        GuidePage(tour: "history", introduced: "1.10.0", updated: "1.16.0", changed: "The bell's panel shows the newest messages too.",
                   title: "Your messages are in History",
                   text: "The bell's panel shows the newest messages, and its History button opens the window with all of them. Pick a topic or search titles and messages, and double-click a message to see its popup again.",
                   picture: "The History window with three messages from the Home, Builds and Alerts topics.", art: .history)
@@ -83,7 +85,7 @@ enum GuideApp {
                   title: "Several popups at once, one group",
                   text: "Several popups at once share one panel where the first one appeared, newest first, a row each. Click a row to open it; urgent rows start open. Messages in a group, in Settings › General › Popup style, can keep every row open.",
                   picture: "A group of four messages: three high rows closed and an urgent row open with its buttons.", art: .groupBlock, guide: "popup-style"),
-        GuidePage(news: "recent-panel", introduced: "NEXT",
+        GuidePage(news: "recent-panel", introduced: "1.16.0",
                   title: "Recent messages, one click away",
                   text: "Click the bell for your newest messages. Copy one, mark it read, mute its topic or delete it from its card, or click it to read it all. Settings › General chooses the topics listed. The menu is now a right click on the bell.",
                   picture: "The bell's panel with two unread messages and a read one, each with its actions.", art: .recentPanel, guide: "menu-bar"),

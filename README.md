@@ -18,7 +18,7 @@
 
 <br>
 
-<img src="docs/demo.gif" alt="NtfyBar in action: a curl command sends an urgent message, a popup appears and stays until you copy or dismiss it, and the bell's menu keeps recent messages close." width="720">
+<img src="docs/demo.gif" alt="NtfyBar in action: a curl command sends an urgent message, a popup appears and stays until you copy or dismiss it, and a click on the bell opens a panel of recent messages, where one opens in place." width="720">
 
 <img src="docs/screenshots/popup.png" width="520" alt="An NtfyBar popup: urgent priority, title, markdown text and buttons">
 

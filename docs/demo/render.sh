@@ -1,5 +1,5 @@
 #!/bin/bash
-# Regenerates the NtfyBar demo from scratch: compile the app's real NtfyBarCore module, then kit + scene + the app's real popup view files,
+# Regenerates the NtfyBar demo from scratch: compile the app's real NtfyBarCore and app modules, then kit + scene,
 # render frames offscreen (no window is ever shown, nothing is clicked or captured, the installed app is never launched), encode.
 # One command: ./render.sh
 set -euo pipefail
@@ -14,11 +14,15 @@ swiftc -swift-version 6 -Onone -parse-as-library -module-name NtfyBarCore -emit-
   -emit-library -static -o "$BUILD/libNtfyBarCore.a" $(find "$APP/Sources/NtfyBarCore" -name '*.swift' | sort)
 # The look: the package at the version SwiftPM fetched (`swift build` once first), as a static module.
 "${PDS:-$APP/.build/checkouts/PadinaDesignSystem}/Scripts/build-module.sh" "$BUILD/pds" "$(uname -m)-apple-macos14"
-swiftc -swift-version 5 -parse-as-library -O -I "$BUILD" -L "$BUILD" -lNtfyBarCore -licucore -I "$BUILD/pds" -L "$BUILD/pds" -lPadinaDesignSystem -o "$BUILD/demo" \
-  "$KIT/DemoKit.swift" "$HERE/scene.swift" \
-  "$APP/Sources/NtfyBarApp/PopupPanel.swift" "$APP/Sources/NtfyBarApp/PopupStyles.swift" "$APP/Sources/NtfyBarApp/PopupSourceTag.swift" "$APP/Sources/NtfyBarApp/Theme.swift" "$APP/Sources/NtfyBarApp/Components.swift"
+# The app target as a module, minus its @main (Entry.swift) and Sparkle (Updates.swift, stubbed): the scene draws the real popup and panel.
+swiftc -swift-version 5 -parse-as-library -Onone -enable-testing -module-name NtfyBarApp -emit-module -emit-module-path "$BUILD/NtfyBarApp.swiftmodule" \
+  -emit-library -static -o "$BUILD/libNtfyBarApp.a" -I "$BUILD" -I "$BUILD/pds" \
+  $(find "$APP/Sources/NtfyBarApp" -name '*.swift' ! -name Entry.swift ! -name Updates.swift | sort) "$HERE/stubs.swift"
+swiftc -swift-version 5 -parse-as-library -O -I "$BUILD" -L "$BUILD" -lNtfyBarApp -lNtfyBarCore -licucore -I "$BUILD/pds" -L "$BUILD/pds" -lPadinaDesignSystem -o "$BUILD/demo" \
+  "$KIT/DemoKit.swift" "$HERE/scene.swift"
 rm -rf "$BUILD/frames"
-NTFYBAR_ASSETS="$APP/Assets/icons" \
+rm -rf "$BUILD/cfg" "$BUILD/home"                                                # throwaway config, history and preferences
+NTFYBAR_ASSETS="$APP/Assets/icons" NTFYBAR_CONFIG_DIR="$BUILD/cfg" CFFIXED_USER_HOME="$BUILD/home" \
   "$BUILD/demo" "$BUILD/frames" 30 -AppleLocale en_US -AppleLanguages "(en)"
 POSTER=${POSTER:-144}  # t = 4.8 s: popup fully in (scene 2, 2.4 s in), bell "1", caption settled, no cursor yet (scene 3 starts 5.4 s)
 "$KIT/encode.sh" "$BUILD/frames" "$GIF" "${MP4:-}" "${WEBP:-}" "${POSTER:-}"

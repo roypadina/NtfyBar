@@ -1,18 +1,16 @@
-// NtfyBar demo: the real PopupView (PopupPanel.swift + PopupStyles.swift + Theme.swift + Components.swift, compiled unchanged, and the design system) fed by the real Core
-// (PopupContent.forMessage, StatusSummary.line) with fake data. Menu rows are copied verbatim from StatusItem.makeMenu (a right click on the bell);
-// the bell is the app's own template glyph (Assets/icons/menubar@2x.png) plus the unread count, as StatusItem draws them.
+// NtfyBar demo: the real PopupView (scenes 2 and 3) and the real bell panel, RecentPanelView (scene 4), fed by the real engine and history with fake data.
+// The app's sources are compiled unchanged as a module (render.sh); only Updates.swift (Sparkle) is stubbed (stubs.swift).
+// The bell is the app's own template glyph (Assets/icons/menubar@2x.png) plus the unread count, as the app's status item draws them.
 import AppKit
+@testable import NtfyBarApp
 import NtfyBarCore
 import PadinaDesignSystem
 import SwiftUI
 
 private let cal = Calendar(identifier: .gregorian)
-private func at(_ h: Int, _ m: Int) -> Date {
-    cal.date(from: DateComponents(year: 2026, month: 10, day: 30, hour: h, minute: m, second: 12))!
+private func at(_ h: Int, _ m: Int) -> Date {  // today: the panel heads the messages "Today"
+    cal.date(bySettingHour: h, minute: m, second: 12, of: Date())!
 }
-
-/// PopupPanel.swift calls the Ko-fi card (SupportPanel.swift, not compiled here): the demo has none.
-enum SupportPanel { static func interrupt() {} }
 
 // MARK: - fake data (public-clean: ntfy.sh, made-up topics, example.com)
 
@@ -28,7 +26,7 @@ private let backups: TopicConfig = {
 }()
 private let builds = TopicConfig(id: buildsId, serverId: server, topic: "ci-builds", label: "CI builds")
 private let home = TopicConfig(id: homeId, serverId: server, topic: "home-server", label: "Home server")
-private let config: Config = { var c = Config(); c.topics = [backups, builds, home]; return c }()
+private let config: Config = { var c = Config(); c.servers = [ServerConfig(id: server, url: "https://ntfy.sh")]; c.topics = [backups, builds, home]; return c }()
 
 private func message(_ topic: TopicConfig, _ id: String, _ title: String, body: String = "", priority: Int = 3, click: String? = nil, minute: Int) -> Message {
     let n = NtfyMessage(id: id, time: Int64(at(9, minute).timeIntervalSince1970), topic: topic.topic, title: title, message: body, priority: priority, click: click)
@@ -38,51 +36,61 @@ private func message(_ topic: TopicConfig, _ id: String, _ title: String, body: 
 // What the curl in the Terminal window sends (README "Usage": curl -H "Title: …" -d "…" ntfy.sh/<topic>).
 private let arrived = message(backups, "msg-5", "Backup failed on nas", body: "Disk almost full: 4 GB free. Nightly job skipped.", priority: 5,
                               click: "https://nas.example.com/backups", minute: 41)
-private let history: [Message] = [  // engine.recent, newest first (Engine.refreshCounters: history.recent(limit: 8))
+private let history: [Message] = [  // newest first
     arrived,
-    message(builds, "msg-4", "Build 482 passed", minute: 37),
-    message(home, "msg-3", "Nightly update finished", minute: 12),
+    message(builds, "msg-4", "Build 482 passed", body: "All 318 tests passed in 6 min.", minute: 37),
+    message(home, "msg-3", "Nightly update finished", body: "4 packages updated.", minute: 12),
     message(backups, "msg-2", "Backup done", body: "3.1 GB, no errors", minute: 2),
 ]
 
-// AppModel.recentTitle, verbatim (the app looks the label up in its model; here it is passed in).
-private func recentTitle(_ m: Message, label: String) -> String {
-    let text = (m.title?.isEmpty == false ? m.title! : m.body).replacingOccurrences(of: "\n", with: " ")
-    let short = text.count > 60 ? String(text.prefix(57)) + "…" : text
-    return "\(label) · \(short)"
+// MARK: - the bell's panel: the app's RecentPanelView over a throwaway config and history, the engine never started
+
+private let panelRadius: CGFloat = 14
+
+/// Never on screen, drawn as the front window (as Renderer.swift does).
+private final class OffscreenWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
+    override var backingScaleFactor: CGFloat { 2 }
+    @objc func _hasActiveAppearance() -> Bool { true }
+    @objc func hasKeyAppearance() -> Bool { true }
 }
 
-// MARK: - menu rows (StatusItem.makeMenu)
+@MainActor private func snapshotView(_ view: some View, size: CGSize) -> CGImage {
+    let host = NSHostingView(rootView: view.environment(\.colorScheme, .dark).environment(\.controlActiveState, .key))
+    host.frame.size = size
+    let window = OffscreenWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+    window.appearance = NSAppearance(named: .darkAqua)
+    window.contentView = host
+    host.layoutSubtreeIfNeeded()
+    RunLoop.main.run(until: Date().addingTimeInterval(0.8))  // onAppear, header and bar measuring
+    host.layoutSubtreeIfNeeded()
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * Demo.scale), pixelsHigh: Int(size.height * Demo.scale),
+                               bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                               colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    rep.size = size
+    host.cacheDisplay(in: host.bounds, to: rep)
+    return rep.cgImage!
+}
 
-private let states: [UUID: NtfyStream.State] = [backupsId: .connected, buildsId: .connected, homeId: .connected]
-private let statusLine = StatusSummary.line(config: config, states: states, now: at(9, 41))  // :62  "Connected · 3 topics"
-
-// Mark All Read is `.disabled(engine.unreadCount == 0)` (:82) and the unread count is 0 once the message was dismissed (EffectPerformer .dismiss -> markRead).
-private let menuRows: [MenuMock.Row] = [
-    .item(statusLine, enabled: false),                                  // :62  bare Text -> disabled row
-    .item("Recent", submenu: true),                                     // :64-65  Menu("Recent"), shown because engine.recent is not empty
-    .item("Publish…"),                                                  // :80
-    .item("Mark All Read", enabled: false),                             // :81-82
-    .item("Dismiss All Popups"),                                        // :83
-    .item("Pause Notifications", submenu: true),                        // :85
-    .item("History…"),                                                  // :94
-    .separator,                                                         // :96
-    .item("Settings…", key: "⌘,"),                                      // :98  SettingsWindow.show
-    .separator,                                                         // :100
-    .item("About NtfyBar"),                                             // :102
-    .item("NtfyBar Guide"),                                             // :114
-    .item("What's New in NtfyBar"),                                     // :124  shown once a released news page exists
-    .item("Support on Ko-fi ☕"),                                        // :103
-    .separator,                                                         // :105
-    .item("Quit NtfyBar", key: "⌘Q"),                                   // :107
-]
-private let recentIndex = 1
-
-private let recentRows: [MenuMock.Row] = [
-    .item("Copy Latest Message"),                                       // :67  always
-    .item("Open Latest Link"),                                          // :69  only when the latest message has a click URL (it does)
-    .separator,                                                         // :71
-] + history.map { m in .item(recentTitle(m, label: config.topic(m.topicId)!.displayLabel)) }  // :73-74  one Button per message
+/// The panel closed and with the newest message opened in place (`RecentList.toggle`, what a click on its row does).
+@MainActor private func panelImages(height: CGFloat) -> (closed: CGImage, open: CGImage) {
+    let store = ConfigStore(directory: URL(fileURLWithPath: ProcessInfo.processInfo.environment["NTFYBAR_CONFIG_DIR"]!))
+    try! store.ensureDirectory()
+    try! store.saveConfig(config)
+    let db = try! HistoryStore(url: store.historyURL)
+    for m in history { db.insert(Message(topicId: m.topicId, ntfy: m.ntfy, receivedAt: m.receivedAt, isCatchUp: false, read: true,
+                                         raw: String(decoding: try! JSONEncoder().encode(m.ntfy), as: UTF8.self))) }
+    let model = AppModel(engine: try! Engine(store: store))
+    let list = RecentList(model: model, defaults: UserDefaults(suiteName: "ntfybar-demo")!)
+    func shot() -> CGImage {
+        snapshotView(RecentPanelView(list: list, height: height, connection: .init("Connected · 3 topics")),
+                     size: CGSize(width: RecentPanelView.size.width, height: height))
+    }
+    let closed = shot()
+    list.toggle(list.messages[0])
+    return (closed, shot())
+}
 
 // MARK: - status item: StatusItem.render (template glyph, then the unread count when > 0)
 
@@ -136,24 +144,6 @@ private struct TerminalView: View {
     private var caret: some View { Rectangle().fill(.white.opacity(0.75)).frame(width: 7, height: 14) }
 }
 
-// MARK: - a second menu at an explicit origin (submenu): same drawing as the kit's Canvas.menu(_:under:), which only anchors under the status item
-
-extension Canvas {
-    @discardableResult
-    func submenu(_ rows: [MenuMock.Row], at origin: CGPoint, highlight: Int?, alpha: CGFloat = 1) -> CGRect {
-        let frame = CGRect(origin: origin, size: MenuMock.size(rows))
-        let path = Canvas.continuousRect(frame, radius: MenuMock.radius)
-        ctx.saveGState(); ctx.setAlpha(alpha)
-        ctx.beginTransparencyLayer(auxiliaryInfo: nil)
-        shadow(path, blur: 26, dy: 10, alpha: 0.38)
-        material(.menu, path: path)
-        if let img = MenuMock.render(rows, highlight: highlight) { draw(img, at: origin) }
-        hairline(path, alpha: 0.16)
-        ctx.endTransparencyLayer(); ctx.restoreGState()
-        return frame
-    }
-}
-
 // MARK: - geometry helpers
 
 private let W = Demo.size.width, H = Demo.size.height
@@ -196,18 +186,11 @@ private func prominentButton(_ img: CGImage) -> CGRect {
     let dismissCenter = CGPoint(x: popupOrigin.x + CGFloat(popup.width) / Demo.scale - 16 - buttonWidth("Dismiss") / 2, y: open.midY)
 
     let item = Canvas(background: nil).menuBar(app: StatusItem(text: glyphSlot(glyphSize)), appName: "Terminal", menus: ["Shell", "Edit", "View", "Window", "Help"])
-    let menu = Canvas.menuFrame(menuRows, under: item)
-    let rowFrames = MenuMock.frames(menuRows).map { $0.offsetBy(dx: menu.minX, dy: menu.minY) }
-    let recentRow = rowFrames[recentIndex]
-    let subSize = MenuMock.size(recentRows)
-    // The bell sits at the right edge, so the submenu opens to the left of the menu, its first row level with "Recent" (macOS flips submenus that don't fit).
-    let subOrigin = CGPoint(x: menu.minX - subSize.width + 4, y: recentRow.minY - MenuMock.pad)
-    let subFrames = MenuMock.frames(recentRows).map { $0.offsetBy(dx: subOrigin.x, dy: subOrigin.y) }
-    func subRowCenter(_ i: Int) -> CGPoint { CGPoint(x: subOrigin.x + 110, y: subFrames[i].midY) }
-    func subHighlight(_ p: CGPoint) -> Int? {
-        for (i, f) in subFrames.enumerated() where f.contains(p) { if case .item = recentRows[i] { return i } }
-        return nil
-    }
+    // The popover: under the bell, kept on screen as NSPopover does.
+    let panelHeight: CGFloat = 475  // ends above the caption pill
+    let panels = panelImages(height: panelHeight)
+    let panelOrigin = CGPoint(x: min(item.midX - RecentPanelView.size.width / 2, W - RecentPanelView.size.width - 8), y: Demo.barHeight + 10)
+    let firstCard = CGPoint(x: panelOrigin.x + 160, y: panelOrigin.y + 262)  // the newest message's title, seen in the rendered panel
 
     func desktop(_ c: Canvas, ran: Bool) {
         c.window(ran ? terminalRan : terminalTyped, at: terminalOrigin, radius: 16)
@@ -251,24 +234,22 @@ private func prominentButton(_ img: CGImage) -> CGRect {
         return c.image
     }
 
-    // 4. the menu: click opens it at once; hovering "Recent" opens its submenu (to the left); a click on the desktop closes both at once
-    let path4 = CursorPath(start: CGPoint(x: W * 0.62, y: H * 0.46),
+    // 4. the panel: a click on the bell opens it; a click on the newest card opens the message in place; a click on the desktop closes it
+    let path4 = CursorPath(start: CGPoint(x: W * 0.42, y: H * 0.46),
                            moves: [.init(t0: 0.10, t1: 0.70, to: CGPoint(x: item.midX, y: Demo.barHeight / 2)),
-                                   .init(t0: 1.15, t1: 1.65, to: CGPoint(x: menu.minX + 90, y: recentRow.midY)),
-                                   .init(t0: 2.10, t1: 2.55, to: subRowCenter(4)),
+                                   .init(t0: 1.20, t1: 1.90, to: firstCard),
                                    .init(t0: 3.00, t1: 3.50, to: CGPoint(x: W * 0.36, y: H * 0.50))],
-                           clicks: [0.80, 3.70])
-    let s4 = Scene(name: "menu", duration: 4.2, caption: "Recent messages stay one click away") { t in
+                           clicks: [0.80, 2.10, 3.70])
+    let s4 = Scene(name: "panel", duration: 4.2, caption: "Recent messages stay one click away") { t in
         let c = Canvas()
         let fadeIn = ramp(t, 0.80, 0.92), fadeOut = 1 - ramp(t, 3.70, 3.82)
         let open = t >= 0.80 && fadeOut > 0
         _ = drawBar(c, unread: 0, active: open)
         desktop(c, ran: true)
         if open {
-            let p = path4.position(t)
-            let sub = t >= 1.85  // macOS opens a submenu a moment after the pointer rests on its row
-            c.menu(menuRows, under: item, hover: sub ? CGPoint(x: menu.minX + 90, y: recentRow.midY) : p, alpha: CGFloat(min(fadeIn, fadeOut)))
-            if sub { c.submenu(recentRows, at: subOrigin, highlight: subHighlight(p), alpha: CGFloat(fadeOut)) }
+            let alpha = CGFloat(min(fadeIn, fadeOut)), expanded = CGFloat(ramp(t, 2.10, 2.25))
+            c.panel(panels.closed, at: panelOrigin, radius: panelRadius, alpha: alpha)
+            if expanded > 0 { c.panel(panels.open, at: panelOrigin, radius: panelRadius, alpha: expanded * alpha) }
         }
         let click = path4.click(t)
         c.cursor(at: path4.position(t), alpha: CGFloat(ramp(t, 0.0, 0.25) * (1 - ramp(t, 3.85, 4.05))), press: click.press, pulse: click.pulse)
