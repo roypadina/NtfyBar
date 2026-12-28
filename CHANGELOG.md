@@ -6,6 +6,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.16.1] - 2026-12-28
+
 ### Fixed
 - **Long message titles can be read in full.** A pop-up shows two lines of the title before it cuts it, and an opened one shows all of it. The time and buttons stay where they are.
 

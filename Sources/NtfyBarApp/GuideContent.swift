@@ -29,7 +29,7 @@ enum GuideApp {
     /// A release with Added/Changed entries that deliberately gets no What's New page: set to that version.
     static let reviewedFor = "1.15.2"
     /// A release whose fixes nobody can notice leaves the fixes page alone: set to that version.
-    static let fixesReviewedFor = "1.16.0"
+    static let fixesReviewedFor = "1.16.1"
 
     static let tour: [GuidePage] = [
         GuidePage(tour: "menu-bar", introduced: "1.10.0", updated: "1.16.0", changed: "A click opens a panel of recent messages; right-click for the menu.",
@@ -89,9 +89,9 @@ enum GuideApp {
                   title: "Recent messages, one click away",
                   text: "Click the bell for your newest messages. Copy one, mark it read, mute its topic or delete it from its card, or click it to read it all. Settings › General chooses the topics listed. The menu is now a right click on the bell.",
                   picture: "The bell's panel with two unread messages and a read one, each with its actions.", art: .recentPanel, guide: "menu-bar"),
-        GuidePage(news: "fixes", introduced: "1.15.1", updated: "1.15.3", changed: "Lists the fixes in this update",
+        GuidePage(news: "fixes", introduced: "1.15.1", updated: "1.16.1", changed: "Lists the fixes in this update",
                   title: "Fixes in this update",
-                  text: "Maintenance release: small internal fixes, nothing changes in how you use the app.",
+                  text: "Long message titles can be read in full: a pop-up shows two lines before it cuts a title, and an opened one shows all of it.",
                   picture: "A group of four messages: three high rows closed and an urgent row open with its buttons.", art: .groupBlock)
     ]
 }
