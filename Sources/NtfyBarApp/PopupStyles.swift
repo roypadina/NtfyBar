@@ -63,6 +63,9 @@ struct PopupCard: Identifiable {
 /// instead: here the row's buttons do that). Hover never changes its size.
 struct PopupBlock {
     static let maxRows = 5
+    /// A closed title is cut after this many lines; an open one is whole, up to `openLines` (a ceiling for a runaway title).
+    static let closedLines = 2
+    static let openLines = 8
 
     var header: String
     var rows: [Int]                 // indices into the cards, oldest first
@@ -151,7 +154,7 @@ struct PopupCardView<Details: View>: View {
                 Spacer(minLength: 0)
                 trailing(card)
             }
-            Text(card.title).font(PDType.font(15, .bold)).foregroundStyle(theme.ink).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            Text(card.title).font(PDType.font(15, .bold)).foregroundStyle(theme.ink).lineLimit(PopupBlock.openLines).fixedSize(horizontal: false, vertical: true)
             details(newest, card.level.signal)
             actionRow(card).padding(.top, 3)
         }
@@ -167,16 +170,21 @@ struct PopupCardView<Details: View>: View {
     private var capsule: some View {
         let size = PopupShape.capsule.collapsed!
         let visible = VisibleShape(size: isOpen ? nil : size, radius: Self.capsuleRadius)
+        let title = Text(card.title).font(PDType.heading).foregroundStyle(theme.ink)
         return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 7) {
-                PopupSourceTag()
-                signalPill(card)
-                // Open, a long title gets a second line; the row keeps its height, so the measured size never changes.
-                Text(card.title).font(PDType.heading).foregroundStyle(theme.ink).lineLimit(isOpen ? 2 : 1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                topButtons
+            // Top-aligned at the closed height each: a longer title grows the row downward and nothing beside it moves.
+            HStack(alignment: .top, spacing: 7) {
+                PopupSourceTag().frame(height: size.height)
+                signalPill(card).frame(height: size.height)
+                // The whole title is always laid out, so the measured size never changes; closed, two lines of it are drawn.
+                title.lineLimit(PopupBlock.openLines).fixedSize(horizontal: false, vertical: true).hidden()
+                    .overlay(alignment: .topLeading) {
+                        title.lineLimit(isOpen ? PopupBlock.openLines : PopupBlock.closedLines).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, minHeight: size.height, alignment: .leading)
+                topButtons.frame(height: size.height)
             }
-            .frame(height: size.height)
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 6) {
                     Text(card.meta).font(PDType.meta).foregroundStyle(theme.secondaryInk).lineLimit(1)
@@ -249,7 +257,8 @@ struct PopupCardView<Details: View>: View {
                 if isOpen {  // open, the title has its own line below
                     Text(card.meta).font(PDType.meta).foregroundStyle(theme.secondaryInk).lineLimit(1)
                 } else {
-                    Text(card.title).font(PDType.heading).foregroundStyle(theme.ink).lineLimit(1)
+                    Text(card.title).font(PDType.heading).foregroundStyle(theme.ink).lineLimit(PopupBlock.closedLines)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 trailing(card)
@@ -257,7 +266,7 @@ struct PopupCardView<Details: View>: View {
             .frame(height: size.height)
             .padding(.horizontal, sidePad)
             VStack(alignment: .leading, spacing: 7) {
-                Text(card.title).font(PDType.font(15, .bold)).foregroundStyle(theme.ink).lineLimit(2)
+                Text(card.title).font(PDType.font(15, .bold)).foregroundStyle(theme.ink).lineLimit(PopupBlock.openLines)
                     .fixedSize(horizontal: false, vertical: true)
                 details(newest, card.level.signal)
                 actionRow(card).padding(.top, 3)
@@ -323,12 +332,13 @@ struct PopupCardView<Details: View>: View {
                     HStack(spacing: 7) {
                         if tag && n == 0 { PopupSourceTag() }
                         Image(systemName: "tray").font(PDType.meta).foregroundStyle(theme.secondaryInk)
-                        Text(cards[group.indices[0]].meta).font(PDType.heading).foregroundStyle(theme.ink).lineLimit(1)
+                        Text(cards[group.indices[0]].meta).font(PDType.heading).foregroundStyle(theme.ink).lineLimit(PopupBlock.closedLines)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text("· \(group.indices.count) message\(group.indices.count == 1 ? "" : "s")")
                             .font(PDType.meta).foregroundStyle(theme.secondaryInk).fixedSize()
                     }
                     .padding(.leading, 15).padding(.trailing, 44)
-                    .frame(height: 28)
+                    .frame(minHeight: 28)
                     .accessibilityAddTraits(.isHeader)
                     ForEach(group.indices, id: \.self) { i in bubble(i, cards[i], onHero: !tag) }
                 }
@@ -427,7 +437,8 @@ struct PopupCardView<Details: View>: View {
         let open = b.alwaysOpen || b.open.contains(c.id)
         let shape = RoundedRectangle(cornerRadius: PDRadius.inner, style: .continuous)
         return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
+            // Top-aligned at the row's least height each: the time and buttons stay put as the title grows.
+            HStack(alignment: .top, spacing: 8) {
                 // Always expanded: a plain label (a disabled button would dim the title under 4.5:1).
                 if b.alwaysOpen {
                     rowLabel(c, open: true, chevron: false)
@@ -439,16 +450,17 @@ struct PopupCardView<Details: View>: View {
                         .accessibilityValue(open ? "Expanded" : "Collapsed")
                         .accessibilityHint(open ? "Hides the message" : "Shows the message and its buttons")
                 }
-                trailing(c)
-                if !open { rowButtons(c) }
+                trailing(c).frame(height: 36)
+                if !open { rowButtons(c).frame(height: 36) }
                 if let close = c.close {  // the ✕ stays in the top line, open or closed
                     xButton("Dismiss \(c.title)", tip: close.help, disabled: close.disabled, action: close.perform)
+                        .frame(height: 36)
                 }
             }
-            .frame(minHeight: 36)
             if open {
                 VStack(alignment: .leading, spacing: 7) {
-                    Text(c.meta).font(PDType.meta).foregroundStyle(theme.secondaryInk).lineLimit(1)
+                    Text(c.meta).font(PDType.meta).foregroundStyle(theme.secondaryInk).lineLimit(PopupBlock.openLines)
+                        .fixedSize(horizontal: false, vertical: true)
                     details(i, c.level.signal)
                     actionRow(c, skipDismiss: c.close != nil).padding(.top, 2)
                 }
@@ -463,14 +475,16 @@ struct PopupCardView<Details: View>: View {
     }
 
     private func rowLabel(_ c: PopupCard, open: Bool, chevron: Bool) -> some View {
-        HStack(spacing: 7) {
+        HStack(alignment: .top, spacing: 7) {
             if chevron {
                 Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(theme.secondaryInk).frame(width: 12)
+                    .foregroundStyle(theme.secondaryInk).frame(width: 12, height: 36)
             }
-            signalPill(c)
-            Text(c.title).font(PDType.rowTitle).foregroundStyle(theme.ink).lineLimit(open ? 3 : 1)
+            signalPill(c).frame(height: 36)
+            Text(c.title).font(PDType.rowTitle).foregroundStyle(theme.ink).lineLimit(open ? PopupBlock.openLines : PopupBlock.closedLines)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 4)
+                .frame(minHeight: 36)
             Spacer(minLength: 4)
         }
         .contentShape(Rectangle())
