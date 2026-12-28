@@ -121,6 +121,8 @@ struct PopupCardView<Details: View>: View {
 
     @Environment(\.pdTheme) private var theme
     @Environment(\.colorSchemeContrast) private var contrast
+    /// The closed Capsule: its usual height, more when the title needs its second line.
+    @State private var capsuleHeight = PopupShape.capsule.collapsed!.height
 
     private var isOpen: Bool { shape.collapsed == nil || open }
     private var highContrast: Bool { forceContrast || contrast == .increased }
@@ -173,29 +175,24 @@ struct PopupCardView<Details: View>: View {
     // MARK: Capsule
 
     private var capsule: some View {
-        let size = PopupShape.capsule.collapsed!
+        let size = CGSize(width: PopupShape.width, height: capsuleHeight)
         let visible = VisibleShape(size: isOpen ? nil : size, radius: Self.capsuleRadius)
-        let title = Text(card.title).font(PDType.heading).foregroundStyle(theme.ink)
         return VStack(alignment: .leading, spacing: 6) {
             // Top-aligned at the closed height each: a longer title grows the row downward and nothing beside it moves.
             HStack(alignment: .top, spacing: 7) {
                 PopupSourceTag().frame(height: size.height)
                 signalPill(card).frame(height: size.height)
-                // The whole title is always laid out, so the measured size never changes; closed, two lines of it are drawn.
-                title.lineLimit(PopupBlock.openLines).fixedSize(horizontal: false, vertical: true).hidden()
-                    .overlay(alignment: .topLeading) {
-                        title.lineLimit(isOpen ? PopupBlock.openLines : PopupBlock.closedLines).fixedSize(horizontal: false, vertical: true)
+                // The whole text is always laid out, so the measured size never changes; closed, its short form is drawn.
+                capsuleTitle(open: true).hidden()
+                    .overlay(alignment: .topLeading) { capsuleTitle(open: isOpen) }
+                    .background(alignment: .top) {
+                        capsuleTitle(open: false).hidden()
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { capsuleHeight = max(PopupShape.capsule.collapsed!.height, $0) }
                     }
-                    .padding(.vertical, 6)
-                    .frame(maxWidth: .infinity, minHeight: size.height, alignment: .leading)
+                    .frame(minHeight: size.height)
                 topButtons.frame(height: size.height)
             }
             VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 6) {
-                    Text(card.meta).font(PDType.meta).foregroundStyle(theme.secondaryInk).lineLimit(1)
-                    Spacer(minLength: 0)
-                    trailing(card)
-                }
                 details(newest, card.level.signal)
                 actionRow(card, skipPrimary: true, skipQuiet: true, topPadding: 3)
             }
@@ -214,6 +211,29 @@ struct PopupCardView<Details: View>: View {
         .clipShape(visible)
         .shadow(color: theme.shadow, radius: 12, y: 6)
         .modifier(HoverOpen(shape: visible, onChange: onHover))
+    }
+
+    /// Topic and time on a quiet line, then the title.
+    private func capsuleTitle(open: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 5) {
+                topicLine(card, open: open)
+                trailing(card)
+            }
+            Text(card.title).font(PDType.heading).foregroundStyle(theme.ink)
+                .lineLimit(open ? PopupBlock.openLines : PopupBlock.closedLines).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 8.5)  // centres one title line in the usual closed height
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The topic above a title: closed on one line, its middle cut when it is too long, open whole. None when the title is the topic.
+    @ViewBuilder
+    private func topicLine(_ c: PopupCard, open: Bool) -> some View {
+        if c.meta != c.title {
+            Text(c.meta).font(PDType.small).foregroundStyle(theme.secondaryInk).lineLimit(open ? PopupBlock.openLines : 1)
+                .truncationMode(.middle).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     /// Half the closed pill, a little less: a full half circle draws stray ticks at its ends.
@@ -506,8 +526,8 @@ struct PopupCardView<Details: View>: View {
         .modifier(HoverOpen(shape: shape, onChange: onHover))
     }
 
-    /// One row on its own card: chevron, symbol + state word, title, time and, closed, the primary button plus "…" for the rest. Open:
-    /// the topic, the body and every button. Clicking the title part toggles it.
+    /// One row on its own card: chevron, symbol + state word, topic over title, time and, closed, the primary button plus "…" for the rest. Open:
+    /// the body and every button. Clicking the title part toggles it.
     private func blockRow(_ i: Int, _ b: PopupBlock) -> some View {
         let c = cards[i]
         let open = b.alwaysOpen || b.open.contains(c.id)
@@ -522,7 +542,8 @@ struct PopupCardView<Details: View>: View {
                 } else {
                     Button { b.onToggle(c.id) } label: { rowLabel(c, open: open, chevron: true) }
                         .buttonStyle(.plain)
-                        .accessibilityLabel([c.stateWord, c.title, c.meta].compactMap { $0 }.joined(separator: ", "))
+                        .fixedSize(horizontal: false, vertical: true)  // else the plain button can come out a text line short
+                        .accessibilityLabel([c.stateWord, c.meta == c.title ? nil : c.meta, c.title].compactMap { $0 }.joined(separator: ", "))
                         .accessibilityValue(open ? "Expanded" : "Collapsed")
                         .accessibilityHint(open ? "Hides the message" : "Shows the message and its buttons")
                 }
@@ -536,8 +557,6 @@ struct PopupCardView<Details: View>: View {
             }
             if open {
                 VStack(alignment: .leading, spacing: 7) {
-                    Text(c.meta).font(PDType.meta).foregroundStyle(theme.secondaryInk).lineLimit(PopupBlock.openLines)
-                        .fixedSize(horizontal: false, vertical: true)
                     details(i, c.level.signal)
                     actionRow(c, skipDismiss: c.close != nil, skipQuiet: true, topPadding: 2)
                 }
@@ -558,11 +577,13 @@ struct PopupCardView<Details: View>: View {
                     .foregroundStyle(theme.secondaryInk).frame(width: 12, height: 36)
             }
             signalPill(c).frame(height: 36)
-            Text(c.title).font(PDType.rowTitle).foregroundStyle(theme.ink).lineLimit(open ? PopupBlock.openLines : PopupBlock.closedLines)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.vertical, 4)
-                .frame(minHeight: 36)
-            Spacer(minLength: 4)
+            VStack(alignment: .leading, spacing: 0) {
+                topicLine(c, open: open)
+                Text(c.title).font(PDType.rowTitle).foregroundStyle(theme.ink).lineLimit(open ? PopupBlock.openLines : PopupBlock.closedLines)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, 3)
+            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
         }
         .contentShape(Rectangle())
     }

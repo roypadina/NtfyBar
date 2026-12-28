@@ -7,7 +7,7 @@ uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
-- **Calmer Thread pop-ups.** One message is one plain card: topic, priority and time on the top line, Copy as a small symbol beside the ✕, then the title and the text. Cards in a group use the full width. Closing details ("host: …", "log: …") are quieter, a tag the text already says is not repeated, the usual priority goes without its "Default" label, and "Show more" now also appears when wrapped lines are cut.
+- **Calmer Thread pop-ups.** One message is one plain card: topic, priority and time on the top line, Copy as a small symbol beside the ✕, then the title and the text. Cards in a group use the full width. Closing details ("host: …", "log: …") are quieter, a tag the text already says is not repeated, the usual priority goes without its "Default" label, and "Show more" now also appears when wrapped lines are cut. A closed message in a group names its topic, and a closed Capsule its topic and time.
 
 ## [1.16.1] - 2026-12-28
 

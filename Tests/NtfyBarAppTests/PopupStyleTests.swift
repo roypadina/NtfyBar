@@ -67,7 +67,7 @@ final class PopupStyleTests: XCTestCase {
         let feed = PopupFeed(states([.high, .high]))
         let closed = height(feed)
         feed.toggle("k0")
-        XCTAssertGreaterThan(height(feed), closed + 30)
+        XCTAssertGreaterThan(height(feed), closed + 20)
         feed.toggle("k0")
         XCTAssertEqual(height(feed), closed, accuracy: 0.5)
     }
@@ -194,6 +194,19 @@ final class PopupStyleTests: XCTestCase {
         XCTAssertTrue(repeats(""))
         XCTAssertFalse(repeats("Backup finished"))
         XCTAssertFalse(repeats("", body: ""), "nothing else to show")
+    }
+
+    /// Closed or open, the topic takes one line above the title: a group row keeps its height, the closed Capsule too.
+    func test_topicCostsNoHeight() {
+        func rows(_ label: String) -> CGFloat {
+            height(PopupFeed((0..<2).map { i in
+                var c = PopupFixtures.message(label, title: "Pump stopped", body: "Restart it.", priority: 4)
+                c.key = "k\(i)"
+                return PopupState(c)
+            }))
+        }
+        XCTAssertEqual(rows("Garden"), rows("Pump stopped"), accuracy: 0.5, "a title equal to the topic draws no topic line")
+        XCTAssertEqual(rows(String(repeating: "Garden sensors ", count: 12)), rows("Garden"), accuracy: 0.5, "a long topic is cut in the middle")
     }
 
     /// Only the default priority goes without its word in the Thread.

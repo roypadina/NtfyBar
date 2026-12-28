@@ -120,6 +120,23 @@ final class PopupRenderTests: XCTestCase {
                     try Self.png(PopupView(feed: feed, perform: { _, _ in }, relayout: {}, forceOpen: open), name: "\(name)\(open ? "" : "-closed")-\(look)", dark: dark, dir: dir)
                 }
             }
+            let named = PopupFixtures.message("Greenhouse sensors and pumps on the north side of the old garden behind the house", title: "Pump stopped", body: "Restart it by hand.", priority: 5)
+            let longHigh = PopupFixtures.message("Greenhouse", title: "The north pump restarted twice in the last hour and the tank level is dropping faster than usual", body: "Check the inlet filter.", priority: 4)
+            let untitled = PopupFixtures.message("Greenhouse", title: "", body: "Watering failed.", priority: 4)
+            for (name, c) in [("capsule-long-topic", named), ("capsule-long-title", longHigh), ("capsule-untitled", untitled), ("capsule-high", PopupFixtures.content(.high))] {
+                for open in [false, true] {
+                    try Self.png(PopupView(state: PopupState(c, style: .capsule), forceOpen: open), name: "\(name)\(open ? "" : "-closed")-\(look)", dark: dark, dir: dir)
+                }
+            }
+            let rows = PopupFeed([untitled, longHigh, named].enumerated().map { i, c in var c = c; c.key = "r\(i)"; return PopupState(c) } + PopupFixtures.group().prefix(2).map { PopupState($0) })
+            rows.auto = []
+            try Self.png(PopupView(feed: rows, perform: { _, _ in }, relayout: {}), name: "rows-\(look)", dark: dark, dir: dir)
+            rows.toggle("r2")
+            try Self.png(PopupView(feed: rows, perform: { _, _ in }, relayout: {}), name: "rows-open-\(look)", dark: dark, dir: dir)
+            rows.toggle("r1")
+            try Self.png(PopupView(feed: rows, perform: { _, _ in }, relayout: {}), name: "rows-open-title-\(look)", dark: dark, dir: dir)
+            rows.alwaysExpanded = true
+            try Self.png(PopupView(feed: rows, perform: { _, _ in }, relayout: {}), name: "rows-always-\(look)", dark: dark, dir: dir)
             let mixed = PopupFeed([footer, buttons].enumerated().map { i, c in var c = c; c.key = "t\(i)"; return PopupState(c) }
                 + PopupFixtures.group().prefix(2).map { PopupState($0) })
             try Self.png(PopupView(feed: mixed, perform: { _, _ in }, relayout: {}), name: "mixed-\(look)", dark: dark, dir: dir)
