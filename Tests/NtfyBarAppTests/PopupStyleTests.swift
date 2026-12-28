@@ -172,6 +172,69 @@ final class PopupStyleTests: XCTestCase {
         XCTAssertEqual(height(capsule), closed)
     }
 
+    func test_copyIsTheQuietAction() {
+        let state = PopupState(PopupFixtures.content(.urgent))
+        let view = PopupView(state: state)
+        let card = view.card(state)
+        XCTAssertEqual(card.quiet?.id, "copy")
+        XCTAssertEqual(card.actions.compactMap(\.symbol), ["doc.on.doc"])
+        state.flashed = "copy"
+        XCTAssertEqual(view.card(state).quiet?.symbol, "checkmark")
+        state.flashed = nil
+        state.failed = "copy"
+        XCTAssertEqual(view.card(state).quiet?.symbol, "exclamationmark.triangle")
+    }
+
+    /// A message without a title is not headed by its topic twice; a title of its own always shows.
+    func test_titleRepeatsMeta() {
+        func repeats(_ title: String, body: String = "All files were copied.") -> Bool {
+            let state = PopupState(PopupFixtures.message("Backups", title: title, body: body, priority: 2))
+            return PopupView(state: state).card(state).titleRepeatsMeta
+        }
+        XCTAssertTrue(repeats(""))
+        XCTAssertFalse(repeats("Backup finished"))
+        XCTAssertFalse(repeats("", body: ""), "nothing else to show")
+    }
+
+    /// Only the default priority goes without its word in the Thread.
+    func test_routineState() {
+        for p in 1...5 {
+            let state = PopupState(PopupFixtures.message("Backups", title: "Backup finished", body: "", priority: p))
+            XCTAssertEqual(PopupView(state: state).card(state).stateIsRoutine, p == 3)
+        }
+    }
+
+    /// A plugin's button named "copy" keeps its words: a Copy symbol would hide what it does.
+    func test_pluginCopyKeepsItsLabel() {
+        var c = PopupFixtures.content(.low)
+        c.buttons = [PopupContent.Button(id: "copy", label: "Restart service", action: .plugin("copy"))]
+        let state = PopupState(c)
+        XCTAssertNil(PopupView(state: state).card(state).quiet)
+    }
+
+    /// Everything past the eighth line has a "Show more": hard breaks of either kind, and wrapped lines.
+    func test_isLong() {
+        XCTAssertFalse(PopupView.isLong(Array(repeating: "ok", count: 8).joined(separator: "\n")))
+        XCTAssertTrue(PopupView.isLong(Array(repeating: "ok", count: 9).joined(separator: "\n")))
+        XCTAssertTrue(PopupView.isLong(Array(repeating: "ok", count: 9).joined(separator: "\r\n")))
+        let wraps = String(repeating: "wide words here ", count: 6)
+        XCTAssertTrue(PopupView.isLong(Array(repeating: wraps, count: 5).joined(separator: "\n")), "five lines that wrap to ten")
+    }
+
+    func test_loneThreadOmitsTheQuietActionRow() {
+        let quiet = PopupFixtures.message("Backups", title: "Backup finished", body: "All files were copied.", priority: 2)
+        let action = NtfyAction(action: "view", label: "Open report", url: "https://example.com/report")
+        let withAction = PopupFixtures.message("Backups", title: "Backup finished", body: "All files were copied.", priority: 2, actions: [action])
+        XCTAssertGreaterThanOrEqual(height(PopupFeed([PopupState(withAction)])) - height(PopupFeed([PopupState(quiet)])), 26)
+    }
+
+    func test_loneThreadCapsAnExpandedMessage() {
+        let text = String(repeating: "All files were copied.\n", count: 100)
+        let state = PopupState(PopupFixtures.message("Backups", title: "Backup finished", body: text, priority: 2))
+        state.expanded = true
+        XCTAssertLessThanOrEqual(height(PopupFeed([state])), AlertStyle.threadMaxHeight)
+    }
+
     /// One Thread panel, grouped by topic, newest first all the way through: groups by their newest message, then inside.
     func test_threadGroups() {
         func card(_ group: String) -> PopupCard {

@@ -466,7 +466,7 @@ struct PopupView: View {
     private var accessibilityLabel: String {
         let c = feed.lead.content
         if feed.mode == .block { return Self.header(feed) }
-        if style == .thread { return "Thread, \(feed.items.count) message\(feed.items.count == 1 ? "" : "s")" }
+        if style == .thread, feed.items.count > 1 { return "Thread, \(feed.items.count) messages" }
         return "\(c.priority.map { "\(PopupContent.priorityInfo($0).word), " } ?? "")\(c.header): \(c.title)"
     }
 
@@ -493,7 +493,7 @@ struct PopupView: View {
     /// Thread's × and the block's "Dismiss All": every message's own Dismiss (marks it read), else just closes it.
     func closeAll() {
         let all = { PopupCardView<EmptyView>.dismissAll(feed.items.map(card)) }
-        // Only several at once is a bulk close; a lone Thread bubble's × is its own Dismiss.
+        // Only several at once is a bulk close; a lone Thread's × is its own Dismiss.
         if feed.items.count > 1 { PopupPanel.closingAll(all) } else { all() }
     }
 
@@ -507,10 +507,11 @@ struct PopupView: View {
             if feed.triaged { PopupPanel.closingAll(run) } else { run() }
         }
         return PopupCard(
-            id: c.key, title: c.title, meta: c.header, group: c.topicId?.uuidString ?? c.header,
+            id: c.key, title: c.title, titleRepeatsMeta: c.title == c.header && !c.blocks.isEmpty, meta: c.header, group: c.topicId?.uuidString ?? c.header,
             trailing: c.date?.formatted(date: .omitted, time: .shortened),
             // State is symbol + word, never colour alone. Plugin popups and the flood notice have no priority word.
             stateWord: c.priority.map { PopupContent.priorityInfo($0).word },
+            stateIsRoutine: c.priority == 3,
             stateSymbol: c.priority.map { PopupContent.priorityInfo($0).icon } ?? c.icon,
             level: c.accent.level,
             // The block row's ✕ and "Dismiss All": the message's own Dismiss (marks it read), else just closes it.
@@ -518,11 +519,14 @@ struct PopupView: View {
             actions: c.buttons.map { b in
                 // Sender-defined buttons carry a glyph (↗ opens a link, ⇄ sends a request) and show their host on hover.
                 let glyph: String? = b.senderHost == nil ? nil : { if case .http = b.action { "arrow.left.arrow.right" } else { "arrow.up.right" } }()
+                // NtfyBar's own Copy only: a plugin may name any button "copy".
+                let isCopy = if case .copy = b.action { b.id == "copy" && b.label == "Copy" } else { false }
+                let symbol = isCopy ? (state.flashed == b.id ? "checkmark" : state.failed == b.id ? "exclamationmark.triangle" : "doc.on.doc") : nil
                 return PopupCard.Action(
                     id: b.id,
                     label: state.flashed == b.id ? (b.id == "copy" ? "Copied ✓" : "Done ✓") : state.failed == b.id ? "Failed ✗" : b.label,
-                    systemImage: glyph, prominent: b.style == .prominent, isDismiss: b.action == .dismiss,
-                    help: b.senderHost.map { "From the message: \($0)" } ?? "",
+                    systemImage: glyph, symbol: symbol, prominent: b.style == .prominent, isDismiss: b.action == .dismiss,
+                    help: b.senderHost.map { "From the message: \($0)" } ?? (symbol == nil ? "" : "Copy the message"),
                     accessibilityLabel: b.senderHost.map { "\(b.label), link to \($0)" } ?? b.label,
                     perform: { if b.action == .dismiss { dismissThis() } else { perform(b, state) } })
             })
@@ -531,11 +535,13 @@ struct PopupView: View {
     /// Blocks, tags and attachment: the body every style shows when open.
     private func details(_ state: PopupState, signal: Color) -> some View {
         let c = state.content
+        let texts = c.blocks.map { if case let .text(text, markdown) = $0 { Self.renderedText(text, markdown: markdown) } else { AttributedString() } }
+        let tags = c.tags.isEmpty ? [] : PopupContent.unsaidTags(c.tags, in: [c.title] + texts.map { String($0.characters) })
         return VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(c.blocks.enumerated()), id: \.offset) { _, block in blockView(block, state: state, signal: signal) }
-            if !c.tags.isEmpty {
+            ForEach(Array(c.blocks.enumerated()), id: \.offset) { i, block in blockView(block, text: texts[i], state: state, signal: signal) }
+            if !tags.isEmpty {
                 HStack(spacing: 4) {
-                    ForEach(Array(c.tags.enumerated()), id: \.offset) { _, tag in  // 11 pt minimum
+                    ForEach(Array(tags.enumerated()), id: \.offset) { _, tag in  // 11 pt minimum
                         Text(tag).font(PDType.small).foregroundStyle(theme.secondaryInk)
                             .padding(.horizontal, 6).padding(.vertical, 1)
                             .background(Capsule().fill(theme.stroke))
@@ -552,22 +558,45 @@ struct PopupView: View {
         }
     }
 
+    private static func renderedText(_ text: String, markdown: Bool) -> AttributedString {
+        if markdown, let md = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
+            return md
+        }
+        return AttributedString(text)
+    }
+
+    private static let bodyLines = 8
+
+    /// More than `bodyLines`, a wrapped line counted as the lines it takes: nothing is cut without a "Show more". Measured
+    /// at the narrowest body (an open row in a group).
+    static func isLong(_ text: String) -> Bool {
+        if text.count > 600 { return true }
+        let font = NSFont.systemFont(ofSize: 13)
+        let box = (text as NSString).boundingRect(with: CGSize(width: 450, height: CGFloat.greatestFiniteMagnitude),
+                                                  options: [.usesLineFragmentOrigin], attributes: [.font: font])
+        return box.height > (CGFloat(bodyLines) + 0.5) * NSLayoutManager().defaultLineHeight(for: font)
+    }
+
+    /// The message in one piece, a trailing block of details quieter.
+    private func messageText(_ text: AttributedString) -> Text {
+        var rendered = text
+        if let start = PopupContent.footerStart(in: String(rendered.characters)), let index = AttributedString.Index(start, within: rendered) {
+            rendered[index...].font = PDType.font(12, .regular)
+            rendered[index...].foregroundColor = theme.secondaryInk
+        }
+        return Text(Self.linked(rendered, theme.accent))
+    }
+
     @ViewBuilder
-    private func blockView(_ block: PopupContent.Block, state: PopupState, signal: Color) -> some View {
+    private func blockView(_ block: PopupContent.Block, text: AttributedString, state: PopupState, signal: Color) -> some View {
         switch block {
-        case let .text(text, markdown):
-            let long = text.count > 600 || text.split(separator: "\n", omittingEmptySubsequences: false).count > 8
+        case .text:
+            let long = Self.isLong(String(text.characters))
             VStack(alignment: .leading, spacing: 4) {
-                Group {
-                    if markdown, let md = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
-                        Text(Self.linked(md, theme.accent))
-                    } else {
-                        Text(verbatim: text)
-                    }
-                }
+                messageText(text)
                 .font(PDType.font(13, .regular))
                 .foregroundStyle(theme.ink)
-                .lineLimit(state.expanded ? nil : 8)
+                .lineLimit(state.expanded ? nil : Self.bodyLines)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
                 if long {

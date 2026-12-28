@@ -89,6 +89,43 @@ final class PopupRenderTests: XCTestCase {
         }
     }
 
+    /// One message, several, and the hard ones in the layouts a Thread message can land in: RENDER_LONE=<dir>. Offscreen only.
+    func testRenderLone() throws {
+        guard let out = ProcessInfo.processInfo.environment["RENDER_LONE"] else { throw XCTSkip("set RENDER_LONE=<dir> to render") }
+        let dir = URL(fileURLWithPath: out)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let footer = PopupFixtures.message(
+            "Greenhouse", title: "Pump restarted", body: "1 restart in: north-pump; tank level 71%\n\nsender: pump-watch@shed-pi\nflow: watering\nevent: 20260102-030405-ab12\nlog: /var/log/pump-watch/events.log",
+            priority: 2, tags: ["droplet", "pump-watch@shed-pi"])
+        let long = PopupFixtures.message(
+            "Greenhouse", title: "The north pump restarted twice in the last hour and the tank level is dropping faster than the usual rate for this time of the year",
+            body: "Check the inlet filter.", priority: 3, tags: ["garden"])
+        let buttons = PopupFixtures.message(
+            "Greenhouse", title: "Camera saw movement", body: "Something moved near the **north door** at 2:53. [Open the log](https://example.com/log)", priority: 3,
+            click: "https://example.com/cam", actions: [NtfyAction(action: "view", label: "Open camera", url: "https://example.com/camera"),
+                                                        NtfyAction(action: "http", label: "Turn on lights", url: "https://example.com/api/lights", method: "POST")],
+            attachment: NtfyAttachment(name: "door-0253.jpg", url: "https://example.com/door-0253.jpg", size: 225_280), markdown: true)
+        let bare = PopupFixtures.message("Greenhouse", title: "", body: "Watering done.", priority: 1)
+        let scenes: [(String, [PopupContent], AlertStyle)] = [
+            ("one", [footer], .thread), ("three", PopupFixtures.thread(), .thread), ("three-same", [long, bare, footer], .thread),
+            ("scroll", (0..<9).map { PopupFixtures.thread()[$0 % 3] }, .thread), ("long-title", [long], .thread), ("buttons", [buttons], .thread), ("very-long", [Self.worst()], .thread), ("bare", [bare], .thread),
+            ("plugin", [try Self.plugin()], .thread), ("flood", [Self.flood()], .thread),
+            ("hairline", [footer], .hairline), ("capsule", [footer], .capsule), ("island", [footer], .island),
+        ]
+        for dark in [false, true] {
+            let look = dark ? "dark" : "light"
+            for (name, contents, style) in scenes {
+                for open in style.collapsed == nil ? [true] : [false, true] {
+                    let feed = PopupFeed(contents.enumerated().map { i, c in var c = c; c.key = "k\(i)"; return PopupState(c, style: style) })
+                    try Self.png(PopupView(feed: feed, perform: { _, _ in }, relayout: {}, forceOpen: open), name: "\(name)\(open ? "" : "-closed")-\(look)", dark: dark, dir: dir)
+                }
+            }
+            let mixed = PopupFeed([footer, buttons].enumerated().map { i, c in var c = c; c.key = "t\(i)"; return PopupState(c) }
+                + PopupFixtures.group().prefix(2).map { PopupState($0) })
+            try Self.png(PopupView(feed: mixed, perform: { _, _ in }, relayout: {}), name: "mixed-\(look)", dark: dark, dir: dir)
+        }
+    }
+
     func testRenderStyles() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["RENDER_STYLES"] == "1", "dev-only")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

@@ -101,6 +101,31 @@ public struct PopupContent: Equatable, Sendable {
         }
     }
 
+    /// Keep tags that the title and body don't already say as whole words.
+    public static func unsaidTags(_ tags: [String], in texts: [String]) -> [String] {
+        let words = texts.flatMap { $0.split(whereSeparator: \.isWhitespace) }.map(String.init)
+        let said = Set(words + words.map { $0.trimmingCharacters(in: .punctuationCharacters) })
+        return tags.filter { $0.contains(where: \.isWhitespace) || !said.contains($0) }
+    }
+
+    /// The start of a trailing paragraph of at least two label–value lines.
+    public static func footerStart(in text: String) -> String.Index? {
+        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        let blank: (Substring) -> Bool = { $0.allSatisfy(\.isWhitespace) }
+        guard let last = lines.lastIndex(where: { !blank($0) }),
+              let separator = lines[..<last].lastIndex(where: blank),
+              lines[..<separator].contains(where: { !blank($0) }), last - separator >= 2 else { return nil }
+        let footer = lines[(separator + 1)...last]
+        guard footer.allSatisfy({ line in
+            guard let colon = line.firstIndex(of: ":") else { return false }
+            let label = line[..<colon]
+            let value = line[line.index(after: colon)...]
+            return label.first?.isLetter == true && label.count <= 24
+                && value.first?.isWhitespace == true && value.contains(where: { !$0.isWhitespace })
+        }) else { return nil }
+        return footer.first?.startIndex
+    }
+
     public static func forMessage(_ req: PopupRequest) -> PopupContent {
         let m = req.message
         let s = req.settings

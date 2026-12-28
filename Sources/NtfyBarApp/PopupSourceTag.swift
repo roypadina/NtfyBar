@@ -14,7 +14,7 @@ struct PopupSourceTag: View {
                 .accessibilityHidden(true)
             Text(Self.name).font(PDType.small.weight(.semibold)).foregroundStyle(theme.secondaryInk).fixedSize()
             // Between the tag and the row's first item.
-            Text("·").font(PDType.title).foregroundStyle(theme.secondaryInk).accessibilityHidden(true)
+            Text("·").font(PDType.title).foregroundStyle(theme.secondaryInk).fixedSize().accessibilityHidden(true)
         }
     }
 }

@@ -103,4 +103,34 @@ struct PopupContentTests {
         #expect(PopupContent.flood(topicId: topicId, label: "Builds", count: 7).urgency == .high)
         #expect(PopupContent.forMessage(request(priority: 5)).urgency == .urgent)
     }
+
+    @Test func unsaidTags() {
+        let tags = ["pump", "backup", "shed", "Backup", "night shift", "ready!", "missing"]
+        #expect(PopupContent.unsaidTags(tags, in: ["(backup) ready!", "pump-watch@shed-pi\r\nnight shift"])
+                == ["pump", "shed", "Backup", "night shift", "missing"])
+        #expect(PopupContent.unsaidTags(["pump", "backup"], in: ["pump", "backup,"]) == [])
+    }
+
+    @Test func footerStart() {
+        for newline in ["\n", "\r\n"] {
+            let footer = ["Source host: example.com", "Count: 2"].joined(separator: newline)
+            let text = "Backup finished." + newline + " \t" + newline + footer + newline + newline + " "
+            #expect(PopupContent.footerStart(in: text) == text.range(of: footer)?.lowerBound)
+        }
+    }
+
+    @Test func footerRequiresASeparateParagraphOfLabelValueLines() {
+        for text in [
+            "Backup finished.\n\nThe backup is ready.\nCount: 2",
+            "Backup finished.\n\nSource: example.com",
+            "\n\nSource: example.com\nCount: 2",
+            "Backup finished.\nSource: example.com\nCount: 2",
+            "Backup finished.\n\nhttps://example.com\nCount: 2",
+            "Backup finished.\n\n1 source: example.com\nCount: 2",
+            "Backup finished.\n\nSource:   \nCount: 2",
+            "Backup finished.\n\n\(String(repeating: "A", count: 25)): example.com\nCount: 2",
+        ] {
+            #expect(PopupContent.footerStart(in: text) == nil, "\(text)")
+        }
+    }
 }
