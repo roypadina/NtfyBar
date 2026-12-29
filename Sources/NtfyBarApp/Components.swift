@@ -71,6 +71,21 @@ struct CancelNew: View {
     var body: some View { Button("Cancel", action: action).keyboardShortcut(.cancelAction).pdButton(tip: tip) }
 }
 
+/// Beside Save while a stored item has an unsaved edit, which would else come back after every quit.
+struct DiscardEdit<Edit: SettingsEdits.KeptEdit>: View {
+    let edit: Edit
+    let clearNote: () -> Void
+    var body: some View {
+        if !edit.isClean {
+            Button("Discard Edit") {
+                edit.follow(edit.base)  // clean again, so `Kept` brings in what is stored by now
+                clearNote()
+            }
+            .pdButton(tip: localized("Drop the unsaved edit"))
+        }
+    }
+}
+
 /// A command to type or paste: code, one line high, up to four.
 struct CommandField: View {
     @Binding var text: String

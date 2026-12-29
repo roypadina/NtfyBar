@@ -90,6 +90,11 @@ enum Renderer {
                     edits.add(\.newServer, \.serverId) { ServerEdit(ServerConfig(url: "https://")) }
                     edits.add(\.newRule, \.ruleId) { RuleEdit(Rule(name: "New rule")) }
                 }
+                if ProcessInfo.processInfo.environment["NTFYBAR_RENDER_EDIT"] == "1", let topic, let server = model.engine.config.servers.first, let rule = model.engine.rules.rules.first {
+                    edits.topic(topic.id) { TopicEdit(topic) }.draft.label += " 2"
+                    edits.server(server.id) { ServerEdit(server) }.draft.url += "/2"
+                    edits.rule(rule.id) { RuleEdit(rule) }.draft.name += " 2"
+                }
                 edits.plugins.section = ProcessInfo.processInfo.environment["NTFYBAR_RENDER_PLUGINS"] ?? "installed"
                 return write(AnyView(SettingsRoot(model: model, edits: edits)), to: url, settingsWindow: true)
             }

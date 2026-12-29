@@ -274,6 +274,91 @@ final class SettingsWindowTests: XCTestCase {
         waitForEditor()
     }
 
+    // MARK: Discard Edit
+
+    func testDiscardedTopicEditIsGone() throws {
+        try discards({ m in AnyView(TopicsTab(model: m, engine: m.engine, edits: m.settingsEdits)) }, edit: { m in
+            let topic = m.engine.config.topics[0], edit = m.settingsEdits.topic(topic.id) { TopicEdit(topic) }
+            m.settingsEdits.topicId = topic.id
+            edit.draft.label = "Edited"
+            edit.commandOn = !edit.commandOn
+        }, changeStored: { m in try m.engine.update { $0.topics[0].label = "Stored" } }, isStored: { m in
+            let edit = m.settingsEdits.topic(m.engine.config.topics[0].id) { TopicEdit(m.engine.config.topics[0]) }
+            return edit.draft == m.engine.config.topics[0] && edit.draft.label == "Stored" && edit.isClean
+        })
+    }
+
+    func testDiscardedServerEditIsGone() throws {
+        try discards({ m in AnyView(ServersTab(engine: m.engine, edits: m.settingsEdits)) }, edit: { m in
+            let server = m.engine.config.servers[0], edit = m.settingsEdits.server(server.id) { ServerEdit(server) }
+            m.settingsEdits.serverId = server.id
+            (edit.authType, edit.user, edit.pass) = ("basic", "someone", "typed-example")
+        }, changeStored: { m in try m.engine.update { $0.servers[0].url = "https://stored.invalid" } }, isStored: { m in
+            let server = m.engine.config.servers[0], edit = m.settingsEdits.server(server.id) { ServerEdit(server) }
+            return edit.draft == server && server.url == "https://stored.invalid" && edit.authType == "none" && edit.user.isEmpty && edit.pass.isEmpty && edit.isClean
+        })
+    }
+
+    func testDiscardedRuleEditIsGone() throws {
+        try discards({ m in AnyView(RulesTab(engine: m.engine, edits: m.settingsEdits)) }, edit: { m in
+            let rule = m.engine.rules.rules[0], edit = m.settingsEdits.rule(rule.id) { RuleEdit(rule) }
+            m.settingsEdits.ruleId = rule.id
+            edit.draft.name = "Edited"
+        }, changeStored: { m in try m.engine.updateRules { $0[0].name = "Stored" } }, isStored: { m in
+            let edit = m.settingsEdits.rule(m.engine.rules.rules[0].id) { RuleEdit(m.engine.rules.rules[0]) }
+            return edit.draft == m.engine.rules.rules[0] && edit.draft.name == "Stored" && edit.isClean
+        })
+    }
+
+    /// An edit that came back after a quit: one click brings back what is stored by now, and the next start has nothing to bring back.
+    private func discards(_ page: (AppModel) -> AnyView, edit: (AppModel) -> Void, changeStored: (AppModel) throws -> Void, isStored: (AppModel) -> Bool) throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ntfybar-discard-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = ConfigStore(directory: dir), drafts = dir.appendingPathComponent("drafts.json")
+        try DemoData.write(to: store)
+        try store.saveRules(RulesFile(rules: [Rule(name: "A")]))
+        func start() throws -> AppModel {  // the engine is never started: nothing connects
+            let model = AppModel(engine: try Engine(store: store))
+            model.restoreDrafts()
+            return model
+        }
+        let first = try start()
+        edit(first)
+        first.saveDrafts()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: drafts.path))
+
+        let model = try start(), window = offscreen(page(model)), assistive = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        // SwiftUI builds its accessibility elements only for an assistive app.
+        NSApp.accessibilitySetValue(true, forAttribute: assistive)
+        defer {
+            NSApp.accessibilitySetValue(false, forAttribute: assistive)
+            window.contentView = nil
+        }
+        try changeStored(model)
+        waitForEditor()
+        XCTAssertFalse(isStored(model), "the edit is back")
+        XCTAssertNotNil(button("Save", in: window.contentView!), "the search finds buttons")
+        _ = try XCTUnwrap(button("Discard Edit", in: window.contentView!)).perform(#selector(NSAccessibilityProtocol.accessibilityPerformPress))
+        waitForEditor()
+        XCTAssertTrue(isStored(model))
+        XCTAssertNil(button("Discard Edit", in: window.contentView!), "nothing left to discard")
+        model.saveDrafts()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: drafts.path))
+    }
+
+    /// SwiftUI's accessibility elements answer the selectors without declaring the protocol.
+    private func button(_ label: String, in view: NSView) -> NSObject? {
+        func value(_ element: NSObject, _ name: String) -> Any? {
+            element.responds(to: Selector(name)) ? element.perform(Selector(name))?.takeUnretainedValue() : nil
+        }
+        func find(_ element: NSObject) -> NSObject? {
+            if value(element, "accessibilityRole") as? String == "AXButton",
+               [value(element, "accessibilityLabel"), value(element, "accessibilityTitle")].contains(where: { $0 as? String == label }) { return element }
+            return (value(element, "accessibilityChildren") as? [NSObject])?.lazy.compactMap(find).first
+        }
+        return find(view)
+    }
+
     // MARK: Cancel for a new item
 
     func testCancelledTopicIsGoneAndTheOneBeforeIsBack() throws { try cancels(\.newTopic, \.topicId, page: { m, e in AnyView(TopicsTab(model: m, engine: m.engine, edits: e)) }, ids: { $0.config.topics.map(\.id) }) {

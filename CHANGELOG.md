@@ -6,6 +6,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Discard Edit.** While a topic, a server or a rule in Settings has an unsaved edit, one click drops it and brings the saved values back. Since 1.16.3 such an edit came back after every quit until you saved it or typed the old value again.
+
 ### Changed
 - **Dates and times use the language of the texts around them.** On a Mac set to a language NtfyBar doesn't have, they were in that language between English texts. They are English now, in the format of your region. Nothing changes on English Macs.
 

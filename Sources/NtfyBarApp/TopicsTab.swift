@@ -281,12 +281,18 @@ struct TopicEditor: View {
                     PDStepper(localized("…for at most"), draft.retention.days == 1 ? localized("1 days") : localized("\(draft.retention.days) days"), value: $edit.draft.retention.days, in: 1...365)
                 }
             }
-            PDSaveBar(problem: edit.problem, done: edit.done) {
-                if !edit.busy.isEmpty { Text(edit.busy).font(PDType.font(13)).foregroundStyle(Theme.look.secondaryInk) }
+            // Discard Edit leaves no room beside the buttons: what the bar says goes above them.
+            let above = !edit.isNew && !edit.isClean
+            if above, !(edit.problem + edit.busy + edit.done).isEmpty {
+                Group { if !edit.problem.isEmpty { PDProblem(edit.problem) } else if !edit.busy.isEmpty { busyNote } else { PDDone(edit.done) } }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 8)
+            }
+            PDSaveBar(problem: above ? "" : edit.problem, done: above ? "" : edit.done) {
+                if !above, !edit.busy.isEmpty { busyNote }
                 if let onRemove { Button("Remove Topic…", role: .destructive, action: onRemove).pdButton(tip: localized("Stop listening to this topic")) }
                 Button("Send Test Message", action: sendTest)
                     .pdButton(tip: localized("Publishes to this topic. NtfyBar ignores its own messages, so it shows on your other devices, not here.")).disabled(edit.isNew)
-                if let onCancel { CancelNew(tip: localized("Don't add this topic (Esc)"), action: onCancel) }
+                if let onCancel { CancelNew(tip: localized("Don't add this topic (Esc)"), action: onCancel) } else { DiscardEdit(edit: edit) { edit.say() } }
                 Button("Save", action: save).keyboardShortcut(.defaultAction).pdButton(.filled, tip: localized("Save this topic (↩)"))
             }
         }
@@ -302,6 +308,8 @@ struct TopicEditor: View {
             Text("Priorities 3, 2 and 1 will use the Default row; 5 and 4 will use the Urgent row. Nothing is saved until you click Save.")
         }
     }
+
+    private var busyNote: some View { Text(edit.busy).font(PDType.font(13)).foregroundStyle(Theme.look.secondaryInk) }
 
     /// A plugin's name in a caption, which reads Markdown: no links or styles of its own.
     private func plain(_ name: String) -> String { name.replacing(#/[\\`*_\[\]<>~]/#) { "\\" + $0.output } }

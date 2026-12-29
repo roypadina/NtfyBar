@@ -142,7 +142,7 @@ struct RuleEditor: View {
                 if onRemove != nil {
                     Button("Remove Rule…", role: .destructive) { onRemove?() }.pdButton(tip: localized("Delete this rule"))
                 }
-                if let onCancel { CancelNew(tip: localized("Don't add this rule (Esc)"), action: onCancel) }
+                if let onCancel { CancelNew(tip: localized("Don't add this rule (Esc)"), action: onCancel) } else { DiscardEdit(edit: edit) { edit.status = "" } }
                 Button("Save", action: save).keyboardShortcut(.defaultAction).pdButton(.filled, tip: localized("Save this rule (↩)"))
             }
         }

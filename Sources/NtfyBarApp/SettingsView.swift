@@ -334,7 +334,7 @@ struct ServerEditor: View {
                         .pdButton(tip: inUse ? localized("Remove or move its topics first") : localized("Delete this server from NtfyBar"))
                         .disabled(inUse)
                 }
-                if let onCancel { CancelNew(tip: localized("Don't add this server (Esc)"), action: onCancel) }
+                if let onCancel { CancelNew(tip: localized("Don't add this server (Esc)"), action: onCancel) } else { DiscardEdit(edit: edit) { edit.error = nil } }
                 Button("Save", action: save).keyboardShortcut(.defaultAction).pdButton(.filled, tip: localized("Save this server (↩)"))
             }
         }
