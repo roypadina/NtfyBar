@@ -194,13 +194,39 @@ struct DraftPersistenceTests {
         #expect(!FileManager.default.fileExists(atPath: draftsURL(store).path))
     }
 
+    @Test func quitBeforeTheDraftsWereReadKeepsThem() throws {
+        let store = makeStore()
+        defer { try? FileManager.default.removeItem(at: store.directory) }
+        let model = try makeModel(store)
+        model.publishDraft.message = "Unsent example"
+        model.saveDrafts()
+        try makeModel(store).saveDrafts()  // ends before the start got to restoreDrafts()
+        #expect(FileManager.default.fileExists(atPath: draftsURL(store).path))
+    }
+
+    @Test func anEditOfARemovedTopicIsNotKept() throws {
+        let store = makeStore()
+        defer { try? FileManager.default.removeItem(at: store.directory) }
+        var config = Config()
+        let topic = TopicConfig(serverId: config.servers[0].id, topic: "example", label: "Example")
+        config.topics = [topic]
+        try store.saveConfig(config)
+        let model = try makeModel(store)
+        model.settingsEdits.topic(topic.id) { TopicEdit(topic) }.draft.label = "Edited"
+        try model.engine.removeTopic(topic.id)
+        model.saveDrafts()
+        #expect(!FileManager.default.fileExists(atPath: draftsURL(store).path))
+    }
+
     private func makeStore() -> ConfigStore {
         let root = URL(fileURLWithPath: ProcessInfo.processInfo.environment["TMPDIR"] ?? NSTemporaryDirectory())
         return ConfigStore(directory: root.appendingPathComponent(UUID().uuidString))
     }
 
     private func makeModel(_ store: ConfigStore) throws -> AppModel {
-        AppModel(engine: try Engine(store: store))
+        let model = AppModel(engine: try Engine(store: store))
+        if !FileManager.default.fileExists(atPath: draftsURL(store).path) { model.restoreDrafts() }
+        return model
     }
 
     private func draftsURL(_ store: ConfigStore) -> URL {

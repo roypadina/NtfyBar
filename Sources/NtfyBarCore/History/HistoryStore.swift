@@ -48,8 +48,8 @@ public final class HistoryStore {
                                attributes: [.posixPermissions: 0o700])
         let wal = Self.sidecar(url, "-wal")
         do {
-            if try Self.fileSize(url) == 0, try Self.fileSize(wal) ?? 0 > 0 {
-                throw DamagedFile(error: .open("empty history beside a non-empty WAL"))
+            if try Self.fileSize(url) ?? 0 == 0, try Self.fileSize(wal) ?? 0 > 0 {  // SQLite would delete that WAL
+                throw DamagedFile(error: .open("no history beside a non-empty WAL"))
             }
             try open(url)
         } catch let damage as DamagedFile {
@@ -149,13 +149,13 @@ public final class HistoryStore {
         do {
             for suffix in suffixes {
                 let source = sidecar(url, suffix)
-                if !suffix.isEmpty, try fileSize(source) == nil { continue }
+                if try fileSize(source) == nil { continue }
                 let copy = sidecar(dest, suffix)
                 try fm.copyItem(at: source, to: copy)
                 copies.append(copy)
                 try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: copy.path)
             }
-            return dest
+            return copies.first ?? dest
         } catch {
             for copy in copies { try? fm.removeItem(at: copy) }
             throw error

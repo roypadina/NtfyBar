@@ -7,8 +7,12 @@ struct WaitingCommand: Codable, Equatable, Sendable {
     var settings: CommandSettings? = nil
     var output: CommandOutput? = nil
     var shortcut: String? = nil
+    /// What the command gets as the message: a downloaded long text is not in the history.
+    var text: String? = nil
 
-    func effect(for message: Message) -> Effect? {
+    func effect(for stored: Message) -> Effect? {
+        var message = stored
+        if let text, text != stored.body { (message.ntfy.message, message.ntfy.attachment) = (text, nil) }
         if let settings { return .runCommand(settings, message, label: label, output: output) }
         if let shortcut { return .runShortcut(name: shortcut, message) }
         return nil
@@ -84,7 +88,14 @@ public final class CommandQueue {
 
     public func pending(_ topicId: UUID) -> Int { waiting[topicId]?.compactMap(\.job).count ?? 0 }
 
-    func takeWaiting() -> [WaitingCommand] {
+    /// Commands behind a text that is still downloading.
+    var held: [WaitingCommand] {
+        waiting.values.flatMap { q in q.drop { $0.job != nil }.compactMap { $0.job?.saved } }
+    }
+
+    /// Everything not started yet, once: nothing starts after it. nil = taken before.
+    func takeWaiting() -> [WaitingCommand]? {
+        guard !sealed else { return nil }
         sealed = true
         let jobs = Set(waiting.keys).union(ready.keys).flatMap { topicId in
             [ready[topicId]?.saved].compactMap { $0 } + (waiting[topicId] ?? []).compactMap { $0.job?.saved }

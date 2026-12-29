@@ -42,11 +42,17 @@ struct PublishDraftTests {
         draft.message = "Example message"
         _ = draft.addFiles([file])
         let batch = draft.batch
-        let result = await model.send(batch.items, topicId: topic.id, title: draft.title, tags: [], priority: 3)
+        var left: [[Outgoing]] = []
+        let result = await model.send(batch.items, topicId: topic.id, title: draft.title, tags: [], priority: 3) {
+            draft.remove(batch, sent: $0)
+            left.append(draft.batch.items)
+        }
+        #expect(left == [[.file(file)]])  // gone as soon as it is out, for a quit in the middle
+        draft.message = "Example message"  // typed again meanwhile
         draft.finish(batch, result: result)
         #expect(result.sent == 1)
         #expect(draft.status == "Sent 1 of 2 messages before the send failed (too large for the server).")
-        #expect(draft.batch.items == [.file(file)])
+        #expect(draft.batch.items == [.text("Example message"), .file(file)])
     }
 
     @Test func successfulPublishKeepsNewTextAndFiles() {

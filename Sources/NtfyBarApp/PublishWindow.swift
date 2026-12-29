@@ -78,7 +78,7 @@ final class PublishDraft {
         failed = false
         status = "Sending…"
         model.engine.performPending {
-            let result = await model.send(batch.items, topicId: topicId, title: title, tags: tags, priority: priority)
+            let result = await model.send(batch.items, topicId: topicId, title: title, tags: tags, priority: priority) { self.remove(batch, sent: $0) }
             self.finish(batch, result: result)
         }
     }
@@ -87,15 +87,24 @@ final class PublishDraft {
         sending = false
         failed = !result.ok
         status = result.text
-        guard result.sent > 0 else { return }
-        let sentText = !batch.text.isEmpty
+        remove(batch, sent: result.sent)
+        removed = 0
+    }
+
+    /// How many of the running batch's items are out of the draft.
+    @ObservationIgnored private var removed = 0
+
+    /// Called after each message, so that a quit in the middle keeps only the rest.
+    func remove(_ batch: Batch, sent: Int) {
+        let hasText = !batch.text.isEmpty
         // Continued on a new line: only the sent beginning goes. "hi" changed to "history" is a new text and stays.
-        if sentText, message.hasPrefix(batch.text) {
+        if hasText, removed == 0, sent > 0, message.hasPrefix(batch.text) {
             let rest = message.dropFirst(batch.text.count)
             if rest.first?.isWhitespace != false { message = String(rest.drop(while: \.isNewline)) }
         }
-        let sentFiles = Set(batch.files.prefix(result.sent - (sentText ? 1 : 0)).map(\.id))
+        let sentFiles = Set(batch.files.prefix(max(0, sent - (hasText ? 1 : 0))).map(\.id))
         files.removeAll { sentFiles.contains($0.id) }
+        removed = max(removed, sent)
     }
 }
 

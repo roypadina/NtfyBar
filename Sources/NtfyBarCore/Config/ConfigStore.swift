@@ -132,7 +132,7 @@ public struct ConfigStore: Sendable {
     }
 
     /// False for a config.json caught half-edited: it would silently drop servers or topics that work now.
-    func keepsRunningConfig(_ running: Config, decoded: Config, data: Data) throws -> Bool {
+    func keepsRunningConfig(_ running: Config, madeUpIds: Set<UUID>, decoded: Config, data: Data) throws -> Bool {
         let raw = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         let servers = raw?["servers"] as? [[String: Any]]
         let topics = raw?["topics"] as? [[String: Any]]
@@ -141,7 +141,7 @@ public struct ConfigStore: Sendable {
             guard !runningIDs.isEmpty else { return true }
             guard let entries else { return false }
             let ids = entries.compactMap { uuid($0["id"]) }
-            return ids.count == entries.count || Set(runningIDs).isSubset(of: Set(ids))
+            return ids.count == entries.count || Set(runningIDs).subtracting(madeUpIds).isSubset(of: Set(ids))
         }
         guard retainsIDs(servers, running.servers.map(\.id)), retainsIDs(topics, running.topics.map(\.id)) else { return false }
         for server in running.servers where server.baseURL != nil {

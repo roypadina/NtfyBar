@@ -108,10 +108,10 @@ final class SettingsEdits {
         self[keyPath: selection] = self[keyPath: selection] ?? ids.first { $0 == before[selection] } ?? ids.first
     }
 
-    func saveDrafts(into drafts: inout Drafts) {
-        drafts.topics = snapshot(\.newTopic, \.topicId, topic) { edit, _ in edit.stored }
-        drafts.rules = snapshot(\.newRule, \.ruleId, rule) { edit, _ in Drafts.RuleEdit(base: edit.base, draft: edit.draft) }
-        drafts.servers = snapshot(\.newServer, \.serverId, server) { $0.stored(isNew: $1) }
+    func saveDrafts(into drafts: inout Drafts, config: Config, rules: [Rule]) {
+        drafts.topics = snapshot(\.newTopic, \.topicId, topic, ids: config.topics.map(\.id)) { edit, _ in edit.stored }
+        drafts.rules = snapshot(\.newRule, \.ruleId, rule, ids: rules.map(\.id)) { edit, _ in Drafts.RuleEdit(base: edit.base, draft: edit.draft) }
+        drafts.servers = snapshot(\.newServer, \.serverId, server, ids: config.servers.map(\.id)) { $0.stored(isNew: $1) }
     }
 
     func restoreDrafts(_ drafts: Drafts, config: Config, rules: [Rule]) {
@@ -129,9 +129,9 @@ final class SettingsEdits {
     }
 
     private func snapshot<Edit: KeptEdit, Stored: Codable>(
-        _ new: New<Edit>, _ selection: Selection, _ kept: Kept<Edit>, _ store: (Edit, Bool) -> Stored
+        _ new: New<Edit>, _ selection: Selection, _ kept: Kept<Edit>, ids: [UUID], _ store: (Edit, Bool) -> Stored
     ) -> Drafts.Selection<Stored>? {
-        let existing = kept.dirtyEdit.map { store($0, false) }
+        let existing = kept.dirtyEdit.flatMap { ids.contains($0.base.id) ? store($0, false) : nil }  // a removed one is gone
         let added = self[keyPath: new].flatMap { $0.isClean ? nil : store($0, true) }
         guard existing != nil || added != nil else { return nil }
         return .init(existing: existing, new: added, selected: self[keyPath: selection], beforeNew: before[selection])
@@ -142,7 +142,7 @@ final class SettingsEdits {
         ids: [UUID], _ make: (Stored, Bool) -> Edit?
     ) {
         guard let saved else { return }
-        let existing = saved.existing.flatMap { make($0, false) }
+        let existing = saved.existing.flatMap { make($0, false) }.flatMap { ids.contains($0.base.id) ? $0 : nil }
         if let existing { kept.restore(existing) }
         let added = saved.new.flatMap { make($0, true) }
         self[keyPath: new] = added

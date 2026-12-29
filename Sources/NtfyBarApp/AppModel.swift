@@ -154,15 +154,20 @@ final class AppModel {
         return PopupRequest(message: m, label: label(for: m.topicId), settings: settings)
     }
 
+    /// A quit before the start got this far must not replace the drafts on disk by nothing.
+    private(set) var hasReadDrafts = false
+
     func saveDrafts() {
+        guard hasReadDrafts else { return }
         var drafts = Drafts()
         drafts.publish = publishDraft.stored
-        settingsEdits.saveDrafts(into: &drafts)
+        settingsEdits.saveDrafts(into: &drafts, config: engine.config, rules: engine.rules.rules)
         if let report = FeedbackWindow.unsentDraft { drafts.report = .init(title: report.title, details: report.details) }
         try? engine.store.saveDrafts(drafts)
     }
 
     func restoreDrafts() {
+        hasReadDrafts = true
         guard let drafts = engine.store.takeDrafts() else { return }
         if let publish = drafts.publish { publishDraft.restore(publish) }
         settingsEdits.restoreDrafts(drafts, config: engine.config, rules: engine.rules.rules)
@@ -204,10 +209,11 @@ final class AppModel {
 
     /// A user-initiated send, described for a notification or the window's status line:
     /// "Sent to “Clipboard” · 2 files" or "Couldn't send: <reason>".
-    func send(_ items: [Outgoing], topicId: UUID, title: String, tags: [String], priority: Int) async -> (ok: Bool, text: String, sent: Int) {
+    func send(_ items: [Outgoing], topicId: UUID, title: String, tags: [String], priority: Int,
+              onSent: @MainActor (Int) -> Void = { _ in }) async -> (ok: Bool, text: String, sent: Int) {
         let result: (ok: Bool, text: String, sent: Int)
         do {
-            let sent = try await engine.send(items, topicId: topicId, title: title, tags: tags, priority: priority)
+            let sent = try await engine.send(items, topicId: topicId, title: title, tags: tags, priority: priority, onSent: onSent)
             let files = items.filter { if case .text = $0 { false } else { true } }.count
             result = (true, "Sent to “\(label(for: topicId))”" + (files == 0 ? "" : " · \(files) file\(files == 1 ? "" : "s")"), sent)
         } catch PublishError.partial(let sent, let total, let cause) {

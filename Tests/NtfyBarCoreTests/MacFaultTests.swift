@@ -55,6 +55,16 @@ extension MacFaultTests {
         let connected = await eventually { !StubProtocol.requests(host).isEmpty }
         XCTAssertTrue(connected)
         XCTAssertEqual(StubProtocol.requests(host).first.flatMap(since), time + 1)
+        engine.stop()
+        XCTAssertEqual(store.loadState().lastEventTime.values.first, time + 1, "The start after this one asked for the old message again")
+    }
+
+    func testOrphanedWALIsKept() async throws {
+        let store = ConfigStore(directory: tempDir()), wal = Data("made-up WAL".utf8)
+        try wal.write(to: URL(fileURLWithPath: store.historyURL.path + "-wal"))
+        let copy = try XCTUnwrap(HistoryStore(url: store.historyURL).damagedCopy)
+        XCTAssertEqual(try Data(contentsOf: copy), wal)
+        XCTAssertTrue(copy.lastPathComponent.hasPrefix("history.corrupt-"))
     }
 
     func testEmptyHistoryArchivesBothSidecarsBeforeOpening() async throws {
@@ -107,7 +117,7 @@ extension MacFaultTests {
     func testTerminationResumesOnlyWaitingCommandsOnce() async throws {
         let store = ConfigStore(directory: tempDir()), topicId = UUID()
         let settings = CommandSettings(command: "printf resumed")
-        let (engine, _) = try makeQAEngine(dir: store.directory, host: uniqueHost(), topic: "example", topicId: topicId, configure: {
+        let (engine, _) = try makeQAEngine(dir: store.directory, host: uniqueHost(), topic: "ntfybar-9f3a1c7b2e", topicId: topicId, configure: {
             $0.topics[0].command = settings
         })
         let time = Int64(Date().timeIntervalSince1970)
@@ -235,13 +245,72 @@ extension MacFaultTests {
         XCTAssertTrue(recovered, "The stored clip was deduped but its text was never dispatched")
     }
 
+    /// A crash, not a quit: nothing is saved by the end of the app.
+    func testCommandsBehindALongTextSurviveACrash() async throws {
+        let host = uniqueHost(), topicId = UUID(), time = Int64(Date().timeIntervalSince1970), release = Flag()
+        stubClip(host: host, time: time, release: release, later: true)
+        let settings = CommandSettings(command: "printf ran")
+        let (engine, _) = try makeQAEngine(dir: tempDir(), host: host, topic: "example", topicId: topicId, configure: {
+            $0.topics[0].copyToClipboard = true
+            $0.topics[0].command = settings
+        })
+        engine.onEffects = { [weak engine] in
+            for case let .runCommand(s, m, _, _) in $0 { engine?.runCommand(s, message: m, onFailure: { _ in }) }
+        }
+        engine.start()
+        defer { release.set(); engine.stop() }
+        let held = await eventually { engine.store.loadState().waitingCommands.map(\.messageId) == ["later"] }
+        XCTAssertTrue(held)
+
+        // The next start: both are handled, and the older text does not replace the newer copy.
+        let log = EffectLog()
+        let next = try Engine(store: engine.store, session: StubProtocol.session())
+        next.onEffects = { log.all += $0 }
+        next.start()
+        defer { next.stop() }
+        release.set()
+        let done = await eventually(timeout: 2) { log.notified == ["clip"] }
+        XCTAssertTrue(done)
+        let commands = log.all.compactMap { if case let .runCommand(_, m, _, _) = $0 { m.ntfy.id } else { nil } }
+        XCTAssertEqual(commands.sorted(), ["clip", "later"])
+        XCTAssertTrue(log.copies.isEmpty, "The older text replaced the newer copy")
+    }
+
+    func testWaitingCommandKeepsItsDownloadedTextAndItsServer() async throws {
+        let topicId = UUID(), settings = CommandSettings(command: "printf ran"), store = ConfigStore(directory: tempDir())
+        let (engine, _) = try makeQAEngine(dir: store.directory, host: uniqueHost(), topic: "example", topicId: topicId, configure: {
+            $0.topics[0].command = settings
+        })
+        engine.stop()
+        let time = Int64(Date().timeIntervalSince1970)
+        let raw = ntfyLine(id: "clip", time: time, topic: "example", message: "preview",
+                           extra: ["attachment": ["name": "clip.txt", "type": "text/plain", "url": "https://files.example/clip.txt"]])
+        let wire = try JSONDecoder().decode(NtfyMessage.self, from: Data(raw.utf8))
+        let server = engine.config.servers[0].baseURL?.absoluteString
+        XCTAssertEqual(engine.history.insert(Message(topicId: topicId, ntfy: wire, receivedAt: Date(), isCatchUp: false, raw: raw, server: server)), .inserted)
+        var state = store.loadState()
+        state.waitingCommands = [.init(topicId: topicId, messageId: "clip", label: "Demo", settings: settings, text: "the whole text")]
+        func bodies() throws -> [String] {
+            try store.saveState(state)
+            let next = try Engine(store: store, session: StubProtocol.session())
+            var bodies: [String] = []
+            next.onEffects = { for case let .runCommand(_, m, _, _) in $0 { bodies.append(m.body + (m.ntfy.attachment == nil ? "" : " + file")) } }
+            next.start()
+            next.stop()
+            return bodies
+        }
+        XCTAssertEqual(try bodies(), ["the whole text"])
+        try engine.update { $0.servers[0].url = "https://\(uniqueHost())" }
+        XCTAssertEqual(try bodies(), [], "A message of the earlier server ran the command of the present one")
+    }
+
     func testOldWaitingWorkCountsAsMissedWithoutRunning() async throws {
         let clock = QAClock()
         let topicId = UUID(), host = uniqueHost()
-        let (engine, _) = try makeQAEngine(dir: tempDir(), host: host, topic: "example", topicId: topicId)
+        let (engine, _) = try makeQAEngine(dir: tempDir(), host: host, topic: "ntfybar-9f3a1c7b2e", topicId: topicId)
         let settings = CommandSettings(command: "printf stale")
         let time = Int64(clock.now.timeIntervalSince1970)
-        let raw = ntfyLine(id: "old-clip", time: time, topic: "example", extra: [
+        let raw = ntfyLine(id: "old-clip", time: time, topic: "ntfybar-9f3a1c7b2e", extra: [
             "attachment": ["name": "clip.txt", "type": "text/plain", "url": "https://\(host)/clip.txt"]
         ])
         let wire = try JSONDecoder().decode(NtfyMessage.self, from: Data(raw.utf8))
@@ -303,6 +372,11 @@ extension MacFaultTests {
         try JSONSerialization.data(withJSONObject: valid).write(to: engine.store.configURL)
         engine.reloadIfChangedOnDisk()
         XCTAssertEqual(engine.config.topics.map(\.topic), ["example", "new-topic"])
+        topics[1]["label"] = "Second edit"
+        valid["topics"] = topics
+        try JSONSerialization.data(withJSONObject: valid).write(to: engine.store.configURL)
+        engine.reloadIfChangedOnDisk()
+        XCTAssertEqual(engine.config.topics.last?.label, "Second edit", "An entry without an id can be edited again")
         valid["topics"] = [[String: Any]]()
         try JSONSerialization.data(withJSONObject: valid).write(to: engine.store.configURL)
         engine.reloadIfChangedOnDisk()

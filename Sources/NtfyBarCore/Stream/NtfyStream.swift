@@ -51,7 +51,6 @@ public final class NtfyStream {
     /// Newest message time safely stored, or the time of a message that failed to store (held until
     /// the next connect); sent as `since` on the next connect. nil = first-ever connect.
     public var lastEventTime: Int64?
-    private let historyRecoveryCursor: Int64?
     private var cursorHeld = false
     /// false on a stream built by a config edit until its first connection that got `open` has ended: a newly added or
     /// re-enabled topic's backlog is "missed", never run live (PD-1). Streams built at launch keep the window.
@@ -78,7 +77,7 @@ public final class NtfyStream {
     /// Longest gap seen between keepalives; a self-hosted server may send them less often than 45 s.
     private var keepaliveGap: Double = 0
 
-    public init(serverId: UUID, baseURL: URL, authHeader: String?, topics: [String: UUID], lastEventTime: Int64?, liveWindow: Bool = true, historyRecoveryCursor: Int64? = nil,
+    public init(serverId: UUID, baseURL: URL, authHeader: String?, topics: [String: UUID], lastEventTime: Int64?, liveWindow: Bool = true,
                 session: URLSession, timing: Timing = Timing(),
                 now: @escaping @Sendable () -> Date = { Date() },
                 jitter: @escaping @Sendable () -> Double = { Double.random(in: 0..<1) },
@@ -89,7 +88,6 @@ public final class NtfyStream {
         self.authHeader = authHeader
         self.topicIds = topics
         self.lastEventTime = lastEventTime
-        self.historyRecoveryCursor = historyRecoveryCursor
         self.liveWindow = liveWindow
         self.session = session
         self.timing = timing
@@ -182,8 +180,7 @@ public final class NtfyStream {
 
     private func connectOnce() async -> Outcome {
         let since = lastEventTime  // lastEventTime moves during the connection: classify against the one we asked for
-        let requestSince = if let since, since == historyRecoveryCursor, since < Int64.max { since + 1 } else { since }
-        guard let url = StreamURL.make(server: baseURL, topics: Array(topicIds.keys), since: requestSince) else {
+        guard let url = StreamURL.make(server: baseURL, topics: Array(topicIds.keys), since: since) else {
             return .ended
         }
         cursorHeld = false  // this `since` covers the failed message, so the cursor may move again

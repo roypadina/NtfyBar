@@ -40,7 +40,6 @@ public final class Engine {
     @ObservationIgnored private var streams: [UUID: NtfyStream] = [:]
     @ObservationIgnored private var signatures: [UUID: String] = [:]
     @ObservationIgnored private var state: StreamState
-    @ObservationIgnored private let historyRecoveryCursors: [String: Int64]
     @ObservationIgnored private let session: URLSession
     @ObservationIgnored private let timing: NtfyStream.Timing
     @ObservationIgnored private let now: @Sendable () -> Date
@@ -72,16 +71,17 @@ public final class Engine {
         self.store = store
         var configData = try? Data(contentsOf: store.configURL)
         let rulesData = try? Data(contentsOf: store.rulesURL)
-        let state = store.loadState()
+        var state = store.loadState()
         var loadedConfig = configData.flatMap { store.load(Config.self, from: store.configURL, data: $0) }
         if let data = configData, loadedConfig != nil {
             configData = (try? store.recordLoginOrigins(in: data, config: &loadedConfig!, known: state.logins)) ?? data
         }
         self.config = loadedConfig ?? Config()
-        self.state = state
         let history = try HistoryStore(url: store.historyURL)
         self.history = history
-        self.historyRecoveryCursors = history.damagedCopy == nil ? [:] : state.lastEventTime
+        // A new history doesn't know the newest message, which the server sends again: its command would run twice.
+        if history.damagedCopy != nil { state.lastEventTime = state.lastEventTime.mapValues { $0 &+ 1 } }
+        self.state = state
         self.rules = rulesData.flatMap { store.load(RulesFile.self, from: store.rulesURL, data: $0) } ?? RulesFile()
         self.dispatcher = dispatcher
         self.publisher = Publisher(session: session)
@@ -91,12 +91,14 @@ public final class Engine {
         self.now = now
         lastConfigData = configData
         lastRulesData = rulesData
+        if let configData { madeUpIds = Self.madeUpIds(config, in: configData) }
         dispatcher.rules.rules = rules.rules
         plugins = PluginManager(bundledDirectory: bundledPlugins, installedDirectory: store.pluginsDirectory, appVersion: appVersion,
                                 registry: dispatcher.rules.registry, host: self)
         reloadPlugins()
         if config.schemaVersion < 2 { migrateToV2() }
         if loadedConfig != nil { rememberLogins() }  // an unreadable file says nothing about them
+        if history.damagedCopy != nil { saveState() }
         refreshCounters()
         lastReceivedAt = recent.first?.receivedAt ?? .distantPast
     }
@@ -195,7 +197,7 @@ public final class Engine {
     }
 
     public func saveWaitingCommands() {
-        state.waitingCommands += commands.takeWaiting()
+        if let waiting = commands.takeWaiting() { state.waitingCommands = waiting }
         saveState()
     }
 
@@ -274,8 +276,14 @@ public final class Engine {
         lastConfigData = try store.saveSnapshot(c, to: store.configURL, replacing: previous)
         let old = config
         config = c
+        madeUpIds = []
         rememberLogins(replacing: old)
         applyStreams()
+    }
+
+    private static func madeUpIds(_ config: Config, in data: Data) -> Set<UUID> {
+        let text = String(decoding: data, as: UTF8.self).uppercased()
+        return Set((config.servers.map(\.id) + config.topics.map(\.id)).filter { !text.contains($0.uuidString) })
     }
 
     /// A file read from disk never makes an address forgotten; a login removed in the app (`old`: the config before) does.
@@ -315,11 +323,12 @@ public final class Engine {
             }
         }
         if let (data, c) = try readFile(Config.self, at: store.configURL, lastData: lastConfigData, beforeSaving: beforeSaving, force: force,
-                                       validate: { try store.keepsRunningConfig(config, decoded: $0, data: $1) }) {
+                                       validate: { try store.keepsRunningConfig(config, madeUpIds: madeUpIds, decoded: $0, data: $1) }) {
             lastConfigData = data
             if let data, var c {
                 lastConfigData = (try? store.recordLoginOrigins(in: data, config: &c, known: state.logins)) ?? data
                 config = c
+                madeUpIds = Self.madeUpIds(c, in: data)
                 rememberLogins()
                 changed = true
                 Log.config.info("config.json changed on disk; applied")
@@ -527,14 +536,18 @@ public final class Engine {
     public func pluginPopupAction(_ ref: PopupContent.PluginRef, buttonId: String, topicId: UUID?, messageId: String?) -> PopupActionResult {
         guard let runtime = plugins.runtime(ref.pluginId), plugins.package(ref.pluginId)?.source.key == ref.source, let topicId, let messageId,
               let topic = config.topic(topicId), let m = history.message(topicId: topicId, id: messageId),
-              m.ntfy.topic == topic.topic,
-              m.server == nil || m.server == config.server(topic.serverId)?.baseURL?.absoluteString else { return .stale }
+              isFromPresentServer(m, topic) else { return .stale }
         do {
             return try runtime.popupAction(ctx: ProviderContext(message: m, topic: topic, config: config), buttonId: buttonId, state: ref.state)
         } catch {
             Log.plugins.error("\(ref.pluginId, privacy: .public) onPopupAction: \(String(describing: error), privacy: .public)")
             return .failed
         }
+    }
+
+    /// The topic was not moved to another server or name since. Old rows don't say their server.
+    private func isFromPresentServer(_ m: Message, _ topic: TopicConfig) -> Bool {
+        m.ntfy.topic == topic.topic && (m.server == nil || m.server == config.server(topic.serverId)?.baseURL?.absoluteString)
     }
 
     // MARK: history actions
@@ -647,9 +660,10 @@ public final class Engine {
 
     /// A user-initiated send (Send clipboard shortcut, Publish window): each item is one message, in order, to one
     /// topic. The sender tag goes first in the tags. Not rate limited; the loop guard applies.
-    /// Every item is checked before the first upload. Returns how many messages went out.
+    /// Every item is checked before the first upload. Returns how many messages went out; `onSent` gets that number after each one.
     @discardableResult
-    public func send(_ items: [Outgoing], topicId: UUID, title: String?, tags: [String], priority: Int) async throws -> Int {
+    public func send(_ items: [Outgoing], topicId: UUID, title: String?, tags: [String], priority: Int,
+                     onSent: @MainActor (Int) -> Void = { _ in }) async throws -> Int {
         pendingWork += 1
         defer { pendingWork -= 1 }
         let tags = ([config.publish.deviceTag] + tags).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
@@ -660,6 +674,7 @@ public final class Engine {
             do { try await publish(r, rateKey: nil) } catch let e as PublishError where i > 0 {
                 throw PublishError.partial(sent: i, of: requests.count, cause: e)
             }
+            onSent(i + 1)
         }
         if config.publish.lastTopicId != topicId { try? update { $0.publish.lastTopicId = topicId } }
         return requests.count
@@ -704,7 +719,7 @@ public final class Engine {
                            onFailure: @escaping @MainActor (String) -> Void, onResult: (@MainActor (CommandResult) -> Void)? = nil) {
         guard let topic = config.topic(m.topicId) else { return }
         let saved = WaitingCommand(topicId: m.topicId, messageId: m.ntfy.id, label: label ?? topic.displayLabel,
-                                   settings: settings, output: output)
+                                   settings: settings, output: output, text: m.body)
         var job = CommandQueue.Job(topicId: m.topicId, isWanted: { [weak self] in self?.wantsCommand(saved) == true }, run: {
             await CommandRunner.run(settings, message: m, topic: topic)
         }, onDone: { result in
@@ -716,10 +731,11 @@ public final class Engine {
         })
         job.saved = saved
         commands.enqueue(job)
+        saveHeldCommands()
     }
 
     public func runShortcut(name: String, message m: Message, onFailure: @escaping @MainActor (String) -> Void) {
-        let saved = WaitingCommand(topicId: m.topicId, messageId: m.ntfy.id, label: config.topic(m.topicId)?.displayLabel ?? "", shortcut: name)
+        let saved = WaitingCommand(topicId: m.topicId, messageId: m.ntfy.id, label: config.topic(m.topicId)?.displayLabel ?? "", shortcut: name, text: m.body)
         var job = CommandQueue.Job(topicId: m.topicId, isWanted: { [weak self] in self?.wantsCommand(saved) == true }, run: {
             await CommandRunner.runShortcut(name: name, message: m)
         }, onDone: { result in
@@ -727,6 +743,15 @@ public final class Engine {
         })
         job.saved = saved
         commands.enqueue(job)
+        saveHeldCommands()
+    }
+
+    /// A crash during a long download must not lose the commands behind it.
+    private func saveHeldCommands() {
+        let held = commands.held
+        guard held != state.waitingCommands else { return }
+        state.waitingCommands = held
+        saveState()
     }
 
     private func wantsCommand(_ command: WaitingCommand) -> Bool {
@@ -745,7 +770,7 @@ public final class Engine {
     private func resumeWaitingWork() {
         var missed: Set<String> = []
         func canResume(_ message: Message, topic: TopicConfig) -> Bool {
-            guard topic.enabled else { return false }
+            guard topic.enabled, isFromPresentServer(message, topic) else { return false }
             if topic.processMissed || now().timeIntervalSince(message.receivedAt) <= Double(StreamURL.liveGraceSec) { return true }
             if missed.insert(message.id).inserted {
                 dispatcher.recordMissed(topicId: topic.id)
@@ -765,6 +790,9 @@ public final class Engine {
                 Log.config.error("could not clear saved commands: \(error.localizedDescription, privacy: .public)")
             }
         }
+        // What was copied before the crash must not be replaced by an older text that arrives now.
+        lastAutomaticCopy = config.topics.filter(\.copyToClipboard).compactMap { history.recent(topicId: $0.id, limit: 1).first?.receivedAt }
+            .max() ?? .distantPast
         for message in history.waitingMessages() where textDownloads[message.id] == nil {
             if let topic = config.topic(message.topicId), canResume(message, topic: topic), let attachment = message.ntfy.attachment {
                 downloadText(message, attachment: attachment, topic: topic)
@@ -807,8 +835,7 @@ public final class Engine {
             guard let base = w.server.baseURL else { continue }
             let stream = NtfyStream(
                 serverId: serverId, baseURL: base, authHeader: header, topics: w.topics,
-                lastEventTime: streams[serverId]?.lastEventTime ?? state.lastEventTime[serverId.uuidString], liveWindow: liveWindow,
-                historyRecoveryCursor: historyRecoveryCursors[serverId.uuidString], session: session, timing: timing, now: now,
+                lastEventTime: streams[serverId]?.lastEventTime ?? state.lastEventTime[serverId.uuidString], liveWindow: liveWindow, session: session, timing: timing, now: now,
                 onMessage: { [weak self] in self?.receive($0, serverId: serverId, address: base.absoluteString) },
                 onState: { [weak self] in self?.streamStates[serverId] = $0 })
             streams[serverId] = stream
@@ -869,7 +896,10 @@ public final class Engine {
 
     private func completeTextDownload(_ id: String, text: String?) {
         guard var m = textDownloads.removeValue(forKey: id)?.message else { return }
-        defer { commands.release(for: m) }
+        defer {
+            commands.release(for: m)
+            saveHeldCommands()  // before the released ones start
+        }
         if let text {
             m.ntfy.message = text
             m.ntfy.attachment = nil
@@ -908,6 +938,8 @@ public final class Engine {
     /// What config.json / rules.json held when we last read or wrote them.
     @ObservationIgnored private var lastConfigData: Data?
     @ObservationIgnored private var lastRulesData: Data?
+    /// Ids config.json doesn't have: its hand-written entries got them when they were read.
+    @ObservationIgnored private var madeUpIds: Set<UUID> = []
 
     private func advanceCursor(serverId: UUID, time: Int64) {
         streams[serverId]?.advanceCursor(to: time)
