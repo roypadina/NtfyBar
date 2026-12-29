@@ -261,13 +261,17 @@ public final class Engine {
         var c = config
         try change(&c)
         lastConfigData = try store.saveSnapshot(c, to: store.configURL, replacing: previous)
+        let old = config
         config = c
-        rememberLogins()
+        rememberLogins(replacing: old)
         applyStreams()
     }
 
-    private func rememberLogins() {
-        let logins = Dictionary(config.servers.compactMap { s in s.savedLogin.map { (s.id.uuidString, $0) } }, uniquingKeysWith: { a, _ in a })
+    /// A file read from disk never makes an address forgotten; a login removed in the app (`old`: the config before) does.
+    private func rememberLogins(replacing old: Config? = nil) {
+        let present = Dictionary(config.servers.compactMap { s in s.savedLogin.map { (s.id.uuidString, $0) } }, uniquingKeysWith: { a, _ in a })
+        var logins = state.logins.merging(present) { _, new in new }
+        for s in old?.servers ?? [] where s.auth != .none && (config.server(s.id)?.auth ?? ServerAuth.none) == .none { logins[s.id.uuidString] = nil }
         guard logins != state.logins else { return }
         state.logins = logins
         saveState()

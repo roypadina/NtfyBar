@@ -155,6 +155,27 @@ struct SettingsFileTests {
         #expect(reopened.config.servers[0].authorizationHeader() == "Bearer tk_new", "a new login belongs to the address it came with")
     }
 
+    @MainActor @Test(arguments: [#""servers":[]"#, #""servers":[{"id":"ID","url":"https://settings.example"}]"#,
+                                 #""servers":[{"id":"ID","url":"https://settings.example","auth":{"type":"token","token":"tk_example"},"loginFor":null}]"#])
+    func aLoginStaysWithItsAddressAcrossAFileInBetween(between: String) throws {
+        let store = ConfigStore(directory: tempDir()), id = UUID().uuidString
+        func write(_ servers: String) throws { try Data(#"{"schemaVersion":2,\#(servers)}"#.replacingOccurrences(of: "ID", with: id).utf8).write(to: store.configURL) }
+        func server(_ url: String) -> String { #""servers":[{"id":"ID","url":"\#(url)","auth":{"type":"token","token":"tk_example"}}]"# }
+        try store.ensureDirectory()
+        try write(server("https://settings.example"))
+        let engine = try Engine(store: store, session: StubProtocol.session())
+        defer { engine.stop() }
+        try write(between)
+        engine.reloadIfChangedOnDisk()
+        try engine.update { $0.publish.title = "Example" }
+        try write(server("https://other.example"))
+        engine.reloadIfChangedOnDisk()
+        #expect(engine.config.servers[0].needsSignIn)
+
+        try engine.update { $0.servers = [] }
+        #expect(store.loadState().logins.isEmpty, "a server removed in Settings leaves nothing behind")
+    }
+
     @MainActor @Test func aLinkedConfigFileStaysALink() throws {
         let store = ConfigStore(directory: tempDir()), target = tempDir().appendingPathComponent("config.json")
         try store.ensureDirectory()
