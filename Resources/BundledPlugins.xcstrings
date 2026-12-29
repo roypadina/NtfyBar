@@ -380,7 +380,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在弹窗中显示“ACK”（确认）按钮，点按后会向收到提醒的主题发送简短的确认回复。"
+            "value" : "弹窗中有一个“ACK”（确认）按钮，点按即可向原主题发送简短的确认回复。"
           }
         }
       }
@@ -488,7 +488,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "仅在你点按“Snooze”后，才会在指定的时间后重新向同一主题发送提醒。"
+            "value" : "只有点按“Snooze”（稍后提醒），插件才会在指定时间后向原主题重新发送提醒。"
           }
         }
       }
@@ -500,7 +500,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "仅在你点按“ACK”后，才会向原主题发送确认回复。"
+            "value" : "只有点按“ACK”（确认），插件才会向原主题发送确认回复。"
           }
         }
       }
@@ -620,7 +620,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "消息为 JSON，且指定字段（以点分隔的路径）的值与上一条消息不同。"
+            "value" : "消息为 JSON，且指定字段（以点分隔的路径）的当前值与上一个值不同。"
           }
         }
       }
@@ -656,7 +656,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最近 N 分钟内未收到符合匹配依据的消息时匹配。可按相同标题、相同正文或任意消息判断。"
+            "value" : "最近 N 分钟内，此主题未收到与当前消息标题相同（或正文相同）的消息时匹配。若选取“任意消息”，则仅在这段时间内此主题未收到任何消息时匹配。"
           }
         }
       }
@@ -728,7 +728,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "全屏 App 上方"
+            "value" : "普通窗口和全屏 App 上方"
           }
         }
       }

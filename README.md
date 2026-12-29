@@ -111,6 +111,7 @@ Move `dist/NtfyBar.app` to `/Applications` and open it from there. More in the
    ```
 
 Settings live in `~/Library/Application Support/NtfyBar/config.json` and `rules.json`; edits to them (by hand, a script or an agent) apply within 2 seconds, no restart — keep each existing topic's `id`.
+An edit you have not saved in the Settings window is back after a quit; **Discard Edit** drops it.
 `loginFor` binds a server's saved login to its scheme, host and port. When you change a server's address by hand and want to keep the same login, set `loginFor` to the new origin too (for example, `https://ntfy.example:443`); with a new login, remove it.
 Since 1.4 a topic's plan is `alerts` (keys `"1"`…`"5"`, each `{"show": "nothing|notification|popup|both", "timeoutSec": 0 = stays, "sound": "Basso"}`)
 plus `popup` (`level`, `position`, `showCopy`, `showOpen`, optional plugin `card`). A topic written with the 1.3 keys
@@ -326,7 +327,7 @@ NtfyBar needs no Accessibility, Full Disk or other special access.
 
 ## Privacy
 
-- **Local only.** Settings live in `~/Library/Application Support/NtfyBar/` (folder readable only by you, files mode 600): `config.json` (topics, servers and their credentials), `rules.json`, `state.json`, `history.sqlite` and, after a quit with unsent or unsaved work, `drafts.json` (never a password or token you had not saved). A damaged history is kept beside the new one as `history.corrupt-….sqlite`. Messages and drafts are stored **unencrypted** there.
+- **Local only.** Settings live in `~/Library/Application Support/NtfyBar/` (folder readable only by you, files mode 600): `config.json` (topics, servers and their credentials), `rules.json`, `state.json`, `history.sqlite` and, after a quit with unsent or unsaved work, `drafts.json` (never a password or token you had not saved). A bug report you have not sent stays in the app's preferences until you send or clear it. A damaged history is kept beside the new one as `history.corrupt-….sqlite`. Messages and drafts are stored **unencrypted** there.
 - **Topics are passwords.** On a public server anyone who knows a topic name can read and post to it. Use long random names (Settings has a **Random** button), and see the [ntfy docs](https://docs.ntfy.sh/publish/#message-caching) — ntfy.sh keeps messages for up to 12 hours.
 - **Network.** NtfyBar connects to the servers you configure, to plugin marketplaces when you press Refresh or Install, to GitHub for update checks only if you allowed them when asked (or press **Check for Updates…**), to the relay below for the daily usage report, and to the same relay when you send a bug report or feature request.
 - **Usage data (on by default).** See below.

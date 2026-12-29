@@ -6,12 +6,17 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-12-29
+
 ### Added
 - **NtfyBar in Simplified Chinese (简体中文).** The menu, the panel, History, popups, notifications, Settings, the Guide, and the names and settings of the bundled plugins. It follows the language of your Mac, or the one you choose for NtfyBar in System Settings › General › Language & Region › Applications. The translation is made by a machine and not yet checked by a native speaker, so corrections are very welcome on GitHub. ([#35](https://github.com/roypadina/NtfyBar/issues/35), thanks to chaigui)
 - **Discard Edit.** While a topic, a server or a rule in Settings has an unsaved edit, one click drops it and brings the saved values back. Since 1.16.3 such an edit came back after every quit until you saved it or typed the old value again.
 
 ### Changed
 - **Dates and times use the language of the texts around them.** On a Mac set to a language NtfyBar doesn't have, they were in that language between English texts. They are English now, in the format of your region. Nothing changes on English Macs.
+
+### Fixed
+- **A report you have not sent keeps its choices.** "Include app and Mac details", once unticked, was ticked again when the report came back after a quit. The text and the choices are now kept at every edit, so a crash loses nothing either.
 
 ## [1.16.3] - 2026-12-29
 

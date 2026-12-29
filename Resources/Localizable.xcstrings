@@ -194,7 +194,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@，打开指向 %2$@ 的链接。"
+            "value" : "%1$@，目标主机：%2$@。"
           }
         }
       }
@@ -381,7 +381,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自%2$@起，%1$lld 条通知\n直达你的 Mac。🎯"
+            "value" : "自 %2$@起，%1$lld 条通知\n直达你的 Mac。🎯"
           }
         }
       }
@@ -647,7 +647,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "点按铃铛图标查看最近消息，右键点按打开菜单。"
+            "value" : "点按铃铛图标打开最近消息面板，右键点按打开菜单。"
           }
         }
       }
@@ -701,7 +701,19 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "弹窗浮在窗口上方，无需切换焦点即可使用消息自带的按钮。选取“一直显示”后，弹窗会保留到你关闭它。将指针移到小弹窗上或点按即可展开。"
+            "value" : "弹窗出现在窗口上方时不会抢占焦点。你可以直接使用消息自带的按钮。选取“一直显示”后，弹窗会一直保留，直到你将其关闭。将指针移到小弹窗上或点按即可展开。"
+          }
+        }
+      }
+    },
+    "A report you have not sent keeps its choices: once you untick Include app and Mac details, it stays unticked after a quit. The text and the choices are kept at every edit, so a crash loses nothing either." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未发送的报告会保留你的选择：取消勾选“附上 App 和 Mac 信息”后，退出再打开也不会重新勾选。每次编辑都会保存文字和选择，App 崩溃时也不会丢失。"
           }
         }
       }
@@ -1061,7 +1073,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允许这些权限并启用插件（↩）"
+            "value" : "授予上述权限并启用插件（↩）"
           }
         }
       }
@@ -1131,7 +1143,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "离线期间收到的消息也执行以上操作"
+            "value" : "也对离线期间错过的消息执行以上操作"
           }
         }
       }
@@ -1185,7 +1197,17 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在公共服务器上，知道主题名的人都能收发消息。请使用较长的随机主题名，并避免在截屏中露出它。"
+            "value" : "在公共服务器上，任何知道主题名的人都能在该主题中收发消息。请使用较长的随机主题名，不要让主题名出现在截屏中。"
+          }
+        }
+      }
+    },
+    "Applications" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "应用程序"
           }
         }
       }
@@ -2161,7 +2183,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法连接反馈服务器。请检查网络连接后重试，或改在 GitHub 上填写。"
+            "value" : "无法连接反馈服务器。请检查网络连接后重试，或改在 GitHub 上打开报告。"
           }
         }
       }
@@ -2171,7 +2193,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法存储规则。"
+            "value" : "无法保存规则。"
           }
         }
       }
@@ -2181,7 +2203,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法存储服务器。"
+            "value" : "无法保存服务器。"
           }
         }
       }
@@ -2191,7 +2213,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法存储主题。"
+            "value" : "无法保存主题。"
           }
         }
       }
@@ -2337,7 +2359,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已从这台 Mac 删除，服务器仍保留消息"
+            "value" : "仅从这台 Mac 删除了此消息，不影响服务器上的消息"
           }
         }
       }
@@ -2398,6 +2420,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "放弃更改"
+          }
+        }
+      }
+    },
+    "Discard Edit drops an unsaved edit of a topic, a server or a rule." : {
+      "comment" : "Guide page, changed",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "点按“放弃更改”，可放弃主题、服务器或规则中未保存的更改。"
           }
         }
       }
@@ -2607,7 +2641,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "放弃未存储的更改"
+            "value" : "放弃未保存的更改"
           }
         }
       }
@@ -2713,7 +2747,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "输入 HTTP 或 HTTPS URL，不能包含用户名、查询参数或 #fragment。"
+            "value" : "请输入 HTTP 或 HTTPS URL，不能包含用户名、查询参数或以 # 开头的片段。"
           }
         }
       }
@@ -2743,7 +2777,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "输入此地址的登录信息。存储的登录信息仅用于对应的服务器。"
+            "value" : "输入此地址的登录信息。已保存的登录信息仅用于对应的服务器。"
           }
         }
       }
@@ -2813,7 +2847,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "欢迎提出功能建议和提交拉取请求。我会优先处理 Ko-fi 支持者的建议。"
+            "value" : "欢迎提出功能建议和提交拉取请求。我会优先处理 Ko-fi 支持者提交的内容。"
           }
         }
       }
@@ -2925,7 +2959,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "由 %@ 插件提供。显示时长由插件参数决定，提示音在“收到消息时”设置。"
+            "value" : "“%@”插件提供此弹窗并决定显示时长。提示音在“收到消息时”设置。"
           }
         }
       }
@@ -2935,7 +2969,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "来自消息：%@"
+            "value" : "消息自带的按钮，目标主机：%@"
           }
         }
       }
@@ -2955,7 +2989,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "全屏 App 上方"
+            "value" : "普通窗口和全屏 App 上方"
           }
         }
       }
@@ -2985,7 +3019,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "为主题输入显示名称。"
+            "value" : "请填写“名称”。"
           }
         }
       }
@@ -3318,14 +3352,14 @@
         }
       }
     },
-    "In Settings › Topics, click + and give the topic a label, its server and its name, the same one your phone or scripts use. Random makes a name that is hard to guess." : {
+    "In Settings › Topics, click + and give the topic a label, its server and its name, the same one your phone or scripts use. Random makes a name that is hard to guess. In a saved topic, Discard Edit drops an unsaved edit." : {
       "comment" : "Guide page, text",
       "extractionState" : "manual",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在“设置 › 主题”中点按 +，填写“名称”“服务器”和“主题”。“主题”须与手机或脚本中使用的主题名一致。点按“随机生成”可生成难以猜到的主题名。"
+            "value" : "在“设置 › 主题”中点按 +，填写“名称”，选择“服务器”，并在“主题”中输入手机或脚本使用的主题名。点按“随机生成”可生成难以猜到的主题名。编辑已有主题时，点按“放弃更改”可放弃未保存的更改。"
           }
         }
       }
@@ -3455,7 +3489,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "将移除插件的存储数据和权限。你可以从“可用”重新安装。"
+            "value" : "将移除插件已保存的数据和权限。你可以从“可用”重新安装。"
           }
         }
       }
@@ -3727,7 +3761,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "将%@的消息标记为已读"
+            "value" : "标记为已读：%@"
           }
         }
       }
@@ -3747,7 +3781,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "将所有%@标记为已读"
+            "value" : "将%@全部标记为已读"
           }
         }
       }
@@ -3969,7 +4003,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最低、低和默认优先级的消息按主题归入对话流，以气泡显示。高和紧急消息使用细线卡片。弹窗同时出现时，每条占同一面板中的一行。前往“设置 › 通用 › 弹窗样式”可按优先级调整。"
+            "value" : "最低、低和默认优先级的消息按主题归入同一个对话流，以气泡显示。优先级为“高”或“紧急”的消息使用细线卡片。同时出现的弹窗共用一个面板，每条消息占一行。前往“设置 › 通用 › 弹窗样式”可按优先级调整。"
           }
         }
       }
@@ -3981,7 +4015,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最低、低和默认优先级的消息共用一个对话流；高和紧急消息仍单独弹出。前往“设置 › 通用 › 弹窗样式”可按优先级调整，并使用“预览”和“恢复默认设置”。"
+            "value" : "最低、低和默认优先级的消息共用一个对话流；优先级为“高”或“紧急”的消息仍单独弹出。前往“设置 › 通用 › 弹窗样式”可按优先级调整，并使用“预览”和“恢复默认设置”。"
           }
         }
       }
@@ -4265,7 +4299,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "没有条件时，这条规则不会运行。如需对主题的每条消息都执行操作，请前往“主题”设置。"
+            "value" : "未添加条件时，这条规则不会运行。要更改某个主题对每条消息执行的操作，请前往“设置 › 主题”编辑该主题。"
           }
         }
       }
@@ -4345,7 +4379,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无需登录"
+            "value" : "未设置登录信息"
           }
         }
       }
@@ -4445,7 +4479,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "尚未请求"
+            "value" : "尚未决定"
           }
         }
       }
@@ -4475,7 +4509,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "所有消息均已读。"
+            "value" : "将所有主题的消息标记为已读"
           }
         }
       }
@@ -4640,6 +4674,18 @@
         }
       }
     },
+    "NtfyBar in Simplified Chinese" : {
+      "comment" : "Guide page, title",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NtfyBar 简体中文版"
+          }
+        }
+      }
+    },
     "NtfyBar is free, open source and made by one person. Tip the human behind the bell?" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4743,7 +4789,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NtfyBar：自%2$@起，已向你的 Mac 送达 %1$lld 条通知。愿意在 Ko-fi 请我喝杯咖啡吗？选项在 NtfyBar 菜单中。"
+            "value" : "NtfyBar：自 %2$@起，已向你的 Mac 送达 %1$lld 条通知。愿意在 Ko-fi 请我喝杯咖啡吗？选项在 NtfyBar 菜单中。"
           }
         }
       }
@@ -4793,7 +4839,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "异地备份超时"
+            "value" : "异地备份延迟"
           }
         }
       }
@@ -4803,7 +4849,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每天发送一次：App 和 macOS 版本、安装方式、更新设置、已开启的功能、显示通知或打开 App 和“设置”的次数等统计，以及安装了哪些我开发的其他 App。数据附带一个随机 ID，该 ID 不与你或你的 Mac 关联。主题、服务器、消息和规则始终不会发送。关闭此选项会删除该 ID。"
+            "value" : "每天发送一次使用数据，包括 App 和 macOS 的版本、App 的安装方式和更新设置、已开启的功能，以及通知显示次数、NtfyBar 启动次数和打开其“设置”窗口的次数等统计信息。数据还会注明我开发的其他 App 中有哪些已安装，并附带一个与你和你的 Mac 均无关联的随机 ID。绝不发送主题、服务器、消息或规则。关闭此选项会删除该 ID。"
           }
         }
       }
@@ -4843,7 +4889,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "仅限制 NtfyBar 通过规则、插件、“发布”或测试功能发出的消息，以免夜间打扰他人。要减少收到消息时的提醒，可使用“暂停通知”或调整主题设置。时间使用 24 小时制，格式为 HH:MM。"
+            "value" : "仅限制 NtfyBar 通过规则、插件、“发布”或测试功能发出的消息，以免夜间打扰他人。此设置不影响收到的消息。要减少收到消息时的提醒，可使用“暂停通知”或调整主题设置。时间使用 24 小时制，格式为 HH:MM。"
           }
         }
       }
@@ -5053,7 +5099,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "改在 GitHub 上填写"
+            "value" : "改在 GitHub 上打开报告"
           }
         }
       }
@@ -5201,7 +5247,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "第 %1$lld 页，共 %2$lld 页。%3$@。%4$@"
+            "value" : "第 %1$lld 页，共 %2$lld 页。%3$@。%4$@。"
           }
         }
       }
@@ -5451,7 +5497,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "弹窗最多可带三个按钮，每个按钮可向你选定的主题发送各自的回复。"
+            "value" : "弹窗最多可显示三个按钮。点按任一按钮即可向你选定的主题发送相应的回复。"
           }
         }
       }
@@ -5607,7 +5653,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "优先级 1、2、3 将使用“默认”行，优先级 4、5 将使用“紧急”行。点按“存储”才会存储更改。"
+            "value" : "优先级 1、2、3 将使用“默认”行，优先级 4、5 将使用“紧急”行。在你点按“保存”之前，不会保存任何更改。"
           }
         }
       }
@@ -5637,7 +5683,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "出现问题：%@。"
+            "value" : "出现问题：%@"
           }
         }
       }
@@ -5648,18 +5694,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "发布"
-          }
-        }
-      }
-    },
-    "Publish keeps only what did not go out, and unsent messages, settings and reports come back after a quit. A damaged history no longer stops the app, and commands you turn off while they wait don't run. All Release Notes has the rest." : {
-      "comment" : "Guide page, text",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“发布”仅保留未成功发出的内容。退出后重新打开，未发送的消息和报告以及未存储的设置都会恢复。历史记录损坏时仍可启动 App；停用命令后，仍在等待的命令不会再运行。更多详情见“全部发行说明”。"
           }
         }
       }
@@ -5679,7 +5713,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "发布到你订阅的一个主题（受静默时段设置限制）。"
+            "value" : "向你添加的某个主题发布消息（静默时段内，消息优先级有上限）。"
           }
         }
       }
@@ -5759,7 +5793,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "读取触发插件的每条消息的标题、正文、标记和链接，以及该主题的显示名称。插件无法读取设置。NtfyBar 会尽可能隐藏主题名和服务器地址。"
+            "value" : "读取触发插件的每条消息（包括标题、正文、标记和链接）及其所属主题的显示名称。插件无法读取你的设置。NtfyBar 会尽可能隐藏主题名和服务器地址。"
           }
         }
       }
@@ -6283,7 +6317,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "命令通过 /bin/zsh 在你的个人文件夹中运行。消息通过 $NTFY_MESSAGE、$NTFY_TITLE、$NTFY_PRIORITY、$NTFY_TAGS、$NTFY_CLICK、$NTFY_ID、$NTFY_TIME、$NTFY_JSON 及 stdin 传入。消息内容不会直接插入命令。请给变量加引号，例如 \"$NTFY_TITLE\"，并避免将其传给 eval 或 osascript -e。"
+            "value" : "命令通过 /bin/zsh 在你的个人文件夹中运行。消息通过 $NTFY_MESSAGE、$NTFY_TITLE、$NTFY_PRIORITY、$NTFY_TAGS、$NTFY_CLICK、$NTFY_ID、$NTFY_TIME、$NTFY_JSON 及 stdin 传入。消息内容不会直接插入命令。请用双引号将变量括起来，例如 \"$NTFY_TITLE\"。切勿将变量值传给 eval 或 osascript -e。"
           }
         }
       }
@@ -6293,7 +6327,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "存储"
+            "value" : "保存"
           }
         }
       }
@@ -6303,7 +6337,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "存储此规则（↩）"
+            "value" : "保存此规则（↩）"
           }
         }
       }
@@ -6313,7 +6347,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "存储此服务器（↩）"
+            "value" : "保存此服务器（↩）"
           }
         }
       }
@@ -6323,7 +6357,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "存储此主题（↩）"
+            "value" : "保存此主题（↩）"
           }
         }
       }
@@ -6333,7 +6367,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已存储"
+            "value" : "已保存"
           }
         }
       }
@@ -6413,7 +6447,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "全部取消选择"
+            "value" : "取消全选"
           }
         }
       }
@@ -6493,7 +6527,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "立即或定时向你的主题发送消息，每分钟最多 10 条，并受静默时段设置限制。"
+            "value" : "立即或定时向你的主题发送消息，每分钟最多 10 条。静默时段内，消息优先级有上限。"
           }
         }
       }
@@ -6995,7 +7029,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在指南中查看"
+            "value" : "在使用指南中查看"
           }
         }
       }
@@ -7215,7 +7249,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "提示音使用 macOS 的系统声音。显示通知时，若此处未选提示音，仍会播放系统的通知提示音。"
+            "value" : "提示音使用 macOS 的系统声音。若在此处选择“无”，通知仍使用系统默认的提示音设置。"
           }
         }
       }
@@ -7235,7 +7269,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "空格"
+            "value" : "空格键"
           }
         }
       }
@@ -7458,6 +7492,30 @@
         }
       }
     },
+    "The app, this guide and the bundled plugins are now also in Simplified Chinese. NtfyBar follows your Mac's language. To choose one only for NtfyBar, open System Settings › General › Language & Region › Applications." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App、本指南和内置插件现已提供简体中文。NtfyBar 会跟随 Mac 的语言。如需单独为 NtfyBar 选择语言，请打开“系统设置 › 通用 › 语言与地区 › 应用程序”。"
+          }
+        }
+      }
+    },
+    "The bell's menu." : {
+      "comment" : "Guide page, picture",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "铃铛图标的菜单。"
+          }
+        }
+      }
+    },
     "The bell's panel shows the newest messages too." : {
       "comment" : "Guide page, changed",
       "extractionState" : "manual",
@@ -7529,7 +7587,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "反馈服务器未能接收报告。请重试，或改在 GitHub 上填写。"
+            "value" : "反馈服务器未能接收报告。请重试，或改在 GitHub 上打开报告。"
           }
         }
       }
@@ -7592,6 +7650,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "厨房漏水传感器检测到水。"
+          }
+        }
+      }
+    },
+    "The language list for apps, with NtfyBar set to Simplified Chinese." : {
+      "comment" : "Guide page, picture",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App 语言列表，NtfyBar 已设为简体中文。"
           }
         }
       }
@@ -7751,7 +7821,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "对话流 · 按主题排列的气泡"
+            "value" : "对话流 · 按主题分组的聊天气泡"
           }
         }
       }
@@ -7811,7 +7881,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在“收到消息时”设置弹窗时长和提示音。弹窗带有消息自带的按钮，以及“拷贝”和“打开”按钮。"
+            "value" : "在“收到消息时”设置弹窗时长和提示音。除了消息自带的按钮，弹窗还可显示“拷贝”和“打开”按钮。"
           }
         }
       }
@@ -7841,7 +7911,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 Ko-fi 支持过我？留下你的 Ko-fi 用户名，我会优先处理你的建议。"
+            "value" : "在 Ko-fi 支持过我？附上你在 Ko-fi 上的显示名称，我会优先处理你的建议。"
           }
         }
       }
@@ -7911,7 +7981,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前网络提交的报告过多。请稍后再试，或改在 GitHub 上填写。"
+            "value" : "当前网络提交的报告过多。请稍后再试，或改在 GitHub 上打开报告。"
           }
         }
       }
@@ -8319,7 +8389,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请使用 24 小时制，格式为 HH:MM，例如 20:00。设置尚未存储。"
+            "value" : "请使用 24 小时制，格式为 HH:MM，例如 20:00。设置尚未保存。"
           }
         }
       }
@@ -9243,7 +9313,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "全屏 App 上方"
+            "value" : "普通窗口和全屏 App 上方"
           }
         }
       }
@@ -9293,7 +9363,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "permissionReasons 必须提供 %@ 的权限理由（最多 120 个字符）"
+            "value" : "必须在 permissionReasons 中说明申请 %@ 权限的理由（最多 120 个字符）"
           }
         }
       }
@@ -9377,7 +9447,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "插件功能的 id 必须以 %@ 开头。"
+            "value" : "插件功能的 id 必须以“%@.”开头。"
           }
         }
       }
@@ -9710,6 +9780,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "包含“%@”的未读消息"
+          }
+        }
+      }
+    },
+    "unread.chip" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Unread"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "条未读"
           }
         }
       }

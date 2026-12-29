@@ -36,9 +36,9 @@ enum GuideApp {
                   title: "NtfyBar lives in the menu bar",
                   text: "Click the bell to see your recent messages, with Copy, Mark Read and more on each. Right-click or Control-click it for the menu, which also has this guide. The number next to the bell counts unread messages.",
                   picture: "The bell's panel with two unread messages and a read one, each with its actions.", art: .recentPanel),
-        GuidePage(tour: "topics", introduced: "1.10.0",
+        GuidePage(tour: "topics", introduced: "1.10.0", updated: "1.17.0", changed: "Discard Edit drops an unsaved edit of a topic, a server or a rule.",
                   title: "Add the topics you follow",
-                  text: "In Settings › Topics, click + and give the topic a label, its server and its name, the same one your phone or scripts use. Random makes a name that is hard to guess.",
+                  text: "In Settings › Topics, click + and give the topic a label, its server and its name, the same one your phone or scripts use. Random makes a name that is hard to guess. In a saved topic, Discard Edit drops an unsaved edit.",
                   picture: "Settings, Topics: a Builds topic with its label, server and topic name.", art: .topics),
         GuidePage(tour: "plan", introduced: "1.10.0",
                   title: "Choose what each message does",
@@ -89,15 +89,19 @@ enum GuideApp {
                   title: "Recent messages, one click away",
                   text: "Click the bell for your newest messages. Copy one, mark it read, mute its topic or delete it from its card, or click it to read it all. Settings › General chooses the topics listed. The menu is now a right click on the bell.",
                   picture: "The bell's panel with two unread messages and a read one, each with its actions.", art: .recentPanel, guide: "menu-bar"),
-        GuidePage(news: "fixes", introduced: "1.15.1", updated: "1.16.3", changed: "Lists the fixes in this update",
+        GuidePage(news: "languages", introduced: "1.17.0",
+                  title: "NtfyBar in Simplified Chinese",
+                  text: "The app, this guide and the bundled plugins are now also in Simplified Chinese. NtfyBar follows your Mac's language. To choose one only for NtfyBar, open System Settings › General › Language & Region › Applications.",
+                  picture: "The language list for apps, with NtfyBar set to Simplified Chinese.", art: .language),
+        GuidePage(news: "fixes", introduced: "1.15.1", updated: "1.17.0", changed: "Lists the fixes in this update",
                   title: "Fixes in this update",
-                  text: "Publish keeps only what did not go out, and unsent messages, settings and reports come back after a quit. A damaged history no longer stops the app, and commands you turn off while they wait don't run. All Release Notes has the rest.",
-                  picture: "The History window with three messages from the Home, Builds and Alerts topics.", art: .history)
+                  text: "A report you have not sent keeps its choices: once you untick Include app and Mac details, it stays unticked after a quit. The text and the choices are kept at every edit, so a crash loses nothing either.",
+                  picture: "The bell's menu.", art: .menuBar)
     ]
 }
 
 /// One picture per page; a What's New page adds its case here and its view in `GuidePicture`.
-enum GuideArt: CaseIterable { case menuBar, recentPanel, topics, plan, popup, shortcuts, plugins, history, styles, styleCases, groupBlock }
+enum GuideArt: CaseIterable { case menuBar, recentPanel, topics, plan, popup, shortcuts, plugins, history, styles, styleCases, groupBlock, language }
 
 /// One page's picture: NtfyBar's own views (popup, History row, sidebar row, pill) with made-up, fixed data, or a
 /// drawn copy of a menu or form with the app's real labels. Never the user's config, inert, fits 512 × 250.
@@ -117,6 +121,7 @@ struct GuidePicture: View {
         case .styles: styles
         case .styleCases: styleCases
         case .groupBlock: groupBlock
+        case .language: language
         }
     }
 
@@ -184,7 +189,7 @@ struct GuidePicture: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 PDChip(localized("All"), chosen: true)
-                PDChip(localized("Unread"), count: 2, chosen: false)
+                PDChip(RecentPanelView.unreadChip, count: 2, chosen: false)
                 Spacer()
                 PDChip(localized("All Topics"), chosen: false, chevron: true)
             }
@@ -268,6 +273,19 @@ struct GuidePicture: View {
             formRow(localized("Sound")) { popUp("Basso") }
         }
         .font(.callout)
+        .frame(width: 440)
+        .background(.background, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+    }
+
+    private var language: some View {
+        form(spacing: 8) {
+            Text("Applications").font(.headline)
+            HStack(spacing: 8) {
+                Image(nsImage: PDApp.icon ?? NSApp.applicationIconImage).resizable().frame(width: 28, height: 28)
+                formRow("NtfyBar") { popUp("简体中文") }
+            }
+        }
         .frame(width: 440)
         .background(.background, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
@@ -409,7 +427,7 @@ struct GuidePicture: View {
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
                 Spacer()
             }
-            plugin(localized("Reply Buttons"), localized("Popup with up to three buttons; each sends its own reply to a topic you choose."), localized("Asks for: \("ui, publish")"))
+            plugin(localized("Reply Buttons"), localized("Popup with up to three buttons; each sends its own reply to a topic you choose."), localized("Asks for: \(["ui", "publish"].joined(separator: localized(", ")))"))
             plugin(localizedPlugin("Repeat & Burst"), localized("Conditions on a topic's recent history."), localized("Asks for: \("history.read")"), bundled: true)
         }
         .frame(width: 460)

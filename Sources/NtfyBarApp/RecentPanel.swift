@@ -278,7 +278,7 @@ struct RecentPanelView: View {
             HStack(spacing: PDSpace.gap) {
                 let shown = engine.panelUnread.filter { list.filter.topicId == nil || $0.topicId == list.filter.topicId }.reduce(0) { $0 + $1.count }
                 chip(localized("All"), chosen: !list.filter.unreadOnly, tip: localized("Show read and unread messages")) { list.filter.unreadOnly = false }
-                chip(localized("Unread"), count: shown, chosen: list.filter.unreadOnly, tip: localized("Show unread messages only")) { list.filter.unreadOnly = true }
+                chip(Self.unreadChip, count: shown, chosen: list.filter.unreadOnly, tip: localized("Show unread messages only")) { list.filter.unreadOnly = true }
                 Spacer(minLength: 4)
                 PDMenuButton(menu: topicMenu) { PDChip(topicName.map(Self.short) ?? localized("All Topics"), chosen: topicName != nil, chevron: true) }
                     .pdTip(localized("Show one topic, or all")).accessibilityLabel("Topic").accessibilityValue(topicName ?? localized("All Topics"))
@@ -296,6 +296,9 @@ struct RecentPanelView: View {
         let words = RecentList.words(HistoryFilter(topicId: list.filter.topicId, unreadOnly: true, text: list.filter.text), topic: topicName)
         return localized("Mark all \(words) read")
     }
+
+    /// After its number: "2 Unread". Its own entry, because Chinese puts a measure word between the two.
+    static var unreadChip: String { String(localized: "unread.chip", defaultValue: "Unread", bundle: Texts.bundle) }
 
     private func chip(_ title: String, count: Int? = nil, chosen: Bool, tip: String, choose: @escaping () -> Void) -> some View {
         Button(action: choose) { PDChip(title, count: count, chosen: chosen) }.buttonStyle(.plain).pdTip(tip)
