@@ -6,6 +6,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.16.3] - 2026-12-29
+
 ### Fixed
 - **A damaged message history no longer keeps NtfyBar from starting.** It starts a new history, keeps the damaged file in its folder and tells you its name.
 - **Send again sends only the rest.** When a part of what you publish went out, just what is missing stays in the window. What you type or add while a send runs stays too.

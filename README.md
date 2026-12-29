@@ -147,7 +147,8 @@ Removing a rule or a server, or uninstalling a plugin, asks first.
   copied: copied files (one message each, up to 20), else a copied picture as `clip.png`, else the text.
 - **Publish…** opens a window: topic, title, extra tags, priority, a message and files (**Add…** or
   drop them from Finder onto the window, not the Message box). The message goes first, then each file as its own message. If a send fails midway, the status
-  says how many went out; sending again repeats those.
+  says how many went out, and what is missing stays in the window: sending again sends only the rest. A message you
+  have not sent is back after a quit or an update.
 - Text up to 4,000 bytes is a normal message, and up to 2,000 bytes it also gets a **Copy** button in
   the ntfy phone app. Longer text is sent byte-exact as the file `clip.txt`. Files over 100 MB are
   refused before upload.

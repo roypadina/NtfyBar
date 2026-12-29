@@ -27,7 +27,7 @@ enum GuideApp {
     }
 
     /// A release with Added/Changed entries that deliberately gets no What's New page: set to that version.
-    static let reviewedFor = "1.16.2"
+    static let reviewedFor = "1.16.3"
     /// A release whose fixes nobody can notice leaves the fixes page alone: set to that version.
     static let fixesReviewedFor = "1.16.1"
 
@@ -89,10 +89,10 @@ enum GuideApp {
                   title: "Recent messages, one click away",
                   text: "Click the bell for your newest messages. Copy one, mark it read, mute its topic or delete it from its card, or click it to read it all. Settings › General chooses the topics listed. The menu is now a right click on the bell.",
                   picture: "The bell's panel with two unread messages and a read one, each with its actions.", art: .recentPanel, guide: "menu-bar"),
-        GuidePage(news: "fixes", introduced: "1.15.1", updated: "1.16.2", changed: "Lists the fixes in this update",
+        GuidePage(news: "fixes", introduced: "1.15.1", updated: "1.16.3", changed: "Lists the fixes in this update",
                   title: "Fixes in this update",
-                  text: "A saved login is only used for the server it was saved for: change the address and Settings asks for it again. Save keeps changes made elsewhere, quitting finishes messages under way, and cleared messages stay cleared.",
-                  picture: "A group of four messages: three high rows closed and an urgent row open with its buttons.", art: .groupBlock)
+                  text: "Publish keeps only what did not go out, and unsent messages, settings and reports come back after a quit. A damaged history no longer stops the app, and commands you turn off while they wait don't run. All Release Notes has the rest.",
+                  picture: "The History window with three messages from the Home, Builds and Alerts topics.", art: .history)
     ]
 }
 
