@@ -107,14 +107,55 @@ final class SettingsEdits {
         self[keyPath: selection] = self[keyPath: selection] ?? ids.first { $0 == before[selection] } ?? ids.first
     }
 
-    /// The edit of the one item that is open: another item starts a new one.
-    final class Kept<Edit> {
+    @MainActor protocol KeptEdit: AnyObject {
+        associatedtype Item: Codable & Equatable
+        var base: Item { get }
+        var isClean: Bool { get }
+        func follow(_ item: Item)
+    }
+
+    /// A clean editor follows the stored item; a draft with edits keeps its original base.
+    @MainActor final class Kept<Edit: KeptEdit> {
         private var id: UUID?, edit: Edit?
+        private var pending: Edit.Item?
+
         func callAsFunction(_ id: UUID, _ make: () -> Edit) -> Edit {
-            if self.id == id, let edit { return edit }
+            if self.id == id, let edit {
+                guard edit.isClean else { pending = nil; return edit }
+                let current = make().base
+                if edit.base == current {
+                    pending = nil
+                } else if pending != current {
+                    pending = current
+                    // Apply after SwiftUI finishes evaluating the page.
+                    Task { [weak self, weak edit] in
+                        guard let self, let edit, self.edit === edit, pending == current else { return }
+                        pending = nil
+                        if edit.isClean { edit.follow(current) }
+                    }
+                }
+                return edit
+            }
             let new = make()
+            pending = nil
             (self.id, edit) = (id, new)
             return new
+        }
+
+        static func merge(_ draft: Edit.Item, basedOn base: Edit.Item, into present: Edit.Item) throws -> Edit.Item {
+            func fields(_ item: Edit.Item) throws -> [String: Any] {
+                let data = try ConfigStore.encoder.encode(item)
+                return try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+            }
+            func encoded(_ value: Any?) throws -> Data? {
+                try value.map { try JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys, .fragmentsAllowed]) }
+            }
+            let old = try fields(base), edited = try fields(draft)
+            var merged = try fields(present)
+            for key in Set(old.keys).union(edited.keys) where try encoded(old[key]) != encoded(edited[key]) {
+                merged[key] = edited[key]
+            }
+            return try ConfigStore.decoder.decode(Edit.Item.self, from: JSONSerialization.data(withJSONObject: merged))
         }
     }
 }

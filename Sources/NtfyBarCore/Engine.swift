@@ -63,21 +63,30 @@ public final class Engine {
                 now: @escaping @Sendable () -> Date = { Date() }) throws {
         try store.ensureDirectory()
         self.store = store
-        self.config = store.loadConfig()
+        let configData = try? Data(contentsOf: store.configURL)
+        let rulesData = try? Data(contentsOf: store.rulesURL)
+        let loadedConfig = configData.flatMap { store.load(Config.self, from: store.configURL, data: $0) }
+        self.config = loadedConfig ?? Config()
         self.state = store.loadState()
         self.history = try HistoryStore(url: store.historyURL)
-        self.rules = store.loadRules()
+        self.rules = rulesData.flatMap { store.load(RulesFile.self, from: store.rulesURL, data: $0) } ?? RulesFile()
         self.dispatcher = dispatcher
         self.publisher = Publisher(session: session)
         self.session = session
         self.timing = timing
         self.catchUpDebounce = catchUpDebounce
         self.now = now
+        lastConfigData = configData
+        lastRulesData = rulesData
         dispatcher.rules.rules = rules.rules
         plugins = PluginManager(bundledDirectory: bundledPlugins, installedDirectory: store.pluginsDirectory, appVersion: appVersion,
                                 registry: dispatcher.rules.registry, host: self)
         reloadPlugins()
-        if config.schemaVersion < 2 { migrateToV2() }
+        if config.schemaVersion < 2 {
+            migrateToV2()
+        } else if let configData, let loadedConfig {
+            lastConfigData = (try? store.recordLoginOrigins(in: configData, config: loadedConfig)) ?? configData
+        }
         refreshCounters()
     }
 
@@ -188,24 +197,23 @@ public final class Engine {
 
     // MARK: config
 
-    public func update(_ change: (inout Config) -> Void) throws {
+    public func update(_ change: (inout Config) throws -> Void) throws {
+        try reloadIfChangedOnDisk(beforeSaving: store.configURL)
+        let previous = lastConfigData
         var c = config
-        change(&c)
-        try store.saveConfig(c)
+        try change(&c)
+        lastConfigData = try store.saveSnapshot(c, to: store.configURL, replacing: previous)
         config = c
-        lastConfigData = try? Data(contentsOf: store.configURL)
         applyStreams()
     }
 
     /// Checks config.json and rules.json every `interval` seconds and applies edits made outside the
     /// app (a text editor, a script, an agent) without a restart.
     public func startWatchingFiles(interval: Double = 2) {
-        lastConfigData = try? Data(contentsOf: store.configURL)
-        lastRulesData = try? Data(contentsOf: store.rulesURL)
         watchTask?.cancel()
         watchTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(interval))
+                do { try await Task.sleep(for: .seconds(interval)) } catch { return }
                 self?.reloadIfChangedOnDisk()
             }
         }
@@ -214,49 +222,73 @@ public final class Engine {
     /// Applies a changed config.json / rules.json. A file that doesn't parse (half-written, a typo)
     /// is ignored and the running settings stay — it is never replaced by defaults or moved aside.
     public func reloadIfChangedOnDisk() {
-        var changed = false
-        if let data = try? Data(contentsOf: store.configURL), data != lastConfigData {
-            if let c = try? ConfigStore.decoder.decode(Config.self, from: data) {
+        try? reloadIfChangedOnDisk(beforeSaving: nil)
+    }
+
+    private func reloadIfChangedOnDisk(beforeSaving: URL?, force: Bool = false) throws {
+        var changed = force
+        defer {
+            if changed {
+                reloadPlugins()
+                applyStreams()
+            }
+        }
+        if let (data, c) = try readFile(Config.self, at: store.configURL, lastData: lastConfigData, beforeSaving: beforeSaving, force: force) {
+            lastConfigData = data
+            if let data, let c {
+                lastConfigData = (try? store.recordLoginOrigins(in: data, config: c)) ?? data
                 config = c
                 changed = true
                 Log.config.info("config.json changed on disk; applied")
-            } else {
-                Log.config.error("config.json changed on disk but isn't valid JSON; keeping the current settings")
             }
-            lastConfigData = data
         }
-        if let data = try? Data(contentsOf: store.rulesURL), data != lastRulesData {
-            if let r = try? ConfigStore.decoder.decode(RulesFile.self, from: data) {
+        if let (data, r) = try readFile(RulesFile.self, at: store.rulesURL, lastData: lastRulesData, beforeSaving: beforeSaving, force: force) {
+            lastRulesData = data
+            if let r {
                 rules = r
                 dispatcher.rules.rules = r.rules
                 changed = true
                 Log.config.info("rules.json changed on disk; applied")
-            } else {
-                Log.config.error("rules.json changed on disk but isn't valid JSON; keeping the current rules")
             }
-            lastRulesData = data
         }
-        guard changed else { return }
-        reloadPlugins()
-        applyStreams()
     }
 
-    public func updateRules(_ change: (inout [Rule]) -> Void) throws {
+    private func readFile<T: Decodable>(_ type: T.Type, at url: URL, lastData: Data?, beforeSaving: URL?, force: Bool) throws -> (Data?, T?)? {
+        let saving = beforeSaving == url
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            if saving, (error as NSError).code != NSFileReadNoSuchFileError {
+                try store.copyCorruptFile(at: url, data: nil)
+            }
+            return saving ? (nil, nil) : nil
+        }
+        let changed = force || data != lastData
+        guard changed || saving else { return nil }
+        do {
+            let value = try ConfigStore.decoder.decode(type, from: data)
+            return (data, changed ? value : nil)
+        } catch {
+            if saving { try store.copyCorruptFile(at: url, data: data) }
+            if changed { Log.config.error("unreadable \(url.lastPathComponent, privacy: .public); keeping the running settings") }
+            return (data, nil)
+        }
+    }
+
+    public func updateRules(_ change: (inout [Rule]) throws -> Void) throws {
+        try reloadIfChangedOnDisk(beforeSaving: store.rulesURL)
+        let previous = lastRulesData
         var r = rules
-        change(&r.rules)
-        try store.saveRules(r)
+        try change(&r.rules)
+        lastRulesData = try store.saveSnapshot(r, to: store.rulesURL, replacing: previous)
         rules = r
-        lastRulesData = try? Data(contentsOf: store.rulesURL)
         dispatcher.rules.rules = r.rules
     }
 
     /// After "Edit config file…" / "Edit rules file…": re-read both files from disk.
     public func reloadFromDisk() {
-        config = store.loadConfig()
-        rules = store.loadRules()
-        dispatcher.rules.rules = rules.rules
-        reloadPlugins()
-        applyStreams()
+        try? reloadIfChangedOnDisk(beforeSaving: nil, force: true)
     }
 
     // MARK: plugins
@@ -536,13 +568,14 @@ public final class Engine {
             streamStates[id] = nil
         }
         for (serverId, w) in wanted {
-            let signature = ([w.server.url, w.server.auth.headerValue ?? ""]
+            let header = w.server.authorizationHeader()
+            let signature = ([w.server.url, header ?? ""]
                 + w.topics.map { "\($0.key)=\($0.value)" }.sorted()).joined(separator: "\n")
             if signatures[serverId] == signature { continue }
             streams[serverId]?.stop()
             guard let base = w.server.baseURL else { continue }
             let stream = NtfyStream(
-                serverId: serverId, baseURL: base, authHeader: w.server.auth.headerValue, topics: w.topics,
+                serverId: serverId, baseURL: base, authHeader: header, topics: w.topics,
                 lastEventTime: streams[serverId]?.lastEventTime ?? state.lastEventTime[serverId.uuidString], liveWindow: liveWindow, session: session, timing: timing, now: now,
                 onMessage: { [weak self] in self?.receive($0, serverId: serverId) },
                 onState: { [weak self] in self?.streamStates[serverId] = $0 })

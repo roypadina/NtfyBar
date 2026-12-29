@@ -70,20 +70,73 @@ public struct ConfigStore: Sendable {
     /// Missing file → nil. Unparseable file → moved aside (never silently overwritten) and nil.
     public func load<T: Decodable>(_ type: T.Type, from url: URL) -> T? {
         guard let data = try? Data(contentsOf: url) else { return nil }
+        return load(type, from: url, data: data)
+    }
+
+    func load<T: Decodable>(_ type: T.Type, from url: URL, data: Data) -> T? {
         do {
             return try Self.decoder.decode(T.self, from: data)
         } catch {
-            let aside = url.deletingPathExtension()
-                .appendingPathExtension("corrupt-\(Int(Date().timeIntervalSince1970)).json")
-            try? FileManager.default.moveItem(at: url, to: aside)
-            Log.config.error("unreadable \(url.lastPathComponent, privacy: .public), moved aside: \(error.localizedDescription, privacy: .public)")
+            if (try? Data(contentsOf: url)) == data {
+                try? FileManager.default.moveItem(at: url, to: corruptURL(url))
+            }
+            Log.config.error("unreadable \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
             return nil
         }
     }
 
+    private func corruptURL(_ url: URL) -> URL {
+        let base = url.deletingPathExtension()
+        let stamp = "corrupt-\(Int(Date().timeIntervalSince1970))"
+        var aside = base.appendingPathExtension("\(stamp).json")
+        var number = 1
+        while FileManager.default.fileExists(atPath: aside.path) {
+            aside = base.appendingPathExtension("\(stamp)-\(number).json")
+            number += 1
+        }
+        return aside
+    }
+
+    func copyCorruptFile(at url: URL, data: Data?) throws {
+        let aside = corruptURL(url)
+        if let data {
+            try data.write(to: aside, options: .withoutOverwriting)
+        } else {
+            try FileManager.default.copyItem(at: url, to: aside)
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: aside.path)
+    }
+
+    /// Record old files' login origins before an address can be edited on disk.
+    func recordLoginOrigins(in data: Data, config: Config) throws -> Data {
+        guard config.servers.contains(where: { $0.auth != .none }),
+              var object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              var servers = object["servers"] as? [[String: Any]] else { return data }
+        let legacy = servers.indices.filter { servers[$0]["loginFor"] == nil && config.servers[$0].auth != .none }
+        guard !legacy.isEmpty else { return data }
+        for i in legacy { servers[i]["loginFor"] = config.servers[i].loginFor.map { $0 as Any } ?? NSNull() }
+        object["servers"] = servers
+        let updated = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        guard try Data(contentsOf: configURL) == data else { return data }
+        try write(updated, to: configURL)
+        return updated
+    }
+
     public func save<T: Encodable>(_ value: T, to url: URL) throws {
-        try ensureDirectory()
+        try write(Self.encoder.encode(value), to: url)
+    }
+
+    func saveSnapshot<T: Encodable>(_ value: T, to url: URL, replacing previous: Data?) throws -> Data {
         let data = try Self.encoder.encode(value)
+        guard (try? Data(contentsOf: url)) == previous else {
+            throw CocoaError(.fileWriteFileExists, userInfo: [NSURLErrorKey: url])
+        }
+        try write(data, to: url)
+        return data
+    }
+
+    private func write(_ data: Data, to url: URL) throws {
+        try ensureDirectory()
         try data.write(to: url, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }

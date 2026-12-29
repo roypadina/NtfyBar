@@ -54,7 +54,17 @@ public struct Rule: Codable, Equatable, Sendable, Identifiable {
         id = c.value(.id, UUID())
         name = c.value(.name, "Untitled rule")
         enabled = c.value(.enabled, true)
-        topicIds = c.value(.topicIds, [])
+        if c.contains(.topicIds) {
+            if let values = try? c.decode([JSONValue].self, forKey: .topicIds) {
+                topicIds = values.compactMap {
+                    guard case let .string(text) = $0 else { return nil }
+                    return UUID(uuidString: text)
+                }
+                if !values.isEmpty && topicIds.isEmpty { enabled = false }
+            } else {
+                enabled = false
+            }
+        }
         matchMode = c.value(.matchMode, .all)
         conditions = c.value(.conditions, [])
         actions = c.value(.actions, [])
@@ -85,7 +95,7 @@ public struct RulesFile: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = c.value(.schemaVersion, 1)
-        rules = c.value(.rules, [])
+        rules = try c.decodeIfPresent([Rule].self, forKey: .rules) ?? []
     }
 }
 

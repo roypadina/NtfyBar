@@ -95,8 +95,9 @@ private func rulesTouching(_ topicId: UUID, _ engine: Engine) -> [Rule] {
 
 /// A topic being edited: nothing is stored before Save.
 @MainActor @Observable
-final class TopicEdit {
+final class TopicEdit: SettingsEdits.KeptEdit {
     let isNew: Bool
+    private(set) var base: TopicConfig
     var draft: TopicConfig
     var mode: TopicConfig.PlanShape
     var commandOn: Bool
@@ -105,8 +106,18 @@ final class TopicEdit {
     var busy = ""
     var done = ""
 
+    var isClean: Bool { draft == base && mode == base.planShape && commandOn == (base.command != nil) }
+
     init(_ topic: TopicConfig, isNew: Bool = false) {
-        (self.isNew, draft, mode, commandOn) = (isNew, topic, topic.planShape, topic.command != nil)
+        (self.isNew, base, draft, mode, commandOn) = (isNew, topic, topic, topic.planShape, topic.command != nil)
+    }
+
+    func follow(_ topic: TopicConfig) {
+        (base, draft, mode, commandOn) = (topic, topic, topic.planShape, topic.command != nil)
+    }
+
+    struct ValidationError: Error {
+        let message: String
     }
 
     func say(problem: String = "", busy: String = "", done: String = "") { (self.problem, self.busy, self.done) = (problem, busy, done) }
@@ -398,41 +409,52 @@ struct TopicEditor: View {
     }
 
     private func save() {
-        edit.draft.topic = draft.topic.trimmingCharacters(in: .whitespacesAndNewlines)
-        edit.draft.label = draft.label.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard TopicConfig.isValidTopicName(draft.topic) else {
-            edit.say(problem: "Topic: 1–64 letters, digits, - or _.")
+        func normalized(_ draft: TopicConfig) -> TopicConfig {
+            var topic = draft
+            topic.topic = topic.topic.trimmingCharacters(in: .whitespacesAndNewlines)
+            topic.label = topic.label.trimmingCharacters(in: .whitespacesAndNewlines)
+            if topic.command?.command.trimmingCharacters(in: .whitespaces).isEmpty == true { topic.command = nil }
+            topic.runLatestCommand = topic.runLatestCommand?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if topic.runLatestCommand?.isEmpty == true { topic.runLatestCommand = nil }
+            for (key, band) in topic.alerts {
+                topic.alerts[key]?.timeoutSec = max(0, band.timeoutSec)
+                if band.sound?.isEmpty == true { topic.alerts[key]?.sound = nil }
+            }
+            return topic
+        }
+        var topic = normalized(draft)
+        do {
+            try engine.update { c in
+                let index = c.topics.firstIndex { $0.id == topic.id }
+                if let index {
+                    let present = c.topics[index]
+                    topic = try SettingsEdits.Kept<TopicEdit>.merge(topic, basedOn: normalized(edit.base), into: present)
+                    (topic.mutedUntil, topic.inPanel) = (present.mutedUntil, present.inPanel)
+                }
+                guard TopicConfig.isValidTopicName(topic.topic) else { throw TopicEdit.ValidationError(message: "Topic: 1–64 letters, digits, - or _.") }
+                guard !topic.label.isEmpty else { throw TopicEdit.ValidationError(message: "Give the topic a label.") }
+                guard !c.topics.contains(where: { $0.id != topic.id && $0.serverId == topic.serverId && $0.topic == topic.topic }) else {
+                    throw TopicEdit.ValidationError(message: "You already subscribe to this topic on this server.")
+                }
+                var check = c
+                check.topics.removeAll { $0.id == topic.id }
+                check.topics.append(topic)
+                let plan = HotkeyPlan(config: check)
+                if let problem = HotkeyAction.allCases.compactMap({ plan.problems[HotkeySlot(topicId: topic.id, action: $0)] }).first {
+                    throw TopicEdit.ValidationError(message: problem)
+                }
+                if let index { c.topics[index] = topic } else { c.topics.append(topic) }
+            }
+        } catch let error as TopicEdit.ValidationError {
+            edit.say(problem: error.message)
+            return
+        } catch {
+            edit.say(problem: "Couldn't save the topic.")
             return
         }
-        guard !draft.label.isEmpty else {
-            edit.say(problem: "Give the topic a label.")
-            return
-        }
-        let t = draft
-        guard !engine.config.topics.contains(where: { $0.id != t.id && $0.serverId == t.serverId && $0.topic == t.topic }) else {
-            edit.say(problem: "You already subscribe to this topic on this server.")
-            return
-        }
-        if t.command?.command.trimmingCharacters(in: .whitespaces).isEmpty == true { edit.draft.command = nil }
-        edit.draft.runLatestCommand = draft.runLatestCommand?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if draft.runLatestCommand?.isEmpty == true { edit.draft.runLatestCommand = nil }
-        let plan = draftHotkeyPlan
-        if let problem = HotkeyAction.allCases.compactMap({ plan.problems[HotkeySlot(topicId: t.id, action: $0)] }).first {
-            edit.say(problem: problem)
-            return
-        }
-        for (k, b) in draft.alerts {
-            edit.draft.alerts[k]?.timeoutSec = max(0, b.timeoutSec)
-            if b.sound?.isEmpty == true { edit.draft.alerts[k]?.sound = nil }
-        }
-        let topic = draft
-        try? engine.update { c in
-            if let i = c.topics.firstIndex(where: { $0.id == topic.id }) {
-                let now = c.topics[i]
-                c.topics[i] = topic
-                (c.topics[i].mutedUntil, c.topics[i].inPanel) = (now.mutedUntil, now.inPanel)  // changed elsewhere (the bell's panel, General) while this was open
-            } else { c.topics.append(topic) }
-        }
+        let custom = edit.mode == .custom
+        edit.follow(topic)
+        if custom { edit.mode = .custom }  // the table stays open, also when its rows are alike
         edit.say(done: "Saved")
         onDone(topic.id)
     }

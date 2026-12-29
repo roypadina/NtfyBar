@@ -90,6 +90,29 @@ struct ConfigTests {
         #expect(ConfigStore.defaultDirectory().path == "/tmp/ntfybar-env-test")
     }
 
+    @Test(arguments: [#""#, #""url":null,"#, #""url":7,"#]) func anEntryWithoutAnAddressConnectsNowhere(url: String) throws {
+        let json = #"{\#(url)"auth":{"type":"token","token":"tk_example"}}"#
+        let server = try ConfigStore.decoder.decode(ServerConfig.self, from: Data(json.utf8))
+        #expect(server.baseURL == nil)
+        #expect(server.authorizationHeader() == nil)
+    }
+
+    @Test func loginOriginRoundTripsForIPv6() throws {
+        let server = ServerConfig(url: "http://[::1]:8080", auth: .token("tk_example"))
+        let restored = try ConfigStore.decoder.decode(ServerConfig.self, from: ConfigStore.encoder.encode(server))
+        #expect(restored == server)
+        #expect(restored.authorizationHeader(for: URL(string: "http://[::1]:8080/file")!) == "Bearer tk_example")
+    }
+
+    @Test func unboundLoginStaysUnboundWhenAnInvalidAddressIsCorrected() throws {
+        let server = ServerConfig(url: "invalid", auth: .token("tk_example"))
+        let json = String(decoding: try ConfigStore.encoder.encode(server), as: UTF8.self)
+            .replacingOccurrences(of: #""invalid""#, with: #""https://settings.example""#)
+        let corrected = try ConfigStore.decoder.decode(ServerConfig.self, from: Data(json.utf8))
+        #expect(corrected.needsSignIn)
+        #expect(corrected.authorizationHeader() == nil)
+    }
+
     @Test func pause() {
         var c = Config()
         let now = Date()

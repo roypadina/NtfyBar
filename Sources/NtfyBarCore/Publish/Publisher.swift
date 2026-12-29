@@ -170,7 +170,7 @@ public struct Publisher: Sendable {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: Self.body(req, topic: topic, priority: priority))
         }
-        if let auth = server.auth.headerValue { request.setValue(auth, forHTTPHeaderField: "Authorization") }
+        if let auth = server.authorizationHeader(for: request.url) { request.setValue(auth, forHTTPHeaderField: "Authorization") }
         let (data, response): (Data, URLResponse)
         do {
             (data, response) = try await session.data(for: request, delegate: NoRedirect.shared)

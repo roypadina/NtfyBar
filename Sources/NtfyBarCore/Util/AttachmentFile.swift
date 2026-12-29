@@ -35,17 +35,12 @@ public enum AttachmentFile {
 
     /// Authorization header only when scheme + host + port equal the server's base URL.
     public static func authHeader(for url: URL, server: ServerConfig?) -> String? {
-        guard let base = server?.baseURL, let value = server?.auth.headerValue, sameOrigin(url, base) else { return nil }
-        return value
+        server?.authorizationHeader(for: url)
     }
 
     static func sameOrigin(_ a: URL, _ b: URL) -> Bool {
-        func origin(_ u: URL) -> String? {
-            guard let s = u.scheme?.lowercased(), let h = u.host?.lowercased() else { return nil }
-            return "\(s)://\(h):\(u.port ?? (s == "https" ? 443 : 80))"
-        }
-        guard let x = origin(a) else { return false }
-        return x == origin(b)
+        guard let origin = ServerConfig.origin(of: a) else { return false }
+        return origin == ServerConfig.origin(of: b)
     }
 
     /// One path component, no `..`, no leading dots, never empty.

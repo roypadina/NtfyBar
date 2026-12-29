@@ -1,7 +1,6 @@
 import Foundation
 
-// Every struct here decodes tolerantly: each field falls back to its default on its own, so an old,
-// partial or hand-edited config.json never wipes the whole config (MeetAlert Store.Config pattern).
+// Fields decode tolerantly unless falling back would discard settings or broaden their scope.
 extension KeyedDecodingContainer {
     func value<T: Decodable>(_ key: Key, _ fallback: T) -> T {
         (try? decodeIfPresent(T.self, forKey: key)) ?? fallback
@@ -52,21 +51,54 @@ public enum ServerAuth: Codable, Equatable, Sendable {
 public struct ServerConfig: Codable, Equatable, Identifiable, Sendable {
     public var id: UUID
     public var url: String
-    public var auth: ServerAuth
+    public var auth: ServerAuth {
+        didSet { loginFor = auth == .none ? nil : origin }
+    }
+    public private(set) var loginFor: String?
 
     public init(id: UUID = UUID(), url: String, auth: ServerAuth = .none) {
         self.id = id
         self.url = url
         self.auth = auth
+        loginFor = auth == .none ? nil : origin
     }
 
-    private enum CodingKeys: String, CodingKey { case id, url, auth }
+    private enum CodingKeys: String, CodingKey { case id, url, auth, loginFor }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = c.value(.id, UUID())
-        url = c.value(.url, "https://ntfy.sh")
+        url = c.value(.url, "")  // no address: connect nowhere, never to a default one
         auth = c.value(.auth, .none)
+        if auth != .none {
+            loginFor = c.contains(.loginFor)
+                ? (try? c.decode(String.self, forKey: .loginFor)).flatMap(Self.validatedURL).flatMap(Self.origin(of:))
+                : (try? c.decode(String.self, forKey: .url)).flatMap(Self.validatedURL).flatMap(Self.origin(of:))
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(url, forKey: .url)
+        try c.encode(auth, forKey: .auth)
+        if auth != .none { try c.encode(loginFor, forKey: .loginFor) }
+    }
+
+    public var origin: String? { baseURL.flatMap(Self.origin(of:)) }
+    public var needsSignIn: Bool { auth != .none && (loginFor == nil || loginFor != origin) }
+
+    public func authorizationHeader(for destination: URL? = nil) -> String? {
+        guard let loginFor, loginFor == origin else { return nil }
+        if let destination, Self.origin(of: destination) != loginFor { return nil }
+        return auth.headerValue
+    }
+
+    static func origin(of url: URL) -> String? {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host?.lowercased(), !host.isEmpty else { return nil }
+        let address = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
+        return "\(scheme)://\(address):\(url.port ?? (scheme == "https" ? 443 : 80))"
     }
 
     /// Base URL without a trailing slash, or nil when invalid: http/https with a host, and no
@@ -518,8 +550,8 @@ public struct Config: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = Config()
-        servers = c.value(.servers, d.servers)
-        topics = c.value(.topics, [])
+        servers = try c.decodeIfPresent([ServerConfig].self, forKey: .servers) ?? d.servers
+        topics = try c.decodeIfPresent([TopicConfig].self, forKey: .topics) ?? []
         plugins = c.value(.plugins, PluginSettings())
         quietHours = c.value(.quietHours, QuietHours())
         launchAtLogin = c.value(.launchAtLogin, true)

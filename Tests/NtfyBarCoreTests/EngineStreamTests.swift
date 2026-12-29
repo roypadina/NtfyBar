@@ -336,6 +336,71 @@ final class EngineStreamTests {
         #expect(await eventually { e.streamStates.values.first == .connected })
     }
 
+    @Test func addressChangesRequireSignInForStreamAndPublish() async throws {
+        let other = uniqueHost()
+        for h in [host, other] {
+            StubProtocol.register(h) { [topic] request, _ in
+                if request.httpMethod == "POST" { return [.status(200), .line(#"{"id":"example"}"#), .end] }
+                return [.status(200), .line(openLine(time: 1, topic: topic))]
+            }
+        }
+        let e = try engine(auth: .token("tk_example"))
+        e.start()
+        defer { e.stop() }
+        let outgoing = PublishRequest(topicId: topicId, message: "Example")
+        #expect(await eventually { StubProtocol.requests(self.host).count == 1 })
+        _ = try await e.publish(outgoing, rateKey: nil)
+        #expect(StubProtocol.requests(host).map { $0.value(forHTTPHeaderField: "Authorization") } == ["Bearer tk_example", "Bearer tk_example"])
+
+        try e.update { $0.servers[0].url = "https://\(other)" }
+        #expect(await eventually { StubProtocol.requests(other).count == 1 })
+        _ = try await e.publish(outgoing, rateKey: nil)
+        #expect(StubProtocol.requests(other).map { $0.value(forHTTPHeaderField: "Authorization") } == [nil, nil])
+
+        try e.update { $0.servers[0].auth = .token("tk_example") }
+        _ = try await e.publish(outgoing, rateKey: nil)
+        #expect(await eventually { StubProtocol.requests(other).count == 4 })
+        #expect(StubProtocol.requests(other).suffix(2).map { $0.value(forHTTPHeaderField: "Authorization") } == ["Bearer tk_example", "Bearer tk_example"])
+    }
+
+    @Test func topicMovedToAnotherServerUsesThatServersSignIn() async throws {
+        let other = uniqueHost()
+        for h in [host, other] {
+            StubProtocol.register(h) { [topic] request, _ in
+                if request.httpMethod == "POST" { return [.status(200), .line(#"{"id":"example"}"#), .end] }
+                return [.status(200), .line(openLine(time: 1, topic: topic))]
+            }
+        }
+        let next = ServerConfig(url: "https://\(other)", auth: .token("tk_second"))
+        let e = try engine(auth: .token("tk_first")) { $0.servers.append(next) }
+        e.start()
+        defer { e.stop() }
+        #expect(await eventually { StubProtocol.requests(self.host).count == 1 })
+        try e.update { $0.topics[0].serverId = next.id }
+        #expect(await eventually { StubProtocol.requests(other).count == 1 })
+        _ = try await e.publish(PublishRequest(topicId: topicId, message: "Example"), rateKey: nil)
+        #expect(StubProtocol.requests(other).map { $0.value(forHTTPHeaderField: "Authorization") } == ["Bearer tk_second", "Bearer tk_second"])
+    }
+
+    @Test(arguments: ["http", "https"])
+    func streamAndPublishRedirectPolicyRefusesASchemeChange(_ from: String) async throws {
+        let to = from == "http" ? "https" : "http"
+        let target = URL(string: "\(to)://\(host):8443/example/json")!
+        let origin = URL(string: "\(from)://\(host):8443/example/json")!
+        let session = StubProtocol.session()
+        let response = HTTPURLResponse(url: origin, statusCode: 307, httpVersion: "HTTP/1.1", headerFields: ["Location": target.absoluteString])!
+        for method in ["GET", "POST"] {
+            var original = URLRequest(url: origin)
+            original.httpMethod = method
+            original.setValue("Bearer tk_example", forHTTPHeaderField: "Authorization")
+            let task = session.dataTask(with: original)
+            defer { task.cancel() }
+            var proposed = original
+            proposed.url = target
+            #expect(await NoRedirect.shared.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: proposed) == nil)
+        }
+    }
+
     @Test func invalidTopicNameIsNeverSubscribed() async throws {
         StubProtocol.register(host) { _, _ in [.status(200)] }
         let e = try engine { $0.topics[0].topic = "a,b" }

@@ -30,6 +30,32 @@ struct AttachmentTests {
         #expect(AttachmentFile.authHeader(for: URL(string: "https://ntfy.example.com/a")!, server: nil) == nil)
     }
 
+    @Test func fileEditKeepsSignInBoundToItsSavedAddress() throws {
+        let json = #"{"url":"https://new.example:8443","auth":{"type":"token","token":"tk_example"},"loginFor":"https://new.example:443"}"#
+        let changed = try ConfigStore.decoder.decode(ServerConfig.self, from: Data(json.utf8))
+        #expect(AttachmentFile.authHeader(for: URL(string: "https://new.example:8443/clip.txt")!, server: changed) == nil)
+        #expect(AttachmentFile.authHeader(for: URL(string: "https://new.example/clip.txt")!, server: changed) == nil)
+    }
+
+    @Test(arguments: ["http", "https"])
+    func downloadsDropSignInOnASchemeChange(_ from: String) async throws {
+        let host = uniqueHost(), to = from == "http" ? "https" : "http"
+        let origin = URL(string: "\(from)://\(host):8443")!
+        let target = URL(string: "\(to)://\(host):8443/file")!
+        StubProtocol.register(host) { req, _ in
+            req.url?.scheme == from ? [.redirect(target)] : [.status(200), .line("Example"), .end]
+        }
+        let server = ServerConfig(url: origin.absoluteString, auth: .token("tk_example"))
+        let item = NtfyAttachment(name: "clip.txt", url: origin.appendingPathComponent("file").absoluteString)
+        let session = StubProtocol.session()
+        let text = try await AttachmentFile.downloadText(item, server: server, session: session)
+        #expect(text == "Example\n")
+        let file = try await AttachmentFile.download(item, server: server, to: tempDir(), session: session)
+        #expect(try String(contentsOf: file, encoding: .utf8) == text)
+        #expect(StubProtocol.requests(host).map(\.url?.scheme) == [from, to, from, to])
+        #expect(StubProtocol.requests(host).map { $0.value(forHTTPHeaderField: "Authorization") } == ["Bearer tk_example", nil, "Bearer tk_example", nil])
+    }
+
     @Test func downloadRefusesNonHttpURLs() async {
         for u in ["file:///etc/passwd", "ftp://x.example/a", nil] {
             await #expect(throws: (any Error).self) {

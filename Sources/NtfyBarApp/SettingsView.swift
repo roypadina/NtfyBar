@@ -148,7 +148,7 @@ struct ServersTab: View {
             SidebarPane(selection: $edits.serverId, onAdd: addServer, onRemove: { confirmRemove = true }, removeDisabled: edits.serverId == nil || inUse,
                         removeHelp: inUse ? "Remove. A server still used by a topic can't be removed" : "Remove") {
                 ForEach(engine.config.servers) { s in
-                    SidebarRow(icon: "server.rack", title: ServerConfig.validatedURL(s.url)?.host() ?? "Invalid URL", subtitle: authKind(s.auth))
+                    SidebarRow(icon: "server.rack", title: s.baseURL?.host() ?? "Invalid URL", subtitle: s.needsSignIn ? "Sign in again" : authKind(s.auth))
                         .pdItem(selected: edits.serverId == s.id, rowHeight: SidebarRow.height).tag(s.id)
                 }
             } extraButtons: { EmptyView() }
@@ -194,21 +194,68 @@ struct ServersTab: View {
 
 /// A server being edited: nothing is stored before Save.
 @MainActor @Observable
-final class ServerEdit {
+final class ServerEdit: SettingsEdits.KeptEdit {
+    private(set) var base: ServerConfig
     var draft: ServerConfig
-    var authType = "none"
-    var user = ""
-    var pass = ""
-    var token = ""
+    var authType: String
     var error: String?
 
-    init(_ server: ServerConfig) {
-        draft = server
-        switch server.auth {
-        case .none: break
-        case let .basic(u, p): (authType, user, pass) = ("basic", u, p)
-        case let .token(t): (authType, token) = ("token", t)
+    private struct Fields {
+        var user = ""
+        var pass = ""
+        var token = ""
+
+        init(_ auth: ServerAuth) {
+            switch auth {
+            case .none: break
+            case let .basic(u, p): (user, pass) = (u, p)
+            case let .token(t): token = t
+            }
         }
+
+        func auth(for type: String) -> ServerAuth {
+            switch type {
+            case "basic": .basic(user: user, pass: pass)
+            case "token": .token(token)
+            default: .none
+            }
+        }
+    }
+
+    private var entered: [String?: Fields] = [:]
+
+    private var savedFields: Fields {
+        Fields(base.loginFor != nil && draft.origin == base.loginFor ? base.auth : .none)
+    }
+
+    private var fields: Fields {
+        get { entered[draft.origin] ?? savedFields }
+        set { entered[draft.origin] = newValue }
+    }
+
+    var user: String { get { fields.user } set { fields.user = newValue } }
+    var pass: String { get { fields.pass } set { fields.pass = newValue } }
+    var token: String { get { fields.token } set { fields.token = newValue } }
+    var auth: ServerAuth { fields.auth(for: authType) }
+    var needsSignIn: Bool { base.auth != .none && (base.loginFor == nil || draft.origin != base.loginFor) }
+    var isClean: Bool { draft == base && auth == savedFields.auth(for: Self.kind(base.auth)) }
+
+    init(_ server: ServerConfig) {
+        (base, draft, authType) = (server, server, Self.kind(server.auth))
+    }
+
+    private static func kind(_ auth: ServerAuth) -> String {
+        switch auth {
+        case .none: "none"
+        case .basic: "basic"
+        case .token: "token"
+        }
+    }
+
+    func follow(_ server: ServerConfig) {
+        (base, draft, authType) = (server, server, Self.kind(server.auth))
+        entered.removeAll()
+        error = nil
     }
 }
 
@@ -234,6 +281,11 @@ struct ServerEditor: View {
                         PDField("Password", text: $edit.pass, secret: true)
                     } else if edit.authType == "token" {
                         PDField("Token", text: $edit.token, prompt: "tk_…", secret: true)
+                    }
+                    if edit.needsSignIn, edit.authType != "none" {
+                        PDBlock {
+                            Text("Enter the sign-in for this address. A saved login is only used for the server it was saved for.")
+                        }
                     }
                     if edit.authType != "none", edit.draft.url.lowercased().hasPrefix("http://") {
                         PDBlock {
@@ -262,13 +314,31 @@ struct ServerEditor: View {
             edit.error = "Enter an http(s) URL without user name, query or #fragment."
             return
         }
-        edit.draft.url = url.absoluteString
-        edit.draft.auth = edit.authType == "basic" ? .basic(user: edit.user, pass: edit.pass) : edit.authType == "token" ? .token(edit.token) : .none
-        let server = edit.draft
-        try? engine.update { c in
-            if let i = c.servers.firstIndex(where: { $0.id == server.id }) { c.servers[i] = server } else { c.servers.append(server) }
+        if edit.needsSignIn || edit.draft.origin != edit.base.origin {
+            if edit.authType == "basic", edit.pass.isEmpty {
+                edit.error = "Enter the password for this address."
+                return
+            }
+            if edit.authType == "token", edit.token.isEmpty {
+                edit.error = "Enter the access token for this address."
+                return
+            }
         }
-        edit.error = nil
+        let changed = !edit.isClean
+        var server = edit.draft
+        server.url = url.absoluteString
+        server.auth = edit.auth
+        do {
+            try engine.update { c in
+                if let i = c.servers.firstIndex(where: { $0.id == server.id }) {
+                    if changed { c.servers[i] = server } else { server = c.servers[i] }
+                } else { c.servers.append(server) }
+            }
+        } catch {
+            edit.error = "Couldn't save the server."
+            return
+        }
+        edit.follow(server)
         onDone(server.id)
     }
 }

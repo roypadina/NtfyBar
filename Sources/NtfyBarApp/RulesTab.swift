@@ -79,10 +79,14 @@ struct RulesTab: View {
 
 /// A rule being edited: nothing is stored before Save.
 @MainActor @Observable
-final class RuleEdit {
+final class RuleEdit: SettingsEdits.KeptEdit {
+    private(set) var base: Rule
     var draft: Rule
     var status = ""
-    init(_ rule: Rule) { draft = rule }
+    var isClean: Bool { draft == base }
+    init(_ rule: Rule) { (base, draft) = (rule, rule) }
+
+    func follow(_ rule: Rule) { (base, draft) = (rule, rule) }
 }
 
 struct RuleEditor: View {
@@ -140,9 +144,19 @@ struct RuleEditor: View {
         var rule = edit.draft
         // The list's checkbox owns "enabled"; don't overwrite it with this editor's older copy.
         rule.enabled = engine.rules.rules.first { $0.id == rule.id }?.enabled ?? true
-        try? engine.updateRules { rs in
-            if let i = rs.firstIndex(where: { $0.id == rule.id }) { rs[i] = rule } else { rs.append(rule) }
+        do {
+            try engine.updateRules { rs in
+                if let i = rs.firstIndex(where: { $0.id == rule.id }) {
+                    rule = try SettingsEdits.Kept<RuleEdit>.merge(rule, basedOn: edit.base, into: rs[i])
+                    rule.enabled = rs[i].enabled
+                    rs[i] = rule
+                } else { rs.append(rule) }
+            }
+        } catch {
+            edit.status = "Couldn't save the rule."
+            return
         }
+        edit.follow(rule)
         edit.status = "Saved"
         onDone(rule.id)
     }

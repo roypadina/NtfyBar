@@ -12,6 +12,7 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
         case delay(Double)
         case end
         case fail
+        case redirect(URL)
         /// Waits (up to 5 s) until the condition holds, e.g. "the POST has arrived".
         case until(@Sendable () -> Bool)
     }
@@ -91,6 +92,13 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
                     return
                 case .fail:
                     client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+                    return
+                case let .redirect(target):
+                    var redirected = request
+                    redirected.url = target
+                    let response = HTTPURLResponse(url: url, statusCode: 307, httpVersion: "HTTP/1.1",
+                                                   headerFields: ["Location": target.absoluteString])!
+                    client?.urlProtocol(self, wasRedirectedTo: redirected, redirectResponse: response)
                     return
                 }
             }

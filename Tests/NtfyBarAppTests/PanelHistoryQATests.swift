@@ -75,13 +75,12 @@ final class PanelHistoryQATests: QACase {
         defer { host.close() }
         let edit = edits.topic(id) { TopicEdit(app.engine.config.topics[0]) }
 
+        edit.draft.label = "Renamed"
         app.engine.mute(id, until: .distantFuture)
         try app.engine.update { $0.topics[0].inPanel = false }
         host.wait()
-        edit.draft.label = "Renamed"
         XCTAssertNil(edit.draft.mutedUntil, "HARNESS: the draft was taken before the mute")
         XCTAssertTrue(edit.draft.inPanel, "HARNESS: the draft was taken before the panel choice")
-        host.wait()
         host.window.makeFirstResponder(nil)
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             _ = host.window.performKeyEquivalent(with: NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
