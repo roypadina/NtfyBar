@@ -158,9 +158,9 @@ final class SettingsWindowTests: XCTestCase {
         let window = offscreen(TopicsTab(model: model, engine: engine, edits: edits))
         defer { window.contentView = nil }
 
+        let edit = edits.topic(topic.id) { TopicEdit(topic) }
         try engine.update { $0.topics[0].retention.days = 45 }
-        waitForEditor()
-        let edit = edits.topic(topic.id) { TopicEdit(engine.config.topics[0]) }
+        runMainLoop(10) { edit.draft.retention.days == 45 }
         XCTAssertEqual(edit.draft.retention.days, 45)
         edit.draft.label = "Edited"
         try engine.update {
@@ -212,9 +212,9 @@ final class SettingsWindowTests: XCTestCase {
         let window = offscreen(RulesTab(engine: engine, edits: edits))
         defer { window.contentView = nil }
 
+        let edit = edits.rule(rule.id) { RuleEdit(rule) }
         try engine.updateRules { $0[0].matchMode = .any }
-        waitForEditor()
-        let edit = edits.rule(rule.id) { RuleEdit(engine.rules.rules[0]) }
+        runMainLoop(10) { edit.draft.matchMode == .any }
         XCTAssertEqual(edit.draft.matchMode, .any)
         edit.draft.name = "Edited"
         var external = engine.rules
@@ -239,7 +239,7 @@ final class SettingsWindowTests: XCTestCase {
         edit.token = "tk_draft"
         edit.authType = "none"
         try engine.update { $0.servers[0].auth = .token("tk_example_new") }
-        waitForEditor()
+        runMainLoop(10) { edit.token == "tk_example_new" }
         XCTAssertEqual(edits.server(server.id) { ServerEdit(engine.config.servers[0]) }.token, "tk_example_new")
     }
 
@@ -262,7 +262,7 @@ final class SettingsWindowTests: XCTestCase {
         return window
     }
 
-    private func waitForEditor() { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+    private func waitForEditor() { runMainLoop(0.1) }
 
     private func pressSave(_ window: NSWindow) throws {
         waitForEditor()
@@ -303,7 +303,7 @@ final class SettingsWindowTests: XCTestCase {
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: page(model, edits))
         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)  // else SwiftUI drops Escape in a field
-        func wait() { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+        func wait() { runMainLoop(0.1) }
         func field(_ view: NSView) -> NSTextField? { (view as? NSTextField).flatMap { $0.isEditable ? $0 : nil } ?? view.subviews.lazy.compactMap(field).first }
 
         for typing in [false, true] {

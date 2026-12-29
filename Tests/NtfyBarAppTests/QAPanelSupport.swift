@@ -99,7 +99,7 @@ final class QAHost {
 
     convenience init(panel list: RecentList) { self.init(RecentPanelView(list: list), size: RecentPanelView.size) }
 
-    func wait(_ seconds: Double = 0.15) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+    func wait(_ seconds: Double = 0.15) { runMainLoop(seconds) }
 
     func press(_ key: Key, adding flags: NSEvent.ModifierFlags = []) {
         let e = key.event
@@ -112,10 +112,16 @@ final class QAHost {
     func close() { window.contentView = nil }
 }
 
-/// Polls on the main actor until `condition` or 5 s.
+/// Lets a window work for `seconds`, or until `done`: that many 10 ms turns of the main loop, counted, because on a slow
+/// machine one turn can take longer than the whole time and the work it leaves for the next one would never run.
+@MainActor
+func runMainLoop(_ seconds: Double, until done: () -> Bool = { false }) {
+    for _ in 0..<Int((seconds * 100).rounded()) where !done() { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+}
+
+/// Polls on the main actor until `condition`, 5 s' worth of polls (counted, for the same reason).
 @MainActor
 func qaEventually(_ condition: () -> Bool) async -> Bool {
-    let deadline = Date().addingTimeInterval(5)
-    while !condition() && Date() < deadline { try? await Task.sleep(for: .milliseconds(20)) }
+    for _ in 0..<250 where !condition() { try? await Task.sleep(for: .milliseconds(20)) }
     return condition()
 }
