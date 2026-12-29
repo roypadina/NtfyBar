@@ -19,6 +19,10 @@ jobs:
       - name: Test
         run: swift test
 
+      # Every shown text is looked up and has its translation (AGENTS.md). swift test knows it from the sources, this from the compiler.
+      - name: Texts
+        run: Scripts/l10n.py --check
+
       # Bundled plugins are copies of NtfyBar-Plugins entries: they must stay byte-identical, and every
       # marketplace entry must pass this app's own installer checks.
       - uses: actions/checkout@v4

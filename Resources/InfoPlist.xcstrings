@@ -10,6 +10,12 @@
             "state" : "translated",
             "value" : "NtfyBar connects to ntfy servers on your local network when you add one."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加本地网络中的 ntfy 服务器后，NtfyBar 会连接到该服务器。"
+          }
         }
       }
     }

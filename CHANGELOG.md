@@ -7,6 +7,7 @@ uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **NtfyBar in Simplified Chinese (简体中文).** The menu, the panel, History, popups, notifications, Settings, the Guide, and the names and settings of the bundled plugins. It follows the language of your Mac, or the one you choose for NtfyBar in System Settings › General › Language & Region › Applications. The translation is made by a machine and not yet checked by a native speaker, so corrections are very welcome on GitHub. ([#35](https://github.com/roypadina/NtfyBar/issues/35), thanks to chaigui)
 - **Discard Edit.** While a topic, a server or a rule in Settings has an unsaved edit, one click drops it and brings the saved values back. Since 1.16.3 such an edit came back after every quit until you saved it or typed the old value again.
 
 ### Changed

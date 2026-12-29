@@ -16,6 +16,9 @@ Thanks for helping! Bug reports, ideas and pull requests are welcome.
   feature's existing page), every guide page that describes it, and the CHANGELOG. Fixes get no page.
   `swift test --filter NtfyBarAppTests` checks the pages; render them with `--render-guide` (below).
 
+- A new or changed text comes with its Simplified Chinese: see "Texts" in [AGENTS.md](AGENTS.md). You don't speak it? Say so in the
+  pull request. Better wording for an existing translation is welcome too: `Resources/Localizable.xcstrings`.
+
 ## Build and test
 
 Needs macOS 14+ and Xcode 16 or later (Swift 6). No other dependencies.

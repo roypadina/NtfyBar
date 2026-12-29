@@ -10,6 +10,7 @@ import argparse, json, pathlib, re, shutil, subprocess, sys, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APP, INFO, PLUGINS = (ROOT / "Resources" / f"{n}.xcstrings" for n in ("Localizable", "InfoPlist", "BundledPlugins"))
+LANGUAGES = ["zh-Hans"]
 ALLOWED = ROOT / "Tests/NtfyBarAppTests/untranslated.txt"
 
 
@@ -167,12 +168,11 @@ def problems(catalogs):
     """Texts without a translation, or with other placeholders than the English."""
     out = []
     for path, catalog in catalogs:
-        languages = {lang for e in catalog["strings"].values() for lang in e.get("localizations", {})} - {"en"} | {"zh-Hans"}
         for key, entry in catalog["strings"].items():
             if entry.get("shouldTranslate") is False:
                 continue
             english = entry.get("localizations", {}).get("en", {}).get("stringUnit", {}).get("value", key)
-            for lang in sorted(languages):
+            for lang in LANGUAGES:
                 texts = values(entry.get("localizations", {}).get(lang, {}))
                 if not texts or not all(t.strip() or t == key for t in texts):
                     out.append(f"{path.stem} {lang}, no translation: {key!r}")
@@ -220,7 +220,7 @@ def update(check):
     for text, entry in list(app["strings"].items()):
         if entry.get("extractionState") == "stale" or not text:
             del app["strings"][text]
-        elif text != ", " and not re.search(r"[A-Za-z]", re.sub(r"%(\d+\$)?(lld|lf|@|d)", "", text)):
+        elif text not in (", ", "; ") and not re.search(r"[A-Za-z]", re.sub(r"%(\d+\$)?(lld|lf|@|d)", "", text)):
             entry["shouldTranslate"] = False  # "%@ · %@", "2"
     plugins = load(PLUGINS)
     manual(plugins, plugin_texts())

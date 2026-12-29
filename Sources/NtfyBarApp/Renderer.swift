@@ -47,7 +47,7 @@ enum Renderer {
             case "paused": model.pause(until: .distantFuture)
             default: break
             }
-            view = AnyView(RecentPanelView(list: list, connection: state == "offline" ? .init("Reconnecting…", problem: .reconnecting) : .init("Connected · 3 topics")))
+            view = AnyView(RecentPanelView(list: list, connection: state == "offline" ? .init(localized("Reconnecting…"), problem: .reconnecting) : .init(localized("Connected · 3 topics"))))
         case "--render-popups":
             return renderPopups(model, to: url)
         case "--render-menus":
@@ -74,7 +74,7 @@ enum Renderer {
                 view = AnyView(SupportPromptView(delivered: 128, actions: 12, since: nil, settled: true))
             } else if tab == "feedback" {
                 let app = FeedbackApp(name: "NtfyBar", slug: "ntfybar", repo: "roypadina/NtfyBar", compiledEndpoint: "http://127.0.0.1:8787",
-                                      diagnostics: { ["macOS notifications: allowed", "Topics: 3 (3 on)"] }, supporterNote: "")
+                                      diagnostics: { [localized("macOS notifications: allowed"), localized("Topics: \(3) (\(3) on)")] }, supporterNote: "")
                 view = AnyView(FeedbackForm(model: FeedbackFormModel(app: app, kind: .bug)).frame(width: 500, height: 500).background(windowBackground))
             } else if tab == "topics-tall", let t = topic {  // the whole editor, unscrolled
                 view = AnyView(TopicEditor(model: model, engine: model.engine, edit: TopicEdit(t), onRemove: {}) { _ in }

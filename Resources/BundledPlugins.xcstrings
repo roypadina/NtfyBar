@@ -3,259 +3,771 @@
   "strings" : {
     "ACK Button" : {
       "comment" : "ACK Button: name of the plugin",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "确认按钮"
+          }
+        }
+      }
     },
     "Alert Card" : {
       "comment" : "Alert Card: name of the plugin",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提醒卡片"
+          }
+        }
+      }
     },
     "Alert card with Acknowledge and Snooze; urgent messages always stay until acted on." : {
       "comment" : "Alert Card: description of Show alert card",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "带有“Acknowledge”（确认）和“Snooze”（稍后提醒）按钮的提醒卡片。紧急消息会一直显示，直到你处理。"
+          }
+        }
+      }
     },
     "At least this many messages" : {
       "comment" : "Repeat & Burst: setting of Burst",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最少消息数"
+          }
+        }
+      }
     },
     "Big alert card with Acknowledge and Snooze, optional auto-dismiss, your choice of position, and a times-today count." : {
       "comment" : "Alert Card: description of the plugin",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大号提醒卡片，带有“Acknowledge”（确认）和“Snooze”（稍后提醒）按钮。可设置自动关闭时长和显示位置，也可显示当天收到同一提醒的次数。"
+          }
+        }
+      }
     },
     "Burst" : {
       "comment" : "Repeat & Burst: condition",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "消息激增"
+          }
+        }
+      }
     },
     "Capture group (0 = whole match)" : {
       "comment" : "Extract: setting of Copy matched text",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "捕获组（0 表示整个匹配项）"
+          }
+        }
+      }
     },
     "Close after seconds (0 = stays)" : {
       "comment" : "Alert Card: setting of Show alert card",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动关闭（秒，0 表示一直显示）"
+          }
+        }
+      }
     },
     "Conditions on a topic's recent history: 'not seen recently' to calm flapping alerts, 'burst' to catch a storm." : {
       "comment" : "Repeat & Burst: description of the plugin",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "根据主题的近期历史记录进行匹配。“近期未出现”可减少反复提醒，“消息激增”可检测短时间收到大量消息的情况。"
+          }
+        }
+      }
     },
     "Copies the part of the message your pattern matched." : {
       "comment" : "Extract: why it asks for a permission",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝消息中符合正则表达式的内容。"
+          }
+        }
+      }
     },
     "Copies the regex match (or one capture group) from the title or message." : {
       "comment" : "Extract: description of Copy matched text",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从标题或消息正文中拷贝正则表达式匹配的内容，也可只拷贝指定捕获组。"
+          }
+        }
+      }
     },
     "Copy matched text" : {
       "comment" : "Extract: action",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝匹配文字"
+          }
+        }
+      }
     },
     "Count" : {
       "comment" : "Repeat & Burst: setting of Burst",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "统计范围"
+          }
+        }
+      }
     },
     "Counts how often each alert arrived today." : {
       "comment" : "Alert Card: why it asks for a permission",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "统计当天每种提醒出现的次数。"
+          }
+        }
+      }
     },
     "Extract" : {
       "comment" : "Extract: name of the plugin",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提取文字"
+          }
+        }
+      }
     },
     "Field (dot path)" : {
       "comment" : "JSON Fields: setting of JSON field equals",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字段（以点分隔的路径）"
+          }
+        }
+      }
     },
     "Field to compare (optional)" : {
       "comment" : "JSON Fields: setting of Show JSON as a table",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要比较的字段（可选）"
+          }
+        }
+      }
     },
     "Finds the field's previous value in earlier messages of the same topic." : {
       "comment" : "JSON Fields: why it asks for a permission",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在同一主题较早的消息中查找此字段之前的值。"
+          }
+        }
+      }
     },
     "JSON Fields" : {
       "comment" : "JSON Fields: name of the plugin",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JSON 字段"
+          }
+        }
+      }
     },
     "JSON field changed" : {
       "comment" : "JSON Fields: condition",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JSON 字段值有变化"
+          }
+        }
+      }
     },
     "JSON field equals" : {
       "comment" : "JSON Fields: condition",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JSON 字段值等于指定值"
+          }
+        }
+      }
     },
     "Link template" : {
       "comment" : "Extract: setting of Open link with matched text",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "链接模板"
+          }
+        }
+      }
     },
     "Look in" : {
       "comment" : "Extract: setting of Copy matched text",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索范围"
+          }
+        }
+      }
     },
     "Looks at this topic's recent messages to see whether the same alert already came in." : {
       "comment" : "Repeat & Burst: why it asks for a permission",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看此主题的近期消息，判断是否已收到同一提醒。"
+          }
+        }
+      }
     },
     "Match JSON messages by a field's value or a change in it, and show a JSON message as a table with the previous value." : {
       "comment" : "JSON Fields: description of the plugin",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可按 JSON 消息中的字段值或其变化进行匹配，也可用表格显示 JSON 消息和字段的上一个值。"
+          }
+        }
+      }
     },
     "Minutes" : {
       "comment" : "Repeat & Burst: setting of Not seen recently",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分钟数"
+          }
+        }
+      }
     },
     "Not seen recently" : {
       "comment" : "Repeat & Burst: condition",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "近期未出现"
+          }
+        }
+      }
     },
     "Open link with matched text" : {
       "comment" : "Extract: action",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开由匹配文字生成的链接"
+          }
+        }
+      }
     },
     "Opens the link you built from the matched part." : {
       "comment" : "Extract: why it asks for a permission",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开根据匹配内容生成的链接。"
+          }
+        }
+      }
     },
     "Popup listing the JSON fields, plus the previous value of one field." : {
       "comment" : "JSON Fields: description of Show JSON as a table",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在弹窗中列出 JSON 字段，并显示其中一个字段的上一个值。"
+          }
+        }
+      }
     },
     "Popup with an ACK button that replies on the same topic." : {
       "comment" : "ACK Button: description of Show ACK popup",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示带有“ACK”（确认）按钮的弹窗，点按即可回复到同一主题。"
+          }
+        }
+      }
     },
     "Popup with an ACK button that sends a short acknowledgement back to the topic the alert came from." : {
       "comment" : "ACK Button: description of the plugin",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在弹窗中显示“ACK”（确认）按钮，点按后会向收到提醒的主题发送简短的确认回复。"
+          }
+        }
+      }
     },
     "Position" : {
       "comment" : "Alert Card: setting of Show alert card",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "位置"
+          }
+        }
+      }
     },
     "Pull a piece out of a message with a regular expression: copy it (codes, IPs) or open it in a link (PR numbers, ids)." : {
       "comment" : "Extract: description of the plugin",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用正则表达式提取消息中的部分内容。可以拷贝验证码、IP 地址等内容，也可将拉取请求编号、ID 等填入链接后打开。"
+          }
+        }
+      }
     },
     "Puts the regex match into a link template ({match}) and opens it; http(s) only." : {
       "comment" : "Extract: description of Open link with matched text",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将正则表达式匹配到的内容填入链接模板的 {match} 后打开链接，仅支持 HTTP 和 HTTPS。"
+          }
+        }
+      }
     },
     "Regular expression" : {
       "comment" : "Extract: setting of Copy matched text",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正则表达式"
+          }
+        }
+      }
     },
     "Remembers which messages you already acknowledged." : {
       "comment" : "ACK Button: why it asks for a permission",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "记住你已确认的消息。"
+          }
+        }
+      }
     },
     "Repeat & Burst" : {
       "comment" : "Repeat & Burst: name of the plugin",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重复和激增"
+          }
+        }
+      }
     },
     "Reply text" : {
       "comment" : "ACK Button: setting of Show ACK popup",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回复文字"
+          }
+        }
+      }
     },
     "Same" : {
       "comment" : "Repeat & Burst: setting of Not seen recently",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匹配依据"
+          }
+        }
+      }
     },
     "Sends the alert to the same topic again after the snooze delay, only when you press Snooze." : {
       "comment" : "Alert Card: why it asks for a permission",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅在你点按“Snooze”后，才会在指定的时间后重新向同一主题发送提醒。"
+          }
+        }
+      }
     },
     "Sends your ACK reply to the topic the alert came from, only when you press ACK." : {
       "comment" : "ACK Button: why it asks for a permission",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅在你点按“ACK”后，才会向原主题发送确认回复。"
+          }
+        }
+      }
     },
     "Show ACK popup" : {
       "comment" : "ACK Button: action",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示确认弹窗"
+          }
+        }
+      }
     },
     "Show JSON as a table" : {
       "comment" : "JSON Fields: action",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以表格显示 JSON"
+          }
+        }
+      }
     },
     "Show alert card" : {
       "comment" : "Alert Card: action",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示提醒卡片"
+          }
+        }
+      }
     },
     "Show how many times today" : {
       "comment" : "Alert Card: setting of Show alert card",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示今日次数"
+          }
+        }
+      }
     },
     "Show over" : {
       "comment" : "Alert Card: setting of Show alert card",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示在"
+          }
+        }
+      }
     },
     "Shows the JSON message as a table in a popup." : {
       "comment" : "JSON Fields: why it asks for a permission",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在弹窗中以表格显示 JSON 消息。"
+          }
+        }
+      }
     },
     "Shows the alert card." : {
       "comment" : "Alert Card: why it asks for a permission",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示提醒卡片。"
+          }
+        }
+      }
     },
     "Shows the popup with the ACK button." : {
       "comment" : "ACK Button: why it asks for a permission",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示带有“ACK”（确认）按钮的弹窗。"
+          }
+        }
+      }
     },
     "Snooze minutes (0 = no Snooze)" : {
       "comment" : "Alert Card: setting of Show alert card",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "稍后提醒（分钟，0 表示停用）"
+          }
+        }
+      }
     },
     "The message is JSON and the field (dot path) differs from its value in the previous message." : {
       "comment" : "JSON Fields: description of JSON field changed",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "消息为 JSON，且指定字段（以点分隔的路径）的值与上一条消息不同。"
+          }
+        }
+      }
     },
     "The message is JSON and the field (dot path) equals the value." : {
       "comment" : "JSON Fields: description of JSON field equals",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "消息为 JSON，且指定字段（以点分隔的路径）的值等于设定值。"
+          }
+        }
+      }
     },
     "True when at least N messages (optionally with the same title) arrived in the last M minutes." : {
       "comment" : "Repeat & Burst: description of Burst",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近 M 分钟内收到至少 N 条消息时匹配，可选择仅统计标题相同的消息。"
+          }
+        }
+      }
     },
     "True when no message with the same title (or text) arrived in the last N minutes." : {
       "comment" : "Repeat & Burst: description of Not seen recently",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近 N 分钟内未收到符合匹配依据的消息时匹配。可按相同标题、相同正文或任意消息判断。"
+          }
+        }
+      }
     },
     "Value" : {
       "comment" : "JSON Fields: setting of JSON field equals",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "值"
+          }
+        }
+      }
     },
     "Within minutes" : {
       "comment" : "Repeat & Burst: setting of Burst",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "统计时段（分钟）"
+          }
+        }
+      }
     },
     "anything" : {
       "comment" : "Repeat & Burst: choice of Same",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任意消息"
+          }
+        }
+      }
     },
     "floating" : {
       "comment" : "Alert Card: choice of Show over",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "普通窗口上方"
+          }
+        }
+      }
     },
     "message" : {
       "comment" : "Extract: choice of Look in",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "消息正文"
+          }
+        }
+      }
     },
     "overFullScreen" : {
       "comment" : "Alert Card: choice of Show over",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全屏 App 上方"
+          }
+        }
+      }
     },
     "title" : {
       "comment" : "Extract: choice of Look in",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "标题"
+          }
+        }
+      }
     },
     "topCenter" : {
       "comment" : "Alert Card: choice of Position",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顶部居中"
+          }
+        }
+      }
     },
     "topRight" : {
       "comment" : "Alert Card: choice of Position",
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右上角"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

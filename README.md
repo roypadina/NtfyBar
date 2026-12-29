@@ -40,6 +40,7 @@ a copy to the clipboard, a shell command, or rules and plugins.
 - **Recent messages under the bell** — click it for a panel with the newest messages by day; copy, mark read, mute the topic or delete right there, open one in place with its links and buttons, filter by topic, unread or words, and choose which topics it lists. Right-click for the menu.
 - **History** — every message, searchable, per topic, with read/unread.
 - **Calm by design** — flood guard (a burst of messages becomes one notice and one counting popup), pause for 15 min / 1 h / until resumed, quiet hours for anything NtfyBar sends.
+- **English and Simplified Chinese (简体中文)** — it follows the language of your Mac, or the one you choose for NtfyBar in System Settings › General › Language & Region › Applications. The Chinese is machine translated and not yet checked by a native speaker: [corrections are welcome](https://github.com/roypadina/NtfyBar/issues). Texts made by plugins stay in the plugin's language.
 - **Private** — no account; your topics, messages and rules stay on your Mac. Besides your ntfy servers it sends one anonymous usage report a day (you can turn it off, see [Privacy](#privacy)) and a bug report or feature request when you send one. NtfyBar asks once (on its second launch) whether to check for updates automatically; with your yes it checks once a day by downloading the release feed from GitHub, which sends nothing about you.
 
 <p align="center">
