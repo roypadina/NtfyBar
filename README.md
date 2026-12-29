@@ -298,7 +298,7 @@ Reply Buttons from the marketplace) can be a topic's popup style or a rule actio
 More in the marketplace, e.g. **Time Window** (only between 09:00–18:00 on weekdays) and **Reply
 Buttons** (up to three buttons that each send a reply — two-way home automation).
 
-A plugin sees only the message that triggered it — never your settings; topic names and server
+A plugin sees only the message that triggered it (of its buttons, the label and link) — never your settings; topic names and server
 addresses are hidden from it (best-effort, see Privacy) — and can only do what its permissions allow, after you agreed. Each permission can be
 switched off later. Marketplace installs are checked file by file against published SHA-256
 checksums before anything is written. Plugins can **never** run commands, use the network, read

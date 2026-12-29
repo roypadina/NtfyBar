@@ -6,8 +6,21 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.16.2] - 2026-12-29
+
 ### Changed
 - **Calmer Thread pop-ups.** One message is one plain card: topic, priority and time on the top line, Copy as a small symbol beside the ✕, then the title and the text. Cards in a group use the full width. Closing details ("host: …", "log: …") are quieter, a tag the text already says is not repeated, the usual priority goes without its "Default" label, and "Show more" now also appears when wrapped lines are cut. A closed message in a group names its topic, and a closed Capsule its topic and time.
+- Plugins see the label and link of a message's buttons, and only the settings that belong to them.
+
+### Fixed
+- **A saved login is only used for the server it was saved for.** After you change a server's address, Settings asks for the sign-in again. If you once changed a server's address to a server that isn't yours, set a new password or token for the old one.
+- **Settings keep newer changes.** Save no longer brings back older values that changed in the meantime, and a settings file that can't be read is kept, not replaced.
+- **Quitting finishes what is under way.** Messages being sent and long texts still arriving get a few seconds.
+- An older long text no longer replaces newer text on the clipboard.
+- A message you cleared from History stays cleared after a reconnect.
+- When a plugin can't show its pop-up, or a rule's own actions all fail, you get what the topic does by itself.
+- A topic with a name such as `id` or `time` no longer gets in the way of plugins.
+- A rule whose topics can't be read is switched off instead of applying to every topic.
 
 ## [1.16.1] - 2026-12-28
 
