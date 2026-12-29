@@ -13,7 +13,7 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
         case end
         case fail
         case redirect(URL)
-        /// Waits (up to 5 s) until the condition holds, e.g. "the POST has arrived".
+        /// Waits (up to 60 s, a guard against a hang) until the condition holds, e.g. "the POST has arrived".
         case until(@Sendable () -> Bool)
     }
 
@@ -82,7 +82,7 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
                         Thread.sleep(forTimeInterval: 0.01)
                     }
                 case let .until(condition):
-                    let deadline = Date().addingTimeInterval(5)
+                    let deadline = Date().addingTimeInterval(60)
                     while !condition() && Date() < deadline {
                         if stopped.withLock({ isStopped }) { return }
                         Thread.sleep(forTimeInterval: 0.01)
@@ -118,11 +118,11 @@ func tempDir() -> URL {
     return url
 }
 
-/// Polls `condition` on the main actor until true or `timeout` passes.
+/// Polls `condition` on the main actor until true, `timeout` seconds' worth of polls. Counted in polls, not on the clock:
+/// while other suites keep the main actor busy, the code under test gets as many turns as the test does.
 @MainActor
 func eventually(timeout: Double = 10, _ condition: () -> Bool) async -> Bool {
-    let deadline = Date().addingTimeInterval(timeout)
-    while Date() < deadline {
+    for _ in 0..<Int(timeout * 50) {
         if condition() { return true }
         try? await Task.sleep(for: .milliseconds(20))
     }

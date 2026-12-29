@@ -13,7 +13,8 @@ final class EngineStreamTests {
     let t0 = Int64(Date().timeIntervalSince1970) - 1000
     var effects: [Effect] = []
 
-    func engine(auth: ServerAuth = .none, keepalive: Double = 90, configure: (inout Config) -> Void = { _ in }) throws -> Engine {
+    func engine(auth: ServerAuth = .none, configure: (inout Config) -> Void = { _ in },
+                now: @escaping @Sendable () -> Date = { Date() }) throws -> Engine {
         let store = ConfigStore(directory: tempDir())
         var c = Config()
         c.servers = [ServerConfig(url: "https://\(host)", auth: auth)]
@@ -21,8 +22,8 @@ final class EngineStreamTests {
         configure(&c)
         try store.saveConfig(c)
         let e = try Engine(store: store, session: StubProtocol.session(),
-                           timing: .init(keepaliveTimeout: keepalive, watchdogInterval: 0.05, backoff: Backoff(base: 0.05, cap: 0.2)),
-                           catchUpDebounce: 0.2)
+                           timing: .init(keepaliveTimeout: 90, watchdogInterval: 0.05, backoff: Backoff(base: 0.05, cap: 0.2)),
+                           catchUpDebounce: 0.2, now: now)
         e.onEffects = { [weak self] in self?.effects += $0 }
         return e
     }
@@ -133,10 +134,14 @@ final class EngineStreamTests {
             attempt == 0 ? [.status(200), .line(openLine(time: 1, topic: topic))]  // then silence, never ends
                          : [.status(200), .line(openLine(time: 2, topic: topic)), .line(ntfyLine(id: "after", time: 2, topic: topic))]
         }
-        let e = try engine(keepalive: 0.3)
+        let clock = QAClock()  // the silence is on this clock: a busy machine can't use up the 90 s by itself
+        let e = try engine(now: { clock.now })
         e.start()
         defer { e.stop() }
-        #expect(await eventually(timeout: 4) { self.notified == ["after"] })
+        #expect(await eventually { e.streamStates.values.first == .connected })
+        clock.advance(by: 91)
+        #expect(await eventually { self.notified == ["after"] })
+        #expect(StubProtocol.requests(host).count == 2)
     }
 
     @Test func duplicateDeliveryProducesNoSecondEffect() async throws {
@@ -195,17 +200,23 @@ final class EngineStreamTests {
     }
 
     @Test func steadyMessagesKeepTheWatchdogQuiet() async throws {
+        let clock = QAClock()
+        let sent = (0..<4).map { _ in Flag() }
         StubProtocol.register(host) { [topic, t0] _, attempt in
             guard attempt == 0 else { return [.status(200)] }
-            var steps: [StubProtocol.Step] = [.status(200), .line(openLine(time: t0, topic: topic))]
-            for i in 0..<10 { steps += [.delay(0.1), .line(ntfyLine(id: "s\(i)", time: t0, topic: topic))] }
-            return steps
+            return [.status(200), .line(openLine(time: t0, topic: topic))]
+                + sent.enumerated().flatMap { i, flag in [.until { flag.value }, .line(ntfyLine(id: "s\(i)", time: t0, topic: topic))] }
         }
-        let e = try engine(keepalive: 0.3)
+        let e = try engine(now: { clock.now })
         e.start()
         defer { e.stop() }
-        // Generous timeout: other suites run busy JavaScript on the main actor in parallel.
-        #expect(await eventually(timeout: 8) { e.history.count() == 10 })
+        #expect(await eventually { e.streamStates.values.first == .connected })
+        for i in sent.indices {  // 60 s of silence, long enough for the watchdog to look, then a message: 240 s in all
+            clock.advance(by: 60)
+            try await Task.sleep(for: .milliseconds(150))
+            sent[i].set()
+            try #require(await eventually { e.history.count() == i + 1 })
+        }
         #expect(StubProtocol.requests(host).count == 1, "messages count as activity, not only keepalives")
     }
 
