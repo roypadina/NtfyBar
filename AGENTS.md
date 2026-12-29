@@ -9,7 +9,7 @@ NtfyBar has two apps: Swift for the Mac (here, `Sources/`) and C# for Windows, i
 
 Every change here gets a line in the Windows repo's `MAC-CHANGES.md` (`to do`, `done` or `not for Windows`): the maintainer decides, so ask.
 
-A fix that starts on Windows: push it, bring it here, then set `twin-seen` here to that Windows commit. A Windows change this app does not need: move `twin-seen` and say why in the commit. The `Twin` workflow keeps one issue labelled `twin` with the Windows commits nobody has looked at.
+A fix that starts on Windows: push it, bring it here, then set `twin-seen` here to that Windows commit. A Windows change this app does not need: move `twin-seen` and say why in the commit. The `Twin` workflow lists the Windows commits nobody has looked at in its run summary, and opens one issue labelled `twin` when one has waited for a day.
 
 # Texts: English and Chinese together
 
