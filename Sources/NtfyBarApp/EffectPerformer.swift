@@ -31,7 +31,8 @@ final class EffectPerformer {
             case let .popup(request):
                 showPopup(request, playSound: false)
             case let .pluginPopup(request):
-                PopupPanel.show(request.content, style: style(request.content)) { [weak self] button, state in self?.handle(button, in: state) }
+                let content = request.content
+                PopupPanel.show(content, style: style(content)) { [weak self] button, state in self?.handle(button, in: state) }
             case let .summaryPopup(topicId, label, count):
                 showSummaryPopup(topicId: topicId, label: label, count: count)
             case let .copy(text):
@@ -53,7 +54,10 @@ final class EffectPerformer {
                 open(url.absoluteString)
             case let .runCommand(settings, m, label, output):
                 model.engine.runCommand(settings, message: m, label: label, output: output, onFailure: { [weak model] reason in
-                    model?.notifier.post(NotificationText(title: "Command failed · \(label)", subtitle: "", body: reason), category: nil)
+                    guard let model else { return }
+                    let topic = model.engine.config.topic(m.topicId)
+                    let name = topic?.displayLabel == label ? topic?.localizedLabel ?? label : label
+                    model.notifier.post(NotificationText(title: localized("Command failed · \(name)"), subtitle: "", body: reason), category: nil)
                 }, onResult: output.map { output in { @MainActor @Sendable [weak self] r in
                     guard let self else { return }
                     let res = output.result(of: r, message: m, label: label)
@@ -64,7 +68,7 @@ final class EffectPerformer {
                 } })
             case let .runShortcut(name, m):
                 model.engine.runShortcut(name: name, message: m) { [weak model] reason in
-                    model?.notifier.post(NotificationText(title: "Shortcut failed", subtitle: "", body: reason), category: nil)
+                    model?.notifier.post(NotificationText(title: localized("Shortcut failed"), subtitle: "", body: reason), category: nil)
                 }
             case let .publish(request):
                 model.engine.enqueuePublish(request, rateKey: "rules")

@@ -14,20 +14,20 @@ struct RulesTab: View {
             SidebarPane(selection: $edits.ruleId, onAdd: addRule, onRemove: { confirmRemove = true }, removeDisabled: edits.ruleId == nil) {
                 ForEach(rules) { r in
                     HStack(spacing: 6) {
-                        Toggle(r.name, isOn: Binding(get: { r.enabled }, set: { on in
+                        Toggle(r.shownName, isOn: Binding(get: { r.enabled }, set: { on in
                             try? engine.updateRules { rs in
                                 if let i = rs.firstIndex(where: { $0.id == r.id }) { rs[i].enabled = on }
                             }
                         }))
                         .labelsHidden().toggleStyle(.checkbox)
-                        SidebarWords(title: r.name, subtitle: scope(r), enabled: r.enabled)
+                        SidebarWords(title: r.shownName, subtitle: scope(r), enabled: r.enabled)
                     }
                     .pdItem(selected: edits.ruleId == r.id, rowHeight: SidebarRow.height).tag(r.id)
                 }
             } extraButtons: {
-                Button { move(-1) } label: { Image(systemName: "arrow.up").frame(height: 10) }.pdButton(small: true, tip: "Move Up")
+                Button { move(-1) } label: { Image(systemName: "arrow.up").frame(height: 10) }.pdButton(small: true, tip: localized("Move Up"))
                     .accessibilityLabel("Move Up").disabled(edits.ruleId == nil)
-                Button { move(1) } label: { Image(systemName: "arrow.down").frame(height: 10) }.pdButton(small: true, tip: "Move Down")
+                Button { move(1) } label: { Image(systemName: "arrow.down").frame(height: 10) }.pdButton(small: true, tip: localized("Move Down"))
                     .accessibilityLabel("Move Down").disabled(edits.ruleId == nil)
             }
             if let new = edits.newRule {
@@ -39,8 +39,8 @@ struct RulesTab: View {
             } else if let id = edits.ruleId, let rule = rules.first(where: { $0.id == id }) {
                 RuleEditor(engine: engine, edit: edits.rule(id) { RuleEdit(rule) }, onRemove: { confirmRemove = true }) { _ in }.id(id)
             } else {
-                EmptyPane(icon: "bolt.badge.clock", title: rules.isEmpty ? "No rules" : "Select a rule",
-                           text: "Rules are exceptions to a topic's plan: when a message matches, also do something — or do it instead. To change what a topic always does, edit the topic in Topics.")
+                EmptyPane(icon: "bolt.badge.clock", title: rules.isEmpty ? localized("No rules") : localized("Select a rule"),
+                           text: localized("Rules are exceptions to a topic's plan: when a message matches, also do something — or do it instead. To change what a topic always does, edit the topic in Topics."))
             }
         }
         .onOpen(edits) { if edits.ruleId == nil, edits.newRule == nil { edits.ruleId = rules.first?.id } }
@@ -56,11 +56,11 @@ struct RulesTab: View {
 
     /// "Instead · NAS · Monitoring +2": which topics the rule touches, so the top-to-bottom order reads.
     private func scope(_ r: Rule) -> String {
-        let labels = r.topicIds.filter { $0 != Rule.noTopic }.compactMap { engine.config.topic($0)?.displayLabel }
-        if !r.topicIds.isEmpty && labels.isEmpty { return "Choose its topics" }
-        let topics = r.topicIds.isEmpty ? "Any topic"
-            : labels.prefix(2).joined(separator: " · ") + (labels.count > 2 ? " +\(labels.count - 2)" : "")
-        return (r.skipTopicDefaults ? "Instead · " : "") + topics
+        let labels = r.topicIds.filter { $0 != Rule.noTopic }.compactMap { engine.config.topic($0)?.localizedLabel }
+        if !r.topicIds.isEmpty && labels.isEmpty { return localized("Choose its topics") }
+        let first = labels.prefix(2).joined(separator: " · ")
+        let topics = r.topicIds.isEmpty ? localized("Any topic") : labels.count > 2 ? "\(first) +\(labels.count - 2)" : first
+        return r.skipTopicDefaults ? localized("Instead") + " · " + topics : topics
     }
 
     private func remove() {
@@ -87,6 +87,11 @@ final class RuleEdit: SettingsEdits.KeptEdit {
     var isClean: Bool { draft == base }
     init(_ rule: Rule) { (base, draft) = (rule, rule) }
 
+    var shownName: String {
+        get { draft.shownName }
+        set { draft.name = newValue }
+    }
+
     func follow(_ rule: Rule) { (base, draft) = (rule, rule) }
 }
 
@@ -100,13 +105,13 @@ struct RuleEditor: View {
     var body: some View {
         VStack(spacing: 0) {
             PDPane {
-                PDGroup { PDField("Rule name", text: $edit.draft.name) }
-                PDGroup("Topics") {
+                PDGroup { PDField(localized("Rule name"), text: $edit.shownName) }
+                PDGroup(localized("Topics")) {
                     PDBlock {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 6) {
                             Toggle("Any topic", isOn: Binding(get: { edit.draft.topicIds.isEmpty }, set: { if $0 { edit.draft.topicIds = [] } }))
                             ForEach(engine.config.topics) { t in
-                                Toggle(t.displayLabel, isOn: Binding(
+                                Toggle(t.localizedLabel, isOn: Binding(
                                     get: { edit.draft.topicIds.contains(t.id) },
                                     set: { on in
                                         if on {
@@ -119,10 +124,10 @@ struct RuleEditor: View {
                         .toggleStyle(.checkbox)
                     }
                 }
-                StepList(title: "Conditions", kind: .condition, steps: $edit.draft.conditions, engine: engine, matchMode: $edit.draft.matchMode)
-                PDGroup("Then", caption: edit.draft.skipTopicDefaults
-                    ? "For matching messages the topic's plan (notification, popup, sound, copy, download, command) is skipped; only the actions below run."
-                    : "The topic's plan runs as usual, plus the actions below.") {
+                StepList(title: localized("Conditions"), kind: .condition, steps: $edit.draft.conditions, engine: engine, matchMode: $edit.draft.matchMode)
+                PDGroup(localized("Then"), caption: edit.draft.skipTopicDefaults
+                    ? localized("For matching messages the topic's plan (notification, popup, sound, copy, download, command) is skipped; only the actions below run.")
+                    : localized("The topic's plan runs as usual, plus the actions below.")) {
                     PDBlock {
                         Picker("Then", selection: $edit.draft.skipTopicDefaults) {
                             Text("Also do the actions below").tag(false)
@@ -131,14 +136,14 @@ struct RuleEditor: View {
                         .pickerStyle(.segmented).labelsHidden().fixedSize()
                     }
                 }
-                StepList(title: "Actions", kind: .action, steps: $edit.draft.actions, engine: engine)
+                StepList(title: localized("Actions"), kind: .action, steps: $edit.draft.actions, engine: engine)
             }
             PDSaveBar(done: edit.status) {
                 if onRemove != nil {
-                    Button("Remove Rule…", role: .destructive) { onRemove?() }.pdButton(tip: "Delete this rule")
+                    Button("Remove Rule…", role: .destructive) { onRemove?() }.pdButton(tip: localized("Delete this rule"))
                 }
-                if let onCancel { CancelNew(what: "rule", action: onCancel) }
-                Button("Save", action: save).keyboardShortcut(.defaultAction).pdButton(.filled, tip: "Save this rule (↩)")
+                if let onCancel { CancelNew(tip: localized("Don't add this rule (Esc)"), action: onCancel) }
+                Button("Save", action: save).keyboardShortcut(.defaultAction).pdButton(.filled, tip: localized("Save this rule (↩)"))
             }
         }
         .onExitCommand(perform: onCancel)  // Escape while typing in a field never reaches the button
@@ -157,11 +162,11 @@ struct RuleEditor: View {
                 } else { rs.append(rule) }
             }
         } catch {
-            edit.status = "Couldn't save the rule."
+            edit.status = localized("Couldn't save the rule.")
             return
         }
         edit.follow(rule)
-        edit.status = "Saved"
+        edit.status = localized("Saved")
         onDone(rule.id)
     }
 }
@@ -187,8 +192,8 @@ struct StepList: View {
                 }
             }
             if steps.isEmpty {
-                PDNothing(kind == .condition ? "No conditions — this rule never runs. To change what a topic always does, edit its plan in Topics."
-                                             : "No actions yet.")
+                PDNothing(kind == .condition ? localized("No conditions — this rule never runs. To change what a topic always does, edit its plan in Topics.")
+                                             : localized("No actions yet."))
             }
             ForEach($steps) { $step in
                 StepRow(step: $step, catalog: catalog, engine: engine) { steps.removeAll { $0.id == step.id } }
@@ -197,7 +202,7 @@ struct StepList: View {
                 Button { steps.append(RuleStep(catalog.first?.id ?? "")) } label: {
                     Label(kind == .condition ? "Add condition" : "Add action", systemImage: "plus")
                 }
-                .pdButton(small: true, tip: kind == .condition ? "One more thing to match" : "One more thing to do")
+                .pdButton(small: true, tip: kind == .condition ? localized("One more thing to match") : localized("One more thing to do"))
             }
         }
     }
@@ -220,16 +225,16 @@ struct StepRow: View {
                         Text("\(step.providerId) (plugin unavailable)").tag(step.providerId)
                     }
                     ForEach(catalog) { d in
-                        Text(d.packageId.map { "\(engine.pluginName($0)) › \(d.name)" } ?? d.name).tag(d.id)
+                        Text(d.packageId.map { "\(engine.pluginName($0)) › \(d.shownName)" } ?? d.shownName).tag(d.id)
                     }
                 }
                 .labelsHidden().frame(width: 240, alignment: .leading)
-                .help(descriptor?.description ?? "")
+                .help(descriptor?.shownDescription ?? "")
                 if let d = descriptor {
                     Button { showHelp.toggle() } label: { Image(systemName: "info.circle") }
                         .buttonStyle(.borderless).foregroundStyle(Theme.look.secondaryInk)
                         .accessibilityLabel("Description")
-                        .popover(isPresented: $showHelp) { Text(d.description).padding().frame(maxWidth: 320) }
+                        .popover(isPresented: $showHelp) { Text(d.shownDescription).padding().frame(maxWidth: 320) }
                 }
                 Spacer(minLength: 0)
                 Button(role: .destructive) { onDelete() } label: { Image(systemName: "trash") }.buttonStyle(.borderless)
@@ -237,7 +242,7 @@ struct StepRow: View {
             }
         }
         if let d = descriptor {
-            ForEach(d.params, id: \.key) { ParamField(spec: $0, params: $step.params, engine: engine).padding(.leading, 16) }
+            ForEach(d.params, id: \.key) { ParamField(spec: $0, plugin: d.packageId != nil, params: $step.params, engine: engine).padding(.leading, 16) }
         }
     }
 }
@@ -245,29 +250,30 @@ struct StepRow: View {
 /// One setting of a rule's step or of a topic's plugin card.
 struct ParamField: View {
     let spec: ParamSpec
+    let plugin: Bool
     @Binding var params: Params
     let engine: Engine
 
     var body: some View {
         switch spec.kind {
         case .bool:
-            PDToggle(spec.label, isOn: Binding(get: { spec.bool(in: params) }, set: { params[spec.key] = .bool($0) }))
+            PDToggle(spec.shownLabel(plugin: plugin), isOn: Binding(get: { spec.bool(in: params) }, set: { params[spec.key] = .bool($0) }))
         case .topic:
-            PDPicker(spec.label, selection: Binding(get: { params.string(spec.key) ?? "" }, set: { params[spec.key] = .string($0) })) {
+            PDPicker(spec.shownLabel(plugin: plugin), selection: Binding(get: { params.string(spec.key) ?? "" }, set: { params[spec.key] = .string($0) })) {
                 Text("Choose…").tag("")
-                ForEach(engine.config.topics) { t in Text(t.displayLabel).tag(t.id.uuidString) }
+                ForEach(engine.config.topics) { t in Text(t.localizedLabel).tag(t.id.uuidString) }
             }
         case .choice:
-            PDPicker(spec.label, selection: Binding(get: { params.string(spec.key) ?? spec.choices?.first ?? "" },
+            PDPicker(spec.shownLabel(plugin: plugin), selection: Binding(get: { params.string(spec.key) ?? spec.choices?.first ?? "" },
                                                     set: { params[spec.key] = .string($0) })) {
-                ForEach(spec.choices ?? [], id: \.self) { Text($0).tag($0) }
+                ForEach(spec.choices ?? [], id: \.self) { Text(spec.shownChoice($0, plugin: plugin)).tag($0) }
             }
         case .number:
-            PDField(spec.label, text: Binding(get: { params.string(spec.key) ?? "" },
+            PDField(spec.shownLabel(plugin: plugin), text: Binding(get: { params.string(spec.key) ?? "" },
                                               set: { params[spec.key] = Double($0).map(JSONValue.number) ?? ($0.isEmpty ? nil : .string($0)) }),
-                    prompt: spec.placeholder ?? "", width: 80)
+                    prompt: spec.shownPlaceholder(plugin: plugin), width: 80)
         case .text:
-            PDField(spec.label, text: Binding(get: { params.string(spec.key) ?? "" }, set: { params[spec.key] = .string($0) }), prompt: spec.placeholder ?? "")
+            PDField(spec.shownLabel(plugin: plugin), text: Binding(get: { params.string(spec.key) ?? "" }, set: { params[spec.key] = .string($0) }), prompt: spec.shownPlaceholder(plugin: plugin))
         }
     }
 }

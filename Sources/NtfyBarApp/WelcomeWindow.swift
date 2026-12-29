@@ -1,3 +1,4 @@
+import NtfyBarCore
 import ServiceManagement
 import PadinaDesignSystem
 import SwiftUI
@@ -23,7 +24,7 @@ enum WelcomeWindow {
                     SettingsWindow.show(.topics)
                 },
                 onDone: { window?.close() })))
-            w.title = "Welcome"
+            w.title = localized("Welcome")
             w.styleMask = [.titled, .closable]
             w.isReleasedWhenClosed = false
             w.center()
@@ -52,18 +53,18 @@ struct WelcomeView: View {
                         .foregroundStyle(Theme.look.secondaryInk).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            row("bell", "NtfyBar lives in the menu bar.",
-                "Click the bell for recent messages, History, Publish and Settings; right-click it for the menu. The number next to it counts unread messages.")
-            row("bell.badge", "Each topic decides what happens.",
-                "Add a topic in Settings > Topics, then pick what its messages do: a notification, a popup that stays, a copy to the clipboard, or nothing.")
-            row("questionmark.circle", "Icon missing?",
-                "Open NtfyBar again from Applications to get Settings, or check System Settings > Menu Bar.")
+            row("bell", localized("NtfyBar lives in the menu bar."),
+                localized("Click the bell for recent messages, History, Publish and Settings; right-click it for the menu. The number next to it counts unread messages."))
+            row("bell.badge", localized("Each topic decides what happens."),
+                localized("Add a topic in Settings > Topics, then pick what its messages do: a notification, a popup that stays, a copy to the clipboard, or nothing."))
+            row("questionmark.circle", localized("Icon missing?"),
+                localized("Open NtfyBar again from Applications to get Settings, or check System Settings > Menu Bar."))
             PDGroup { LaunchAtLoginToggle() }
             SupportBox()
             HStack {
-                Button("Open Settings", action: onOpenSettings).pdButton(tip: "Add your first topic")
+                Button("Open Settings", action: onOpenSettings).pdButton(tip: localized("Add your first topic"))
                 Spacer()
-                Button("Done", action: onDone).keyboardShortcut(.defaultAction).pdButton(.filled, tip: "Close this window (↩)")
+                Button("Done", action: onDone).keyboardShortcut(.defaultAction).pdButton(.filled, tip: localized("Close this window (↩)"))
             }
         }
         .foregroundStyle(Theme.look.ink)
@@ -87,8 +88,8 @@ struct WelcomeView: View {
 struct SupportBox: View {
     var body: some View {
         PDGroup {
-            PDLine("Free and open source", caption: "If NtfyBar saves you time, a coffee on Ko-fi keeps the next one coming.", strong: true) {
-                Link("Support on Ko-fi ☕", destination: NtfyBarApp.koFiURL).pdButton(tip: "Open Ko-fi in the browser")
+            PDLine(localized("Free and open source"), caption: localized("If NtfyBar saves you time, a coffee on Ko-fi keeps the next one coming."), strong: true) {
+                Link("Support on Ko-fi ☕", destination: NtfyBarApp.koFiURL).pdButton(tip: localized("Open Ko-fi in the browser"))
             }
         }
     }
@@ -100,7 +101,7 @@ struct LaunchAtLoginToggle: View {
 
     var body: some View {
         Group {
-            PDToggle("Open at Login", caption: status == .notFound ? "Move NtfyBar to Applications to open it at login." : "", isOn: Binding(
+            PDToggle(localized("Open at Login"), caption: status == .notFound ? localized("Move NtfyBar to Applications to open it at login.") : "", isOn: Binding(
                 get: { status == .enabled },
                 set: { on in
                     try? on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
@@ -109,7 +110,7 @@ struct LaunchAtLoginToggle: View {
             if status == .requiresApproval {
                 PDBlock {
                     Button("Allow in Login Items…") { SMAppService.openSystemSettingsLoginItems() }
-                        .pdButton(small: true, tip: "Opens System Settings, where macOS asks for your OK")
+                        .pdButton(small: true, tip: localized("Opens System Settings, where macOS asks for your OK"))
                 }
             }
         }

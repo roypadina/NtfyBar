@@ -408,6 +408,7 @@ public struct TopicConfig: Codable, Equatable, Identifiable, Sendable {
     }
 
     public var displayLabel: String { label.isEmpty ? "Untitled topic" : label }
+    public var localizedLabel: String { label.isEmpty ? localized("Untitled topic") : label }
 
     /// "ntfybar-" + 22 base62 characters (~131 bits): unguessable on a public server.
     public static func randomName() -> String {

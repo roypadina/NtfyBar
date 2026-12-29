@@ -41,7 +41,7 @@ enum FeedbackCardPanel {
         self.onAnswer = onAnswer
         self.onClosed = onClosed
         AccessibilityNotification.Announcement(
-            "\(appName): found a bug or missing a feature? Report it from the \(appName) menu."
+            String(localized: "\(appName): found a bug or missing a feature? Report it from the \(appName) menu.")
         ).post()
         Task {
             for _ in 0..<20 {

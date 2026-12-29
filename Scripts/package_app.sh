@@ -34,12 +34,20 @@ ditto "$BIN_DIR/Sparkle.framework" "$CONTENTS_DIR/Frameworks/Sparkle.framework"
 cp Assets/icons/AppIcon.icns Assets/icons/menubar.png Assets/icons/menubar@2x.png "$RESOURCES_DIR/"
 cp -R Resources/BundledPlugins "$RESOURCES_DIR/BundledPlugins"
 find "$RESOURCES_DIR" -name .DS_Store -delete
+# Languages: every column of the catalogs becomes <language>.lproj. English is in the code, but en.lproj must exist: macOS picks
+# among the languages it finds, and without it an English Mac would get another one.
+mkdir -p "$RESOURCES_DIR/en.lproj"
+for catalog in Resources/*.xcstrings; do
+    xcrun xcstringstool compile "$catalog" --output-directory "$RESOURCES_DIR"
+done
 
 cat > "$CONTENTS_DIR/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
     <key>CFBundleExecutable</key>
     <string>$APP_NAME</string>
     <key>CFBundleIconFile</key>

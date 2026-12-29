@@ -9,7 +9,7 @@ import SwiftUI
     static func show(model: AppModel) {
         if window == nil {
             let w = NSWindow(contentViewController: NSHostingController(rootView: PublishView(model: model, engine: model.engine, draft: model.publishDraft)))
-            w.title = "Publish"
+            w.title = localized("Publish")
             w.styleMask = [.titled, .closable, .resizable, .miniaturizable]
             w.isReleasedWhenClosed = false
             w.setContentSize(NSSize(width: 500, height: 560))
@@ -76,7 +76,7 @@ final class PublishDraft {
         let (title, tags, priority) = (title, tags.split(separator: ",").map(String.init), priority)
         sending = true
         failed = false
-        status = "Sending…"
+        status = localized("Sending…")
         model.engine.performPending {
             let result = await model.send(batch.items, topicId: topicId, title: title, tags: tags, priority: priority) { self.remove(batch, sent: $0) }
             self.finish(batch, result: result)
@@ -132,10 +132,10 @@ struct PublishView: View {
             Section {
                 Picker("Topic", selection: $draft.topicId) {
                     if topics.isEmpty { Text("No topics — add one in Settings").tag(UUID?.none) }
-                    ForEach(topics) { t in Text(t.displayLabel).tag(Optional(t.id)) }
+                    ForEach(topics) { t in Text(t.localizedLabel).tag(Optional(t.id)) }
                 }
                 TextField("Title", text: $draft.title)
-                TextField("Tags", text: $draft.tags, prompt: example("extra, comma-separated")).multilineTextAlignment(.trailing)
+                TextField("Tags", text: $draft.tags, prompt: example(localized("extra, comma-separated"))).multilineTextAlignment(.trailing)
                 Picker("Priority", selection: $draft.priority) {
                     ForEach(1...5, id: \.self) { p in Text("\(p) · \(PopupContent.priorityInfo(p).word)").tag(p) }
                 }
@@ -176,7 +176,7 @@ struct PublishView: View {
                 Spacer()
                 Button("Send") { draft.send(using: model) }
                     .keyboardShortcut(.return, modifiers: .command)
-                    .pdButton(.filled, tip: "Send to the topic (⌘↩)")
+                    .pdButton(.filled, tip: localized("Send to the topic (⌘↩)"))
                     .disabled(draft.sending || draft.topicId == nil || (draft.text.isEmpty && draft.files.isEmpty))
             }
             .padding(.horizontal, 20)

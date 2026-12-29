@@ -13,7 +13,7 @@ struct TopicsTab: View {
             SidebarPane(selection: $edits.topicId, onAdd: addTopic, onRemove: { confirmDelete = true }, removeDisabled: edits.topicId == nil) {
                 ForEach(engine.config.topics) { t in
                     // Subtitle is the plan, never the topic name (a secret).
-                    SidebarRow(enabled: t.enabled, icon: t.enabled ? "bell.fill" : "bell.slash.fill", title: t.displayLabel, subtitle: planSummary(t))
+                    SidebarRow(enabled: t.enabled, icon: t.enabled ? "bell.fill" : "bell.slash.fill", title: t.localizedLabel, subtitle: planSummary(t))
                         .pdItem(selected: edits.topicId == t.id, rowHeight: SidebarRow.height).tag(t.id).help(planSummary(t))
                 }
             } extraButtons: { EmptyView() }
@@ -26,8 +26,8 @@ struct TopicsTab: View {
             } else if let id = edits.topicId, let topic = engine.config.topic(id) {
                 TopicEditor(model: model, engine: engine, edit: edits.topic(id) { TopicEdit(topic) }, onRemove: { confirmDelete = true }) { _ in }.id(id)
             } else {
-                EmptyPane(icon: "bell.badge", title: engine.config.topics.isEmpty ? "No topics yet" : "Select a topic",
-                           text: "Add a topic with +. Use the same topic name as in the ntfy app on your phone.")
+                EmptyPane(icon: "bell.badge", title: engine.config.topics.isEmpty ? localized("No topics yet") : localized("Select a topic"),
+                           text: localized("Add a topic with +. Use the same topic name as in the ntfy app on your phone."))
             }
         }
         .onOpen(edits) { if edits.topicId == nil, edits.newTopic == nil { edits.topicId = engine.config.topics.first?.id } }
@@ -53,37 +53,39 @@ struct TopicsTab: View {
     /// The Default band's plan, plus the important one or markers — e.g. "Popup 10 s · high and up: Popup, stays · 1 rule".
     private func planSummary(_ t: TopicConfig) -> String {
         func plan(_ b: AlertBand) -> String {
-            let popup = t.popup.card.map { cardName($0, engine) } ?? (b.timeoutSec == 0 ? "Popup, stays" : "Popup \(durationLabel(b.timeoutSec))")
+            let card = t.popup.card.map { cardName($0, engine) }
             return switch b.show {
-            case .nothing: "Nothing"
-            case .notification: "Notification"
-            case .popup: popup
-            case .both: t.popup.card == nil ? "Notification + popup" : popup + " + notification"
+            case .nothing: localized("Nothing")
+            case .notification: localized("Notification")
+            case .popup: card ?? (b.timeoutSec == 0 ? localized("Popup, stays") : localized("Popup \(durationLabel(b.timeoutSec))"))
+            case .both: card.map { localized("\($0) + notification") } ?? localized("Notification + popup")
             }
         }
-        var s = switch t.planShape {
-        case .same: plan(t.band(3))
-        case .important(minPriority: 4): "\(plan(t.band(3))) · high and up: \(plan(t.band(5)))"
-        case .important: "\(plan(t.band(3))) · urgent: \(plan(t.band(5)))"
-        case .custom: "\(plan(t.band(3))) · by priority"
+        let base = plan(t.band(3))
+        var fields = [base]
+        switch t.planShape {
+        case .same: break
+        case .important(minPriority: 4): fields.append(localized("high and up: \(plan(t.band(5)))"))
+        case .important: fields.append(localized("urgent: \(plan(t.band(5)))"))
+        case .custom: fields.append(localized("by priority"))
         }
         let n = rulesTouching(t.id, engine).count
-        if n > 0 { s += " · \(n) rule\(n == 1 ? "" : "s")" }
-        if t.isMuted(at: Date()) { s = "Muted · " + s }
-        return s
+        if n > 0 { fields.append(n == 1 ? localized("1 rule") : localized("\(n) rules")) }
+        if t.isMuted(at: Date()) { fields.insert(localized("Muted"), at: 0) }
+        return fields.joined(separator: " · ")
     }
 }
 
 /// "Stays", "10 s", "2 min".
 private func durationLabel(_ sec: Int) -> String {
-    sec == 0 ? "Stays" : sec >= 60 && sec % 60 == 0 ? "\(sec / 60) min" : "\(sec) s"
+    sec == 0 ? localized("Stays") : sec >= 60 && sec % 60 == 0 ? localized("\(sec / 60) min") : localized("\(sec) s")
 }
 
 /// A plugin card's name: its plugin's ("Alert Card"), else the provider's; the id when unavailable.
 @MainActor
 private func cardName(_ card: PluginCard, _ engine: Engine) -> String {
     guard let d = engine.dispatcher.rules.registry.descriptors[card.providerId] else { return card.providerId }
-    return d.packageId.map(engine.pluginName) ?? d.name
+    return d.packageId.map(engine.pluginName) ?? d.shownName
 }
 
 @MainActor
@@ -153,38 +155,38 @@ struct TopicEditor: View {
     var body: some View {
         VStack(spacing: 0) {
             PDPane {
-                PDGroup("Subscription", caption: "Anyone who knows a topic name on a public server can read and send to it. Pick a long random one — and keep it out of screenshots.") {
-                    PDField("Label", text: $edit.draft.label, prompt: "Shown in menus and popups")
-                    PDPicker("Server", selection: $edit.draft.serverId) {
+                PDGroup(localized("Subscription"), caption: localized("Anyone who knows a topic name on a public server can read and send to it. Pick a long random one — and keep it out of screenshots.")) {
+                    PDField(localized("Label"), text: $edit.draft.label, prompt: localized("Shown in menus and popups"))
+                    PDPicker(localized("Server"), selection: $edit.draft.serverId) {
                         ForEach(engine.config.servers) { s in
                             Text(ServerConfig.validatedURL(s.url)?.host() ?? s.url).tag(s.id)
                         }
                     }
-                    PDLine("Topic") {
+                    PDLine(localized("Topic")) {
                         HStack(spacing: PDSpace.gap) {
-                            TextField("Topic", text: $edit.draft.topic, prompt: example("e.g. ntfybar-k3Xq9Lw2…")).labelsHidden()
+                            TextField("Topic", text: $edit.draft.topic, prompt: example(localized("e.g. ntfybar-k3Xq9Lw2…"))).labelsHidden()
                                 .font(.system(size: 12, design: .monospaced)).fontDesign(.monospaced).pdField(width: 240)
-                            Button("Random") { edit.draft.topic = TopicConfig.randomName() }.pdButton(small: true, tip: "A long name nobody can guess")
+                            Button("Random") { edit.draft.topic = TopicConfig.randomName() }.pdButton(small: true, tip: localized("A long name nobody can guess"))
                         }
                     }
-                    PDToggle("Enabled", isOn: $edit.draft.enabled)
+                    PDToggle(localized("Enabled"), isOn: $edit.draft.enabled)
                 }
 
                 if mode == .custom {
-                    PDGroup("When a message arrives", caption: "Each priority has its own row (the sender sets it: ntfy header Priority: 1–5). Use simple settings… replaces the rows with one plan plus one for important messages.") {
-                        PDLine("Custom per priority") {
-                            Button("Use simple settings…") { confirmSimplify = true }.pdButton(small: true, tip: "One plan, and one for important messages")
+                    PDGroup(localized("When a message arrives"), caption: localized("Each priority has its own row (the sender sets it: ntfy header Priority: 1–5). Use simple settings… replaces the rows with one plan plus one for important messages.")) {
+                        PDLine(localized("Custom per priority")) {
+                            Button("Use simple settings…") { confirmSimplify = true }.pdButton(small: true, tip: localized("One plan, and one for important messages"))
                         }
                         ForEach(TopicConfig.priorities, id: \.self) { p in bandRow(p) }
                     }
                 } else {
-                    PDGroup("When a message arrives", caption: "Sounds are macOS system sounds. A notification with no sound here keeps the system notification sound.") {
+                    PDGroup(localized("When a message arrives"), caption: localized("Sounds are macOS system sounds. A notification with no sound here keeps the system notification sound.")) {
                         planRows(Binding(get: { draft.band(3) }, set: { setGroup(important: false, $0) }))
-                        PDToggle("Handle important messages differently", isOn: importantOn)
+                        PDToggle(localized("Handle important messages differently"), isOn: importantOn)
                     }
                     if importantOn.wrappedValue {
-                        PDGroup("Important messages", caption: "The sender sets the priority (ntfy header Priority: 1–5). For important messages these rows replace the ones above.") {
-                            PDPicker("Priority", selection: Binding(get: { threshold }, set: setThreshold)) {
+                        PDGroup(localized("Important messages"), caption: localized("The sender sets the priority (ntfy header Priority: 1–5). For important messages these rows replace the ones above.")) {
+                            PDPicker(localized("Priority"), selection: Binding(get: { threshold }, set: setThreshold)) {
                                 Text("High and urgent (4–5)").tag(4)
                                 Text("Urgent only (5)").tag(5)
                             }
@@ -194,10 +196,10 @@ struct TopicEditor: View {
                 }
 
                 if draft.popsUpSomewhere {
-                    PDGroup("Popup", caption: draft.popup.card.map {
-                        "From the \(plain(cardName($0, engine))) plugin. Its parameters decide timing; sounds come from When a message arrives."
-                    } ?? "Timing and sound are set in When a message arrives. The popup carries the message's own buttons, plus Copy and Open.") {
-                        PDPicker("Style", selection: cardSelection) {
+                    PDGroup(localized("Popup"), caption: draft.popup.card.map {
+                        localized("From the \(plain(cardName($0, engine))) plugin. Its parameters decide timing; sounds come from When a message arrives.")
+                    } ?? localized("Timing and sound are set in When a message arrives. The popup carries the message's own buttons, plus Copy and Open.")) {
+                        PDPicker(localized("Style"), selection: cardSelection) {
                             Text("NtfyBar popup").tag("")
                             if let id = draft.popup.card?.providerId, !cardChoices.contains(where: { $0.id == id }) {
                                 Text("\(id) (plugin unavailable)").tag(id)
@@ -206,52 +208,52 @@ struct TopicEditor: View {
                         }
                         if let card = draft.popup.card {
                             if let d = engine.dispatcher.rules.registry.descriptors[card.providerId] {
-                                ForEach(d.params, id: \.key) { spec in ParamField(spec: spec, params: cardParams, engine: engine) }
+                                ForEach(d.params, id: \.key) { spec in ParamField(spec: spec, plugin: d.packageId != nil, params: cardParams, engine: engine) }
                             } else {
-                                PDNothing("Plugin unavailable — its settings are kept.")
+                                PDNothing(localized("Plugin unavailable — its settings are kept."))
                             }
                         }
                         // A card's own level/position parameters replace these, so they are not shown twice.
                         let cardKeys = Set(engine.dispatcher.rules.registry.descriptors[draft.popup.card?.providerId ?? ""]?.params.map(\.key) ?? [])
                         if !cardKeys.contains("level") {
-                            PDPicker("Show over", selection: $edit.draft.popup.level) {
+                            PDPicker(localized("Show over"), selection: $edit.draft.popup.level) {
                                 Text("Normal windows").tag(PopupSettings.Level.floating)
                                 Text("Full-screen apps too").tag(PopupSettings.Level.overFullScreen)
                             }
                         }
                         if !cardKeys.contains("position") {
-                            PDPicker("Position", selection: $edit.draft.popup.position) {
+                            PDPicker(localized("Position"), selection: $edit.draft.popup.position) {
                                 Text("Top center").tag(PopupSettings.Position.topCenter)
                                 Text("Top right").tag(PopupSettings.Position.topRight)
                             }
                         }
                         if draft.popup.card == nil {
-                            PDToggle("Copy button", isOn: $edit.draft.popup.showCopy)
-                            PDToggle("Open button (click URL)", isOn: $edit.draft.popup.showOpen)
+                            PDToggle(localized("Copy button"), isOn: $edit.draft.popup.showCopy)
+                            PDToggle(localized("Open button (click URL)"), isOn: $edit.draft.popup.showOpen)
                         }
                     }
                 }
 
-                PDGroup("Also", caption: edit.commandOn
-                    ? "Runs with /bin/zsh in your home folder. The message arrives in $NTFY_MESSAGE, $NTFY_TITLE, $NTFY_PRIORITY, $NTFY_TAGS, $NTFY_CLICK, $NTFY_ID, $NTFY_TIME, $NTFY_JSON and on stdin — never pasted into the command itself. Quote them (\"$NTFY_TITLE\") and don't hand them to eval or osascript -e."
-                    : "These run for every priority, in addition to what you see above.") {
-                    PDToggle("Copy the message to the clipboard", isOn: $edit.draft.copyToClipboard)
-                    PDToggle("Download attachments to ~/Downloads/NtfyBar", isOn: $edit.draft.downloadAttachments)
-                    PDToggle("Copy the downloaded attachment to the clipboard", isOn: $edit.draft.copyAttachment)
+                PDGroup(localized("Also"), caption: edit.commandOn
+                    ? localized("Runs with /bin/zsh in your home folder. The message arrives in $NTFY_MESSAGE, $NTFY_TITLE, $NTFY_PRIORITY, $NTFY_TAGS, $NTFY_CLICK, $NTFY_ID, $NTFY_TIME, $NTFY_JSON and on stdin — never pasted into the command itself. Quote them (\"$NTFY_TITLE\") and don't hand them to eval or osascript -e.")
+                    : localized("These run for every priority, in addition to what you see above.")) {
+                    PDToggle(localized("Copy the message to the clipboard"), isOn: $edit.draft.copyToClipboard)
+                    PDToggle(localized("Download attachments to ~/Downloads/NtfyBar"), isOn: $edit.draft.downloadAttachments)
+                    PDToggle(localized("Copy the downloaded attachment to the clipboard"), isOn: $edit.draft.copyAttachment)
                         .disabled(!draft.downloadAttachments)
-                    PDToggle("Run a command", isOn: $edit.commandOn)
+                    PDToggle(localized("Run a command"), isOn: $edit.commandOn)
                     if edit.commandOn {
                         CommandField(text: Binding(get: { draft.command?.command ?? "" }, set: { edit.draft.command?.command = $0 }),
                                      prompt: "say \"$NTFY_TITLE\"", lines: 4)
-                        PDStepper("Time limit", "\(draft.command?.timeoutSec ?? 30) s", value: Binding(
+                        PDStepper(localized("Time limit"), localized("\(draft.command?.timeoutSec ?? 30) s"), value: Binding(
                             get: { draft.command?.timeoutSec ?? 30 }, set: { edit.draft.command?.timeoutSec = $0 }), in: 1...600)
-                        PDToggle("Notify me when it fails", isOn: Binding(
+                        PDToggle(localized("Notify me when it fails"), isOn: Binding(
                             get: { draft.command?.notifyOnFailure ?? true }, set: { edit.draft.command?.notifyOnFailure = $0 }))
                     }
-                    PDToggle("Also run all this for messages missed while away", isOn: $edit.draft.processMissed)
+                    PDToggle(localized("Also run all this for messages missed while away"), isOn: $edit.draft.processMissed)
                 }
 
-                PDGroup("Shortcuts", caption: "Work anywhere on your Mac. Copy latest message copies this topic's newest message (the title when there is no text). Run command on latest message runs the command on it with /bin/zsh — the message on stdin and in $NTFY_MESSAGE, $NTFY_TITLE, $NTFY_TOPIC — and copies what it prints (60 s limit). Send clipboard to this topic publishes your clipboard's files, picture or text here.") {
+                PDGroup(localized("Shortcuts"), caption: localized("Work anywhere on your Mac. Copy latest message copies this topic's newest message (the title when there is no text). Run command on latest message runs the command on it with /bin/zsh — the message on stdin and in $NTFY_MESSAGE, $NTFY_TITLE, $NTFY_TOPIC — and copies what it prints (60 s limit). Send clipboard to this topic publishes your clipboard's files, picture or text here.")) {
                     hotkeyRow(.copyLatest, $edit.draft.copyLatestHotkey)
                     hotkeyRow(.runLatest, $edit.draft.runLatestHotkey)
                     if draft.runLatestHotkey != nil || draft.runLatestCommand?.isEmpty == false {
@@ -262,30 +264,30 @@ struct TopicEditor: View {
 
                 let rules = edit.isNew ? [] : rulesTouching(draft.id, engine)
                 if !rules.isEmpty {
-                    PDGroup("Rules that also apply", caption: "Rules are exceptions: when a message matches, they add to this plan — or, marked Instead, replace it for that message. Edit them in Rules.") {
+                    PDGroup(localized("Rules that also apply"), caption: localized("Rules are exceptions: when a message matches, they add to this plan — or, marked Instead, replace it for that message. Edit them in Rules.")) {
                         ForEach(rules) { rule in
-                            PDLine(rule.name, strong: true) {
+                            PDLine(rule.shownName, strong: true) {
                                 HStack(spacing: 6) {
-                                    if rule.skipTopicDefaults { PDPill("Instead", symbol: "arrow.triangle.swap", role: .turn) } else { PDPill("Also", symbol: "plus", role: .quiet) }
-                                    if !rule.enabled { PDPill("Off", symbol: "pause.fill", role: .quiet) }
+                                    if rule.skipTopicDefaults { PDPill(localized("Instead"), symbol: "arrow.triangle.swap", role: .turn) } else { PDPill(localized("Also"), symbol: "plus", role: .quiet) }
+                                    if !rule.enabled { PDPill(localized("Off"), symbol: "pause.fill", role: .quiet) }
                                 }
                             }
                         }
                     }
                 }
 
-                PDGroup("History") {
-                    PDStepper("Keep the last", "\(draft.retention.count) messages", value: $edit.draft.retention.count, in: 10...10_000, step: 50)
-                    PDStepper("…for at most", "\(draft.retention.days) days", value: $edit.draft.retention.days, in: 1...365)
+                PDGroup(localized("History")) {
+                    PDStepper(localized("Keep the last"), localized("\(draft.retention.count) messages"), value: $edit.draft.retention.count, in: 10...10_000, step: 50)
+                    PDStepper(localized("…for at most"), draft.retention.days == 1 ? localized("1 days") : localized("\(draft.retention.days) days"), value: $edit.draft.retention.days, in: 1...365)
                 }
             }
             PDSaveBar(problem: edit.problem, done: edit.done) {
                 if !edit.busy.isEmpty { Text(edit.busy).font(PDType.font(13)).foregroundStyle(Theme.look.secondaryInk) }
-                if let onRemove { Button("Remove Topic…", role: .destructive, action: onRemove).pdButton(tip: "Stop listening to this topic") }
+                if let onRemove { Button("Remove Topic…", role: .destructive, action: onRemove).pdButton(tip: localized("Stop listening to this topic")) }
                 Button("Send Test Message", action: sendTest)
-                    .pdButton(tip: "Publishes to this topic. NtfyBar ignores its own messages, so it shows on your other devices, not here.").disabled(edit.isNew)
-                if let onCancel { CancelNew(what: "topic", action: onCancel) }
-                Button("Save", action: save).keyboardShortcut(.defaultAction).pdButton(.filled, tip: "Save this topic (↩)")
+                    .pdButton(tip: localized("Publishes to this topic. NtfyBar ignores its own messages, so it shows on your other devices, not here.")).disabled(edit.isNew)
+                if let onCancel { CancelNew(tip: localized("Don't add this topic (Esc)"), action: onCancel) }
+                Button("Save", action: save).keyboardShortcut(.defaultAction).pdButton(.filled, tip: localized("Save this topic (↩)"))
             }
         }
         .onExitCommand(perform: onCancel)  // Escape while typing in a field never reaches the button
@@ -356,11 +358,11 @@ struct TopicEditor: View {
     /// Show, Close the popup after, Sound — for the base plan or the important one.
     @ViewBuilder
     private func planRows(_ band: Binding<AlertBand>) -> some View {
-        PDPicker("Show", selection: band.show) { showItems }
+        PDPicker(localized("Show"), selection: band.show) { showItems }
         if band.wrappedValue.showsPopup && draft.popup.card == nil {  // a card decides its own timing
-            PDPicker("Close the popup after", selection: band.timeoutSec) { timeoutItems(band.wrappedValue.timeoutSec) }
+            PDPicker(localized("Close the popup after"), selection: band.timeoutSec) { timeoutItems(band.wrappedValue.timeoutSec) }
         }
-        PDPicker("Sound", selection: band.sound) { soundItems(band.wrappedValue.sound) }
+        PDPicker(localized("Sound"), selection: band.sound) { soundItems(band.wrappedValue.sound) }
     }
 
     @ViewBuilder
@@ -403,7 +405,7 @@ struct TopicEditor: View {
     private var cardChoices: [(id: String, label: String)] {
         engine.pluginPackages.filter { $0.state == .active }.flatMap { pkg -> [(id: String, label: String)] in
             guard let m = pkg.manifest, m.popup != nil else { return [] }
-            return m.providers.filter { $0.kind == "action" }.map { (id: $0.id, label: "\(m.name) · \($0.name)") }
+            return m.providers.filter { $0.kind == "action" }.map { (id: $0.id, label: "\(localizedPlugin(m.name)) · \(localizedPlugin($0.name))") }
         }
     }
 
@@ -442,10 +444,10 @@ struct TopicEditor: View {
                     topic = try SettingsEdits.Kept<TopicEdit>.merge(topic, basedOn: normalized(edit.base), into: present)
                     (topic.mutedUntil, topic.inPanel) = (present.mutedUntil, present.inPanel)
                 }
-                guard TopicConfig.isValidTopicName(topic.topic) else { throw TopicEdit.ValidationError(message: "Topic: 1–64 letters, digits, - or _.") }
-                guard !topic.label.isEmpty else { throw TopicEdit.ValidationError(message: "Give the topic a label.") }
+                guard TopicConfig.isValidTopicName(topic.topic) else { throw TopicEdit.ValidationError(message: localized("Topic: 1–64 letters, digits, - or _.")) }
+                guard !topic.label.isEmpty else { throw TopicEdit.ValidationError(message: localized("Give the topic a label.")) }
                 guard !c.topics.contains(where: { $0.id != topic.id && $0.serverId == topic.serverId && $0.topic == topic.topic }) else {
-                    throw TopicEdit.ValidationError(message: "You already subscribe to this topic on this server.")
+                    throw TopicEdit.ValidationError(message: localized("You already subscribe to this topic on this server."))
                 }
                 var check = c
                 check.topics.removeAll { $0.id == topic.id }
@@ -460,26 +462,26 @@ struct TopicEditor: View {
             edit.say(problem: error.message)
             return
         } catch {
-            edit.say(problem: "Couldn't save the topic.")
+            edit.say(problem: localized("Couldn't save the topic."))
             return
         }
         let custom = edit.mode == .custom
         edit.follow(topic)
         if custom { edit.mode = .custom }  // the table stays open, also when its rows are alike
-        edit.say(done: "Saved")
+        edit.say(done: localized("Saved"))
         onDone(topic.id)
     }
 
     private func sendTest() {
-        edit.say(busy: "Sending…")
+        edit.say(busy: localized("Sending…"))
         let req = PublishRequest(topicId: draft.id, title: "NtfyBar test", message: "Test message from NtfyBar Settings.", priority: 3,
                                  tags: ["white_check_mark"])
         Task { @MainActor in
             do {
                 try await engine.publish(req, rateKey: "test")
-                edit.say(done: "Sent")
+                edit.say(done: localized("Sent"))
             } catch {
-                edit.say(problem: "Couldn't send: " + ((error as? PublishError)?.reason ?? error.localizedDescription))
+                edit.say(problem: localized("Couldn't send: \((error as? PublishError)?.reason ?? error.localizedDescription)"))
             }
         }
     }
@@ -494,10 +496,10 @@ private struct HotkeyRecorder: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Button(recording ? "Type the shortcut…" : text.map { Hotkey($0)?.symbols ?? $0 } ?? "Record Shortcut") {
+            Button(recording ? localized("Type the shortcut…") : text.map { Hotkey($0)?.symbols ?? $0 } ?? localized("Record Shortcut")) {
                 recording ? stop() : start()
             }
-            .pdButton(small: true, tip: recording ? "Press the keys, or Esc to cancel" : "Click, then press the keys")
+            .pdButton(small: true, tip: recording ? localized("Press the keys, or Esc to cancel") : localized("Click, then press the keys"))
             if text != nil, !recording {
                 Button { text = nil } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.borderless).foregroundStyle(Theme.look.secondaryInk)

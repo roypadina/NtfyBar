@@ -1,4 +1,5 @@
 import AppKit
+import NtfyBarCore
 import Sparkle
 
 /// Sparkle updater: feed URL + public key come from Info.plist.
@@ -13,7 +14,7 @@ import Sparkle
         var version: String?
     }
     /// Title for the status-item menu: offers a found update, else a manual check.
-    static var menuTitle: String { availableVersion.map { "Install Update \($0)…" } ?? "Check for Updates…" }
+    static var menuTitle: String { availableVersion.map { localized("Install Update \($0)…") } ?? localized("Check for Updates…") }
     private static let presenter = Presenter()
 
     /// Remembers a found update for the menu, and gives the menu-bar-only app a Dock icon + front

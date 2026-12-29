@@ -413,7 +413,7 @@ public final class Engine {
         pluginPackages = plugins.packages
     }
 
-    public func pluginName(_ id: String) -> String { plugins.package(id)?.manifest?.name ?? id }
+    public func pluginName(_ id: String) -> String { plugins.package(id)?.manifest.map { localizedPlugin($0.name) } ?? id }
 
     /// The user agreed to everything the manifest declares, for this exact source.
     public func consent(to package: PluginManager.Package) throws {
@@ -472,17 +472,18 @@ public final class Engine {
     public func installConflict(id: String, marketplaceURL: String) -> String? {
         for pkg in pluginPackages where pkg.id == id && pkg.manifest != nil {
             switch pkg.source {
-            case .bundled: return "Bundled with NtfyBar"
-            case .local: return "Conflicts with a plugin in a local folder"
+            case .bundled: return localized("Bundled with NtfyBar")
+            case .local: return localized("Conflicts with a plugin in a local folder")
             case .installed:
                 let from = config.plugins.installedFrom[id] ?? ""
                 if from != marketplaceURL {
-                    return "Conflicts with the installed copy from " + (URL(string: from)?.host() ?? "another marketplace")
+                    if let host = URL(string: from)?.host() { return localized("Conflicts with the installed copy from \(host)") }
+                    return localized("Conflicts with the installed copy from another marketplace")
                 }
             }
         }
         if PluginManifest.isOfficialId(id), marketplaceURL != PluginSettings.officialMarketplace {
-            return "The com.ntfybar namespace is reserved for the official marketplace"
+            return localized("The com.ntfybar namespace is reserved for the official marketplace")
         }
         return nil
     }
@@ -495,7 +496,7 @@ public final class Engine {
         let m = prepared.manifest
         if let installed = pluginPackages.first(where: { $0.id == m.id && $0.source == .installed })?.manifest,
            PluginManifest.compareVersions(m.version, installed.version) == .orderedAscending {
-            throw MarketplaceError.invalidEntry("A newer version is already installed")
+            throw MarketplaceError.invalidEntry(localized("A newer version is already installed"))
         }
         let previous = try archivePluginStorage(m.id, source: .installed, marketplaceURL: prepared.marketplaceURL)
         do {
@@ -726,7 +727,7 @@ public final class Engine {
             Log.command.info("command exit \(result.exitCode, privacy: .public)\(result.timedOut ? " (timed out)" : "", privacy: .public) stdout: \(result.stdout, privacy: .private) stderr: \(result.stderr, privacy: .private)")
             onResult?(result)
             if !result.succeeded && settings.notifyOnFailure {
-                onFailure(result.timedOut ? "timed out after \(settings.timeoutSec) s" : "exit code \(result.exitCode)")
+                onFailure(result.timedOut ? localized("timed out after \(settings.timeoutSec) s") : localized("exit code \(result.exitCode)"))
             }
         })
         job.saved = saved
@@ -739,7 +740,7 @@ public final class Engine {
         var job = CommandQueue.Job(topicId: m.topicId, isWanted: { [weak self] in self?.wantsCommand(saved) == true }, run: {
             await CommandRunner.runShortcut(name: name, message: m)
         }, onDone: { result in
-            if !result.succeeded { onFailure("Shortcut \"\(name)\" failed (exit \(result.exitCode))") }
+            if !result.succeeded { onFailure(localized("Shortcut \"\(name)\" failed (exit \(result.exitCode))")) }
         })
         job.saved = saved
         commands.enqueue(job)

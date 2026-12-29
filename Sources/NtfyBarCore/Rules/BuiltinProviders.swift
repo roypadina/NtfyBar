@@ -16,8 +16,8 @@ enum BuiltinProviders {
 
         // MARK: conditions
 
-        condition("builtin.priority", "Priority", "Compare the message priority (1 min … 5 urgent).",
-                  [ParamSpec("op", "Comparison", .choice, choices: [">=", "==", "<="]), ParamSpec("value", "Priority", .number, placeholder: "4")]) { ctx, p in
+        condition("builtin.priority", localized("Priority"), localized("Compare the message priority (1 min … 5 urgent)."),
+                  [ParamSpec("op", localized("Comparison"), .choice, choices: [">=", "==", "<="]), ParamSpec("value", localized("Priority"), .number, placeholder: "4")]) { ctx, p in
             let value = p.int("value") ?? 3
             switch p.string("op") ?? ">=" {
             case "==": return ctx.message.priority == value
@@ -25,33 +25,33 @@ enum BuiltinProviders {
             default: return ctx.message.priority >= value
             }
         }
-        condition("builtin.titleContains", "Title contains", "Case-insensitive text in the title.",
-                  [ParamSpec("needle", "Text")]) { ctx, p in
+        condition("builtin.titleContains", localized("Title contains"), localized("Case-insensitive text in the title."),
+                  [ParamSpec("needle", localized("Text"))]) { ctx, p in
             (ctx.message.title ?? "").localizedCaseInsensitiveContains(try p.required("needle"))
         }
-        condition("builtin.titleRegex", "Title matches regex", "Regular expression on the title.",
-                  [ParamSpec("pattern", "Pattern")]) { ctx, p in
+        condition("builtin.titleRegex", localized("Title matches regex"), localized("Regular expression on the title."),
+                  [ParamSpec("pattern", localized("Pattern"))]) { ctx, p in
             try matches(ctx.message.title ?? "", p.required("pattern"))
         }
-        condition("builtin.messageContains", "Message contains", "Case-insensitive text in the message body.",
-                  [ParamSpec("needle", "Text")]) { ctx, p in
+        condition("builtin.messageContains", localized("Message contains"), localized("Case-insensitive text in the message body."),
+                  [ParamSpec("needle", localized("Text"))]) { ctx, p in
             ctx.message.body.localizedCaseInsensitiveContains(try p.required("needle"))
         }
-        condition("builtin.messageRegex", "Message matches regex", "Regular expression on the message body.",
-                  [ParamSpec("pattern", "Pattern")]) { ctx, p in
+        condition("builtin.messageRegex", localized("Message matches regex"), localized("Regular expression on the message body."),
+                  [ParamSpec("pattern", localized("Pattern"))]) { ctx, p in
             try matches(ctx.message.body, p.required("pattern"))
         }
-        condition("builtin.hasTag", "Has tag", "The message carries this tag.", [ParamSpec("tag", "Tag")]) { ctx, p in
+        condition("builtin.hasTag", localized("Has tag"), localized("The message carries this tag."), [ParamSpec("tag", localized("Tag"))]) { ctx, p in
             let tag = try p.required("tag")
             return ctx.message.tags.contains { $0.caseInsensitiveCompare(tag) == .orderedSame }
         }
-        condition("builtin.hasClick", "Has click URL", "The message has a click URL.") { ctx, _ in
+        condition("builtin.hasClick", localized("Has click URL"), localized("The message has a click URL.")) { ctx, _ in
             !(ctx.message.ntfy.click ?? "").isEmpty
         }
-        condition("builtin.hasAttachment", "Has attachment", "The message has an attachment.") { ctx, _ in
+        condition("builtin.hasAttachment", localized("Has attachment"), localized("The message has an attachment.")) { ctx, _ in
             ctx.message.ntfy.attachment != nil
         }
-        condition("builtin.isJSON", "Message is JSON", "The message body is a JSON object or array.") { ctx, _ in
+        condition("builtin.isJSON", localized("Message is JSON"), localized("The message body is a JSON object or array.")) { ctx, _ in
             guard let v = JSONValue.parse(ctx.message.body) else { return false }
             if case .object = v { return true }
             if case .array = v { return true }
@@ -60,15 +60,15 @@ enum BuiltinProviders {
 
         // MARK: actions
 
-        action("builtin.notify", "Show notification", "Post a macOS notification.") { ctx, _ in
-            ActionOutput([.notify(ctx.message, label: ctx.label)])
+        action("builtin.notify", localized("Show notification"), localized("Post a macOS notification.")) { ctx, _ in
+            ActionOutput([.notify(ctx.message, label: ctx.topic.localizedLabel)])
         }
-        action("builtin.popup", "Show popup", "Show NtfyBar's popup, with optional overrides and extra buttons.",
-               [ParamSpec("timeoutSec", "Timeout (s, 0 = stays)", .number, placeholder: "20"),
-                ParamSpec("level", "Level", .choice, choices: PopupSettings.Level.allCases.map(\.rawValue)),
-                ParamSpec("position", "Position", .choice, choices: PopupSettings.Position.allCases.map(\.rawValue)),
-                ParamSpec("buttonLabel", "Extra button label", placeholder: "Open dashboard"),
-                ParamSpec("buttonURL", "Extra button URL template", placeholder: "https://example.com/?q={title}")]) { ctx, p in
+        action("builtin.popup", localized("Show popup"), localized("Show NtfyBar's popup, with optional overrides and extra buttons."),
+               [ParamSpec("timeoutSec", localized("Timeout (s, 0 = stays)"), .number, placeholder: "20"),
+                ParamSpec("level", localized("Level"), .choice, choices: PopupSettings.Level.allCases.map(\.rawValue)),
+                ParamSpec("position", localized("Position"), .choice, choices: PopupSettings.Position.allCases.map(\.rawValue)),
+                ParamSpec("buttonLabel", localized("Extra button label"), placeholder: localized("Open dashboard")),
+                ParamSpec("buttonURL", localized("Extra button URL template"), placeholder: "https://example.com/?q={title}")]) { ctx, p in
             var s = ctx.topic.popup.settings(timeoutSec: ctx.topic.band(ctx.message.priority).timeoutSec)
             if let t = p.int("timeoutSec") { s.timeoutSec = max(0, t) }
             if let l = p.string("level").flatMap(PopupSettings.Level.init(rawValue:)) { s.level = l }
@@ -79,11 +79,11 @@ enum BuiltinProviders {
                 guard SafeOpen.url(url) != nil else { throw ProviderError.badParams("buttonURL must be an http(s) URL") }
                 buttons.append(PopupButton(id: "rule-button", label: label, openURL: url))
             }
-            return ActionOutput([.popup(PopupRequest(message: ctx.message, label: ctx.label, settings: s, extraButtons: buttons))])
+            return ActionOutput([.popup(PopupRequest(message: ctx.message, label: ctx.topic.localizedLabel, settings: s, extraButtons: buttons))])
         }
-        action("builtin.copy", "Copy to clipboard", "Copy the message, title, click URL, JSON or a template.",
-               [ParamSpec("what", "What", .choice, choices: ["message", "title", "click", "json", "template"]),
-                ParamSpec("template", "Template", placeholder: "{title}: {message}")]) { ctx, p in
+        action("builtin.copy", localized("Copy to clipboard"), localized("Copy the message, title, click URL, JSON or a template."),
+               [ParamSpec("what", localized("What"), .choice, choices: ["message", "title", "click", "json", "template"]),
+                ParamSpec("template", localized("Template"), placeholder: "{title}: {message}")]) { ctx, p in
             let m = ctx.message
             let text: String
             switch p.string("what") ?? "message" {
@@ -95,15 +95,15 @@ enum BuiltinProviders {
             }
             return ActionOutput([.copy(text)])
         }
-        action("builtin.runCommand", "Run command", "Run a shell command. Message data arrives in NTFY_* variables and on stdin.",
-               [ParamSpec("command", "Command", placeholder: "say \"$NTFY_TITLE\""),
-                ParamSpec("timeoutSec", "Timeout (s)", .number, placeholder: "30"),
-                ParamSpec("notifyOnFailure", "Notify on failure", .bool, boolDefault: true),
-                ParamSpec("copyOutput", "Copy what it prints", .bool),
-                ParamSpec("outputTitle", "Printed something: notification title", placeholder: "Code {output} copied"),
-                ParamSpec("outputBody", "Printed something: notification text", placeholder: "{message}"),
-                ParamSpec("emptyTitle", "Printed nothing or failed: notification title", placeholder: "{topicLabel}"),
-                ParamSpec("emptyBody", "Printed nothing or failed: notification text", placeholder: "{message}")]) { ctx, p in
+        action("builtin.runCommand", localized("Run command"), localized("Run a shell command. Message data arrives in NTFY_* variables and on stdin."),
+               [ParamSpec("command", localized("Command"), placeholder: "say \"$NTFY_TITLE\""),
+                ParamSpec("timeoutSec", localized("Timeout (s)"), .number, placeholder: "30"),
+                ParamSpec("notifyOnFailure", localized("Notify on failure"), .bool, boolDefault: true),
+                ParamSpec("copyOutput", localized("Copy what it prints"), .bool),
+                ParamSpec("outputTitle", localized("Printed something: notification title"), placeholder: localized("Code {output} copied")), // l10n: Keep the template token {output}.
+                ParamSpec("outputBody", localized("Printed something: notification text"), placeholder: "{message}"),
+                ParamSpec("emptyTitle", localized("Printed nothing or failed: notification title"), placeholder: "{topicLabel}"),
+                ParamSpec("emptyBody", localized("Printed nothing or failed: notification text"), placeholder: "{message}")]) { ctx, p in
             let cmd = CommandSettings(command: try p.required("command"), timeoutSec: max(1, p.int("timeoutSec") ?? 30),
                                       notifyOnFailure: p.bool("notifyOnFailure") ?? true)
             let output = CommandOutput(copy: p.bool("copyOutput") ?? false, title: p.string("outputTitle") ?? "",
@@ -111,20 +111,20 @@ enum BuiltinProviders {
                                        emptyBody: p.string("emptyBody") ?? "")
             return ActionOutput([.runCommand(cmd, ctx.message, label: ctx.label, output: output == CommandOutput() ? nil : output)])
         }
-        action("builtin.openClick", "Open click URL", "Open the message's click URL (http/https only).") { ctx, _ in
+        action("builtin.openClick", localized("Open click URL"), localized("Open the message's click URL (http/https only).")) { ctx, _ in
             guard let url = SafeOpen.url(ctx.message.ntfy.click) else { return ActionOutput() }
             return ActionOutput([.openURL(url)])
         }
-        action("builtin.openURL", "Open URL", "Open a URL built from a template; values are URL-encoded.",
-               [ParamSpec("template", "URL template", placeholder: "https://example.com/search?q={title}")]) { ctx, p in
+        action("builtin.openURL", localized("Open URL"), localized("Open a URL built from a template; values are URL-encoded."),
+               [ParamSpec("template", localized("URL template"), placeholder: "https://example.com/search?q={title}")]) { ctx, p in
             let text = Template.render(try p.required("template"), message: ctx.message, topicLabel: ctx.label, urlEncode: true)
             guard let url = SafeOpen.url(text) else { throw ProviderError.badParams("template must produce an http(s) URL") }
             return ActionOutput([.openURL(url)])
         }
-        action("builtin.publish", "Publish message", "Publish to one of your topics (quiet hours apply).",
-               [ParamSpec("topicId", "Topic", .topic), ParamSpec("title", "Title template"),
-                ParamSpec("message", "Message template", placeholder: "Seen: {title}"),
-                ParamSpec("priority", "Priority", .number, placeholder: "3"), ParamSpec("tags", "Tags (comma-separated)")]) { ctx, p in
+        action("builtin.publish", localized("Publish message"), localized("Publish to one of your topics (quiet hours apply)."),
+               [ParamSpec("topicId", localized("Topic"), .topic), ParamSpec("title", localized("Title template")),
+                ParamSpec("message", localized("Message template"), placeholder: localized("Seen: {title}")), // l10n: Keep the template token {title}.
+                ParamSpec("priority", localized("Priority"), .number, placeholder: "3"), ParamSpec("tags", localized("Tags (comma-separated)"))]) { ctx, p in
             guard let id = p.string("topicId").flatMap(UUID.init(uuidString:)), ctx.config.publishTarget(id) != nil else {
                 throw ProviderError.badParams("topicId must be one of your topics, on a server with a valid address and sign-in")
             }
@@ -135,17 +135,17 @@ enum BuiltinProviders {
                                      tags: (p.string("tags") ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
             return ActionOutput([.publish(req)])
         }
-        action("builtin.runShortcut", "Run Shortcut", "Run a macOS Shortcut with the message as input.",
-               [ParamSpec("name", "Shortcut name")]) { ctx, p in
+        action("builtin.runShortcut", localized("Run Shortcut"), localized("Run a macOS Shortcut with the message as input."),
+               [ParamSpec("name", localized("Shortcut name"))]) { ctx, p in
             let name = try p.required("name")
             guard !name.hasPrefix("-") else { throw ProviderError.badParams("a Shortcut name can't start with -") }
             return ActionOutput([.runShortcut(name: name, ctx.message)])
         }
-        action("builtin.playSound", "Play sound", "Play a system sound (e.g. Glass, Basso, Ping).",
-               [ParamSpec("name", "Sound name", placeholder: "Glass")]) { _, p in
+        action("builtin.playSound", localized("Play sound"), localized("Play a system sound (e.g. Glass, Basso, Ping)."),
+               [ParamSpec("name", localized("Sound name"), placeholder: "Glass")]) { _, p in
             ActionOutput([.playSound(try p.required("name"))])
         }
-        action("builtin.ignore", "Skip the topic's plan", "Don't run the topic's plan for this message (same as Instead with no actions).") { _, _ in
+        action("builtin.ignore", localized("Skip the topic's plan"), localized("Don't run the topic's plan for this message (same as Instead with no actions).")) { _, _ in
             ActionOutput(suppressDefaults: true)
         }
     }

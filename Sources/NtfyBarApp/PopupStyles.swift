@@ -267,7 +267,7 @@ struct PopupCardView<Details: View>: View {
                         }
                         .menuStyle(.button)
                         .menuIndicator(.hidden)
-                        .pdButton(tip: "More actions")
+                        .pdButton(tip: String(localized: "More actions"))
                         .fixedSize()
                         .accessibilityLabel("More Actions")
                         .opacity(isOpen ? 0 : 1)
@@ -338,7 +338,7 @@ struct PopupCardView<Details: View>: View {
                 loneThread
             } else {
                 // Over the bubbles' own symbols.
-                let close = xButton("Dismiss All", tip: "Dismiss all", action: onClose).padding(.trailing, 13.5)
+                let close = xButton(String(localized: "Dismiss All"), tip: String(localized: "Dismiss all"), action: onClose).padding(.trailing, 13.5)
                 let groups = Self.threadGroups(cards)
                 ViewThatFits(in: .vertical) {
                     threadFeed(groups, edge: 10, tag: true).padding(.top, 4).padding(.bottom, 10)
@@ -385,7 +385,7 @@ struct PopupCardView<Details: View>: View {
                 stateAndTime(card)
                 HStack(spacing: 0) {
                     if let quiet = card.quiet { symbolButton(quiet) }
-                    xButton("Dismiss", tip: "Dismiss", action: onClose)
+                    xButton(String(localized: "Dismiss"), tip: String(localized: "Dismiss"), action: onClose)
                 }
             }
             .frame(minHeight: 28)
@@ -509,7 +509,7 @@ struct PopupCardView<Details: View>: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 4)
                 Button("Dismiss All", action: onClose)
-                    .pdButton(tip: "Dismiss every message")
+                    .pdButton(tip: String(localized: "Dismiss every message"))
             }
             .padding(.leading, 19).padding(.trailing, 10)  // over the rows' and bubbles' text
             .frame(height: 40)
@@ -543,7 +543,7 @@ struct PopupCardView<Details: View>: View {
                     Button { b.onToggle(c.id) } label: { rowLabel(c, open: open, chevron: true) }
                         .buttonStyle(.plain)
                         .fixedSize(horizontal: false, vertical: true)  // else the plain button can come out a text line short
-                        .accessibilityLabel([c.stateWord, c.meta == c.title ? nil : c.meta, c.title].compactMap { $0 }.joined(separator: ", "))
+                        .accessibilityLabel([c.stateWord, c.meta == c.title ? nil : c.meta, c.title].compactMap { $0 }.joined(separator: String(localized: ", ")))
                         .accessibilityValue(open ? "Expanded" : "Collapsed")
                         .accessibilityHint(open ? "Hides the message" : "Shows the message and its buttons")
                 }
@@ -551,7 +551,7 @@ struct PopupCardView<Details: View>: View {
                 if !open { rowButtons(c).frame(height: 36) }
                 if open, let quiet = c.quiet { symbolButton(quiet).frame(height: 36) }
                 if let close = c.close {  // the ✕ stays in the top line, open or closed
-                    xButton("Dismiss \(c.title)", tip: close.help, disabled: close.disabled, action: close.perform)
+                    xButton(String(localized: "Dismiss \(c.title)"), tip: close.help, disabled: close.disabled, action: close.perform)
                         .frame(height: 36)
                 }
             }
@@ -604,7 +604,7 @@ struct PopupCardView<Details: View>: View {
                 }
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
-                .pdButton(tip: "More actions")
+                .pdButton(tip: String(localized: "More actions"))
                 .fixedSize()
                 .accessibilityLabel("More Actions")
             }
@@ -664,7 +664,7 @@ struct PopupCardView<Details: View>: View {
                         ForEach(overflow) { a in Button(a.label, action: a.perform) }
                     }
                     .menuStyle(.button)
-                    .pdButton(tip: "More actions")
+                    .pdButton(tip: String(localized: "More actions"))
                     .fixedSize()
                 }
                 Spacer(minLength: 0)

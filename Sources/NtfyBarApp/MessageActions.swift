@@ -14,7 +14,7 @@ final class UndoOffer {
 
     func show(_ text: String, tip: String, run: @escaping () -> Void) {
         offer = Offer(text: text, tip: tip, run: run)
-        AccessibilityNotification.Announcement("\(text). Undo is available").post()
+        AccessibilityNotification.Announcement(localized("\(text). Undo is available")).post()
         timer?.cancel()
         timer = Task { [weak self, seconds] in
             try? await Task.sleep(for: .seconds(seconds))
@@ -35,7 +35,7 @@ extension AppModel {
     func markRead(_ filter: HistoryFilter, times: Range<Int64>? = nil, olderThan: Message? = nil) {
         let rows = engine.markRead(matching: filter, times: times, olderThan: olderThan)
         guard !rows.isEmpty else { return }
-        undo.show("Marked \(rows.count) read", tip: "Undo makes them unread again") { [engine] in engine.markUnread(rows: rows) }
+        undo.show(localized("Marked \(rows.count) read"), tip: localized("Undo makes them unread again")) { [engine] in engine.markUnread(rows: rows) }
     }
 
     func setRead(_ m: Message, _ read: Bool) { if read { engine.markRead(m) } else { engine.markUnread(m) } }
@@ -43,7 +43,7 @@ extension AppModel {
     func delete(_ m: Message) {
         guard let now = engine.history.message(topicId: m.topicId, id: m.ntfy.id) else { return }  // as it is now, read or not
         engine.delete(now)
-        undo.show("Deleted: \(m.titleOrBody)", tip: "Deleted from this Mac, not from the server") { [engine] in engine.restore(now) }
+        undo.show(localized("Deleted: \(m.titleOrBody)"), tip: localized("Deleted from this Mac, not from the server")) { [engine] in engine.restore(now) }
     }
 
     /// Its text, else its title: what Copy takes.
@@ -70,17 +70,18 @@ enum MuteTime: CaseIterable {
 
     func title(_ now: Date) -> String {
         switch self {
-        case .hour: "For 1 Hour"
-        case .tomorrow: "Until Tomorrow, \(until(now).formatted(date: .omitted, time: .shortened))"
-        case .always: "Until I Turn It Back On"
+        case .hour: localized("For 1 Hour")
+        case .tomorrow: localized("Until Tomorrow, \(until(now).formatted(date: .omitted, time: .shortened))")
+        case .always: localized("Until I Turn It Back On")
         }
     }
 
     /// "until 14:30", "until Sunday 8:00", "until you turn it back on".
     static func words(_ until: Date, now: Date) -> String {
-        if until == .distantFuture { return "until you turn it back on" }
+        if until == .distantFuture { return localized("until you turn it back on") }
         let time = until.formatted(date: .omitted, time: .shortened)
-        return "until " + (Calendar.current.isDate(until, inSameDayAs: now) ? time : "\(until.formatted(.dateTime.weekday(.wide))) \(time)")
+        if Calendar.current.isDate(until, inSameDayAs: now) { return localized("until \(time)") }
+        return localized("until \(until.formatted(.dateTime.weekday(.wide))) \(time)")
     }
 }
 
@@ -99,28 +100,28 @@ enum MessageMenu {
         }
         let now = Date(), link = SafeOpen.url(m.ntfy.click)
         if let link {
-            add("Open Link") {
+            add(localized("Open Link")) {
                 model.performer.open(link.absoluteString)
                 model.engine.markRead(m)
             }
         }
-        add("Copy Message", key: "c", run: copy)
-        if let title = m.title, !title.isEmpty { add("Copy Title") { model.performer.copy(title) } }
-        if let link { add("Copy Link") { model.performer.copy(link.absoluteString) } }
+        add(localized("Copy Message"), key: "c", run: copy)
+        if let title = m.title, !title.isEmpty { add(localized("Copy Title")) { model.performer.copy(title) } }
+        if let link { add(localized("Copy Link")) { model.performer.copy(link.absoluteString) } }
         menu.addItem(.separator())
-        add(m.read ? "Mark Unread" : "Mark Read", key: "r") { model.setRead(m, !m.read) }
-        add("Mark Older as Read", enabled: model.engine.history.unreadCount(matching: list, olderThan: m) > 0) { model.markRead(list, olderThan: m) }
+        add(m.read ? localized("Mark Unread") : localized("Mark Read"), key: "r") { model.setRead(m, !m.read) }
+        add(localized("Mark Older as Read"), enabled: model.engine.history.unreadCount(matching: list, olderThan: m) > 0) { model.markRead(list, olderThan: m) }
         menu.addItem(.separator())
-        add("Show Its Popup Again") {
+        add(localized("Show Its Popup Again")) {
             StatusItem.shared.closePopover()
             model.showRecent(m)
         }
-        if inPanel { add("Open in History") { HistoryWindow.show(model: model, reveal: m) } }
+        if inPanel { add(localized("Open in History")) { HistoryWindow.show(model: model, reveal: m) } }
         if let topic = model.engine.config.topic(m.topicId) {
             if topic.isMuted(at: now), let until = topic.mutedUntil {
-                add("Unmute This Topic (muted \(MuteTime.words(until, now: now)))") { model.engine.mute(topic.id, until: nil) }
+                add(localized("Unmute This Topic (muted \(MuteTime.words(until, now: now)))")) { model.engine.mute(topic.id, until: nil) }
             } else {
-                let mute = NSMenuItem(title: "Mute This Topic", action: nil, keyEquivalent: ""), times = NSMenu()
+                let mute = NSMenuItem(title: localized("Mute This Topic"), action: nil, keyEquivalent: ""), times = NSMenu()
                 times.autoenablesItems = false
                 for time in MuteTime.allCases { add(time.title(now), to: times) { model.engine.mute(topic.id, until: time.until(Date())) } }
                 mute.submenu = times
@@ -128,7 +129,7 @@ enum MessageMenu {
             }
         }
         menu.addItem(.separator())
-        add("Delete from History", key: "\u{8}", run: delete)
+        add(localized("Delete from History"), key: "\u{8}", run: delete)
         return menu
     }
 }

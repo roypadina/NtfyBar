@@ -50,6 +50,14 @@ public struct Rule: Codable, Equatable, Sendable, Identifiable {
         self.enabled = enabled
     }
 
+    public var shownName: String {
+        switch name {
+        case "New rule": localized("New rule")
+        case "Untitled rule": localized("Untitled rule")
+        default: name
+        }
+    }
+
     func applies(to topicId: UUID) -> Bool {
         enabled && (topicIds.isEmpty || (topicId != Self.noTopic && topicIds.contains(topicId)))
     }

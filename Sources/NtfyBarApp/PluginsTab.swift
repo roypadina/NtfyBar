@@ -49,7 +49,7 @@ struct PluginsTab: View {
             }
             .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 10)
             if edit.section == "installed" {
-                PDCaption("Cards appear in a topic's Popup › Style; conditions and actions appear in a rule's pickers — after you enable the plugin.")
+                PDCaption(localized("Cards appear in a topic's Popup › Style; conditions and actions appear in a rule's pickers — after you enable the plugin."))
                     .padding(.horizontal, 24).padding(.bottom, 8)
             }
             switch edit.section {
@@ -61,7 +61,7 @@ struct PluginsTab: View {
         .sheet(item: $edit.consent) { req in
             ConsentSheet(request: req, onAllow: { allow(req) }, onCancel: { edit.consent = nil })
         }
-        .confirmationDialog(uninstalling.map { "Uninstall \($0.manifest?.name ?? $0.id)?" } ?? "Uninstall?",
+        .confirmationDialog(uninstalling.map { localized("Uninstall \($0.manifest.map { localizedPlugin($0.name) } ?? $0.id)?") } ?? localized("Uninstall?"),
                             isPresented: Binding(get: { uninstalling != nil }, set: { if !$0 { uninstalling = nil } }),
                             titleVisibility: .visible, presenting: uninstalling) { pkg in
             Button("Uninstall", role: .destructive) { try? engine.uninstallPlugin(pkg.id) }
@@ -75,7 +75,7 @@ struct PluginsTab: View {
 
     @ViewBuilder private var installedView: some View {
         if engine.pluginPackages.isEmpty {
-            EmptyPane(icon: "puzzlepiece.extension", title: "No plugins yet", text: "Browse Available, or add a folder under Sources.")
+            EmptyPane(icon: "puzzlepiece.extension", title: localized("No plugins yet"), text: localized("Browse Available, or add a folder under Sources."))
         } else {
             installedList
         }
@@ -88,17 +88,17 @@ struct PluginsTab: View {
                     PDBlock { packageHeader(pkg) }
                     switch pkg.state {
                     case .needsConsent:
-                        PDLine(pkg.manifest.map { engine.config.plugins.grants[$0.id] == nil ? "Not enabled yet." : "Asks for new permissions." } ?? "") {
+                        PDLine(pkg.manifest.map { engine.config.plugins.grants[$0.id] == nil ? localized("Not enabled yet.") : localized("Asks for new permissions.") } ?? "") {
                             Button("Review and Enable…") { edit.consent = ConsentRequest(kind: .package(pkg)) }
-                                .pdButton(small: true, tip: "See what it asks for, then allow it")
+                                .pdButton(small: true, tip: localized("See what it asks for, then allow it"))
                         }
                     case .disabled:
-                        PDToggle("Enabled", isOn: Binding(get: { false }, set: { _ in try? engine.setPluginEnabled(pkg.id, true) }))
+                        PDToggle(localized("Enabled"), isOn: Binding(get: { false }, set: { _ in try? engine.setPluginEnabled(pkg.id, true) }))
                     case .active:
-                        PDToggle("Enabled", isOn: Binding(get: { true }, set: { _ in try? engine.setPluginEnabled(pkg.id, false) }))
+                        PDToggle(localized("Enabled"), isOn: Binding(get: { true }, set: { _ in try? engine.setPluginEnabled(pkg.id, false) }))
                         if let m = pkg.manifest {
                             ForEach(m.grantedPermissions, id: \.self) { p in
-                                PDToggle(p.consent, caption: m.permissionReasons?[p.rawValue].map { "Plugin says: \($0)" } ?? "",
+                                PDToggle(p.consent, caption: m.permissionReasons?[p.rawValue].map { localized("Plugin says: \(localizedPlugin($0))") } ?? "",
                                          isOn: Binding(get: { engine.isGranted(pkg.id, p) },
                                                        set: { try? engine.setPermission(p, pluginId: pkg.id, granted: $0) }))
                             }
@@ -120,24 +120,28 @@ struct PluginsTab: View {
     private func packageHeader(_ pkg: PluginManager.Package) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Text(pkg.manifest?.name ?? pkg.id).fontWeight(.semibold)
+                Text(pkg.manifest.map { localizedPlugin($0.name) } ?? pkg.id).fontWeight(.semibold)
                 if let m = pkg.manifest { Text(m.version).foregroundStyle(Theme.look.secondaryInk) }
                 PDPill(sourceName(pkg.source), symbol: "shippingbox", role: .news)
-                if !pkg.verified { PDPill("Unverified", symbol: "exclamationmark.shield", role: .turn) }
+                if !pkg.verified { PDPill(localized("Unverified"), symbol: "exclamationmark.shield", role: .turn) }
                 Spacer()
                 if pkg.source == .installed {
                     Button(role: .destructive) { uninstalling = pkg } label: {
                         Label("Uninstall", systemImage: "trash")
                     }
-                    .pdButton(small: true, tip: "Remove this plugin")
+                    .pdButton(small: true, tip: localized("Remove this plugin"))
                 }
             }
             if let m = pkg.manifest {
-                Text(m.description).font(PDType.small).foregroundStyle(Theme.look.secondaryInk)
+                Text(localizedPlugin(m.description)).font(PDType.small).foregroundStyle(Theme.look.secondaryInk)
                 if !m.providers.isEmpty {
-                    Text("Adds: " + m.providers.map { p in
-                        "\(p.name) — " + (p.kind == "condition" ? "rule condition" : m.popup != nil ? "popup card for a topic or a rule" : "rule action")
-                    }.joined(separator: " · "))
+                    let capabilities = m.providers.map { p in
+                        let name = localizedPlugin(p.name)
+                        if p.kind == "condition" { return localized("\(name) — rule condition") }
+                        if m.popup != nil { return localized("\(name) — popup card for a topic or a rule") }
+                        return localized("\(name) — rule action")
+                    }.joined(separator: " · ")
+                    Text(localized("Adds: \(capabilities)"))
                         .font(PDType.small).foregroundStyle(Theme.look.secondaryInk).lineLimit(3)
                 }
                 if let author = m.author?.name { Text("by \(author)").font(PDType.small).foregroundStyle(Theme.look.secondaryInk) }
@@ -147,9 +151,9 @@ struct PluginsTab: View {
 
     private func sourceName(_ s: PluginManager.Source) -> String {
         switch s {
-        case .bundled: "Bundled"
-        case .installed: "Marketplace"
-        case .local: "Local folder"
+        case .bundled: localized("Bundled")
+        case .installed: localized("Marketplace")
+        case .local: localized("Local folder")
         }
     }
 
@@ -157,10 +161,10 @@ struct PluginsTab: View {
 
     private var availableView: some View {
         PDPane {
-            PDGroup(caption: "NtfyBar only contacts marketplaces when you press Refresh or Install. Every file is checked against its published SHA-256 before anything is written.") {
+            PDGroup(caption: localized("NtfyBar only contacts marketplaces when you press Refresh or Install. Every file is checked against its published SHA-256 before anything is written.")) {
                 PDBlock {
                     HStack(spacing: PDSpace.gap) {
-                        Button(edit.busy ? "Loading…" : "Refresh") { refresh() }.pdButton(small: true, tip: "Ask the marketplaces for their plugins").disabled(edit.busy)
+                        Button(edit.busy ? "Loading…" : "Refresh") { refresh() }.pdButton(small: true, tip: localized("Ask the marketplaces for their plugins")).disabled(edit.busy)
                         if edit.busy { ProgressView().controlSize(.small) }
                         if let status = edit.status { Text(status).foregroundStyle(Theme.look.secondaryInk).lineLimit(2) }
                     }
@@ -170,26 +174,28 @@ struct PluginsTab: View {
                 PDGroup { PDBlock {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .top, spacing: 6) {
-                            Text(item.entry.name).fontWeight(.semibold)
+                            Text(localizedPlugin(item.entry.name)).fontWeight(.semibold)
                             Text(item.entry.version).foregroundStyle(Theme.look.secondaryInk)
                             if item.source != PluginSettings.officialMarketplace {
-                                PDPill("Unverified", symbol: "exclamationmark.shield", role: .turn)
+                                PDPill(localized("Unverified"), symbol: "exclamationmark.shield", role: .turn)
                             }
                             Spacer()
+                            let installed = engine.pluginPackages.first { $0.id == item.entry.id && $0.source == .installed }?.manifest
                             if let conflict = engine.installConflict(id: item.entry.id, marketplaceURL: item.source) {
                                 Text(conflict).font(PDType.small).foregroundStyle(Theme.look.secondaryInk).multilineTextAlignment(.trailing).frame(maxWidth: 200)
-                            } else if installLabel(item.entry) == "Installed" {
-                                PDPill("Installed", symbol: "checkmark", role: .done)
+                            } else if let label = Self.installLabel(available: item.entry.version, installed: installed?.version) {
+                                Button(label) { install(item.entry, from: item.source) }
+                                    .pdButton(small: true, tip: localized("Download it and see what it asks for")).disabled(edit.busy)
                             } else {
-                                Button(installLabel(item.entry)) { install(item.entry, from: item.source) }
-                                    .pdButton(small: true, tip: "Download it and see what it asks for").disabled(edit.busy)
+                                PDPill(localized("Installed"), symbol: "checkmark", role: .done)
                             }
                         }
-                        Text(item.entry.description).font(PDType.small).foregroundStyle(Theme.look.secondaryInk).lineLimit(2)
-                        Text(item.entry.permissions.isEmpty ? "No extra permissions" : "Asks for: " + item.entry.permissions.joined(separator: ", "))
+                        Text(localizedPlugin(item.entry.description)).font(PDType.small).foregroundStyle(Theme.look.secondaryInk).lineLimit(2)
+                        Text(item.entry.permissions.isEmpty ? localized("No extra permissions")
+                             : localized("Asks for: \(item.entry.permissions.map { Permission(rawValue: $0)?.label ?? $0 }.joined(separator: localized(", ")))"))
                             .font(PDType.small).foregroundStyle(Theme.look.secondaryInk)
-                        Text("From " + (item.source == PluginSettings.officialMarketplace ? "the official marketplace"
-                                                                                           : URL(string: item.source)?.host() ?? item.source))
+                        Text(item.source == PluginSettings.officialMarketplace ? localized("From the official marketplace")
+                             : localized("From \(URL(string: item.source)?.host() ?? item.source)"))
                             .font(PDType.small).foregroundStyle(Theme.look.secondaryInk)
                     }
                 } }
@@ -197,11 +203,9 @@ struct PluginsTab: View {
         }
     }
 
-    private func installLabel(_ e: MarketplaceEntry) -> String {
-        guard let pkg = engine.pluginPackages.first(where: { $0.id == e.id && $0.source == .installed }), let m = pkg.manifest else {
-            return "Install…"
-        }
-        return PluginManifest.compareVersions(e.version, m.version) == .orderedDescending ? "Update…" : "Installed"
+    static func installLabel(available: String, installed: String?) -> String? {
+        guard let installed else { return localized("Install…") }
+        return PluginManifest.compareVersions(available, installed) == .orderedDescending ? localized("Update…") : nil
     }
 
     private func refresh() {
@@ -210,27 +214,34 @@ struct PluginsTab: View {
         let urls = engine.config.plugins.marketplaces
         Task { @MainActor in
             var found: [(String, MarketplaceEntry)] = []
-            var failures: [String] = []
+            var failures: [(source: String, reason: String)] = []
             for text in urls {
-                guard let url = URL(string: text) else { failures.append("Couldn't load \(text): not a valid URL"); continue }
+                guard let url = URL(string: text) else { failures.append((text, localized("not a valid URL"))); continue }
                 do {
                     let index = try await Marketplace.fetchIndex(url, session: EffectPerformer.actionSession)
                     found += index.plugins.map { (text, $0) }
                 } catch {
                     let reason = (error as? MarketplaceError).map { String(describing: $0) } ?? error.localizedDescription
-                    failures.append("Couldn't load \(url.host() ?? text): \(reason)")
+                    failures.append((url.host() ?? text, reason))
                 }
             }
             edit.available = found
-            edit.status = failures.first.map { $0 + (failures.count > 1 ? " (\(failures.count - 1) more failed)" : "") }
-                ?? "\(found.count) plugin\(found.count == 1 ? "" : "s") available."
+            if let first = failures.first {
+                switch failures.count {
+                case 1: edit.status = localized("Couldn't load \(first.source): \(first.reason)")
+                case 2: edit.status = localized("Couldn't load \(first.source): \(first.reason) (1 more failed)")
+                default: edit.status = localized("Couldn't load \(first.source): \(first.reason) (\(failures.count - 1) more failed)")
+                }
+            } else {
+                edit.status = found.count == 1 ? localized("1 plugin available.") : localized("\(found.count) plugins available.")
+            }
             edit.busy = false
         }
     }
 
     private func install(_ entry: MarketplaceEntry, from source: String) {
         edit.busy = true
-        edit.status = "Downloading and verifying \(entry.name)…"
+        edit.status = localized("Downloading and verifying \(localizedPlugin(entry.name))…")
         let version = engine.plugins.appVersion
         Task { @MainActor in
             do {
@@ -263,7 +274,7 @@ struct PluginsTab: View {
 
     private var sourcesView: some View {
         PDPane {
-            PDGroup("Local folders", caption: "For developing your own plugins: a folder with plugin.json, or a folder of such folders. Local plugins are marked as unverified.") {
+            PDGroup(localized("Local folders"), caption: localized("For developing your own plugins: a folder with plugin.json, or a folder of such folders. Local plugins are marked as unverified.")) {
                 ForEach(engine.config.plugins.localFolders, id: \.self) { path in
                     PDBlock {
                         HStack {
@@ -276,18 +287,18 @@ struct PluginsTab: View {
                 }
                 PDBlock {
                     HStack(spacing: PDSpace.gap) {
-                        Button("Add Folder…", action: addFolder).pdButton(small: true, tip: "Choose a folder with a plugin in it")
-                        Button("Reload Plugins") { engine.reloadPlugins() }.pdButton(small: true, tip: "Read the plugins' files again")
+                        Button("Add Folder…", action: addFolder).pdButton(small: true, tip: localized("Choose a folder with a plugin in it"))
+                        Button("Reload Plugins") { engine.reloadPlugins() }.pdButton(small: true, tip: localized("Read the plugins' files again"))
                     }
                 }
             }
-            PDGroup("Marketplaces") {
+            PDGroup(localized("Marketplaces")) {
                 ForEach(engine.config.plugins.marketplaces, id: \.self) { url in
                     PDBlock {
                         HStack {
                             Image(systemName: "globe").foregroundStyle(Theme.look.secondaryInk)
-                            Text(url == PluginSettings.officialMarketplace ? "Official (NtfyBar-Plugins)" : url).lineLimit(1).truncationMode(.middle)
-                            if url == PluginSettings.officialMarketplace { PDPill("Official", symbol: "checkmark.seal", role: .news) }
+                            Text(url == PluginSettings.officialMarketplace ? localized("Official (NtfyBar-Plugins)") : url).lineLimit(1).truncationMode(.middle)
+                            if url == PluginSettings.officialMarketplace { PDPill(localized("Official"), symbol: "checkmark.seal", role: .news) }
                             Spacer()
                             removeButton { try? engine.update { $0.plugins.marketplaces.removeAll { $0 == url } } }
                         }
@@ -301,7 +312,7 @@ struct PluginsTab: View {
                             try? engine.update { c in if !c.plugins.marketplaces.contains(url.absoluteString) { c.plugins.marketplaces.append(url.absoluteString) } }
                             edit.newMarketplace = ""
                         }
-                        .pdButton(small: true, tip: "Add this marketplace")
+                        .pdButton(small: true, tip: localized("Add this marketplace"))
                     }
                 }
             }
@@ -323,7 +334,7 @@ struct PluginsTab: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.prompt = "Add"
+        panel.prompt = localized("Add")
         NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url else { return }
         updateFolders { if !$0.contains(url.path) { $0.append(url.path) } }
@@ -337,11 +348,11 @@ struct ConsentSheet: View {
 
     var body: some View {
         let m = request.manifest
-        PDSheet("Enable “\(m.name)” \(m.version)?", text: m.author.map { "by \($0.name)" } ?? "",
+        PDSheet(localized("Enable “\(localizedPlugin(m.name))” \(m.version)?"), text: m.author.map { localized("by \($0.name)") } ?? "",
                 icon: PDIcon(request.verified ? "puzzlepiece.extension.fill" : "exclamationmark.shield.fill"), role: request.verified ? .news : .turn) {
             VStack(alignment: .leading, spacing: 14) {
                 if !request.verified {
-                    PDBanner("Unverified source. Only continue if you trust whoever made this plugin.", symbol: "exclamationmark.shield", role: .turn, lines: nil) {}
+                    PDBanner(localized("Unverified source. Only continue if you trust whoever made this plugin."), symbol: "exclamationmark.shield", role: .turn, lines: nil) {}
                 }
                 Text("It will be able to:").font(PDType.title)
                 VStack(alignment: .leading, spacing: 10) {
@@ -351,7 +362,7 @@ struct ConsentSheet: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(p.consent)
                                 if let reason = m.permissionReasons?[p.rawValue] {
-                                    Text("Why: \(reason)").font(PDType.meta).foregroundStyle(Theme.look.secondaryInk)
+                                    Text("Why: \(localizedPlugin(reason))").font(PDType.meta).foregroundStyle(Theme.look.secondaryInk)
                                 }
                             }
                         } icon: {
@@ -364,8 +375,8 @@ struct ConsentSheet: View {
                     .font(PDType.meta).foregroundStyle(Theme.look.secondaryInk).fixedSize(horizontal: false, vertical: true)
             }
         } buttons: {
-            Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction).pdButton(tip: "Leave the plugin off (Esc)")
-            Button("Allow and Enable", action: onAllow).keyboardShortcut(.defaultAction).pdButton(.filled, tip: "Allow all this and turn the plugin on (↩)")
+            Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction).pdButton(tip: localized("Leave the plugin off (Esc)"))
+            Button("Allow and Enable", action: onAllow).keyboardShortcut(.defaultAction).pdButton(.filled, tip: localized("Allow all this and turn the plugin on (↩)"))
         }
         .frame(width: 460)
         .windowLook()

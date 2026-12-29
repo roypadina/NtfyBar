@@ -1,0 +1,262 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "ACK Button" : {
+      "comment" : "ACK Button: name of the plugin",
+      "extractionState" : "manual"
+    },
+    "Alert Card" : {
+      "comment" : "Alert Card: name of the plugin",
+      "extractionState" : "manual"
+    },
+    "Alert card with Acknowledge and Snooze; urgent messages always stay until acted on." : {
+      "comment" : "Alert Card: description of Show alert card",
+      "extractionState" : "manual"
+    },
+    "At least this many messages" : {
+      "comment" : "Repeat & Burst: setting of Burst",
+      "extractionState" : "manual"
+    },
+    "Big alert card with Acknowledge and Snooze, optional auto-dismiss, your choice of position, and a times-today count." : {
+      "comment" : "Alert Card: description of the plugin",
+      "extractionState" : "manual"
+    },
+    "Burst" : {
+      "comment" : "Repeat & Burst: condition",
+      "extractionState" : "manual"
+    },
+    "Capture group (0 = whole match)" : {
+      "comment" : "Extract: setting of Copy matched text",
+      "extractionState" : "manual"
+    },
+    "Close after seconds (0 = stays)" : {
+      "comment" : "Alert Card: setting of Show alert card",
+      "extractionState" : "manual"
+    },
+    "Conditions on a topic's recent history: 'not seen recently' to calm flapping alerts, 'burst' to catch a storm." : {
+      "comment" : "Repeat & Burst: description of the plugin",
+      "extractionState" : "manual"
+    },
+    "Copies the part of the message your pattern matched." : {
+      "comment" : "Extract: why it asks for a permission",
+      "extractionState" : "manual"
+    },
+    "Copies the regex match (or one capture group) from the title or message." : {
+      "comment" : "Extract: description of Copy matched text",
+      "extractionState" : "manual"
+    },
+    "Copy matched text" : {
+      "comment" : "Extract: action",
+      "extractionState" : "manual"
+    },
+    "Count" : {
+      "comment" : "Repeat & Burst: setting of Burst",
+      "extractionState" : "manual"
+    },
+    "Counts how often each alert arrived today." : {
+      "comment" : "Alert Card: why it asks for a permission",
+      "extractionState" : "manual"
+    },
+    "Extract" : {
+      "comment" : "Extract: name of the plugin",
+      "extractionState" : "manual"
+    },
+    "Field (dot path)" : {
+      "comment" : "JSON Fields: setting of JSON field equals",
+      "extractionState" : "manual"
+    },
+    "Field to compare (optional)" : {
+      "comment" : "JSON Fields: setting of Show JSON as a table",
+      "extractionState" : "manual"
+    },
+    "Finds the field's previous value in earlier messages of the same topic." : {
+      "comment" : "JSON Fields: why it asks for a permission",
+      "extractionState" : "manual"
+    },
+    "JSON Fields" : {
+      "comment" : "JSON Fields: name of the plugin",
+      "extractionState" : "manual"
+    },
+    "JSON field changed" : {
+      "comment" : "JSON Fields: condition",
+      "extractionState" : "manual"
+    },
+    "JSON field equals" : {
+      "comment" : "JSON Fields: condition",
+      "extractionState" : "manual"
+    },
+    "Link template" : {
+      "comment" : "Extract: setting of Open link with matched text",
+      "extractionState" : "manual"
+    },
+    "Look in" : {
+      "comment" : "Extract: setting of Copy matched text",
+      "extractionState" : "manual"
+    },
+    "Looks at this topic's recent messages to see whether the same alert already came in." : {
+      "comment" : "Repeat & Burst: why it asks for a permission",
+      "extractionState" : "manual"
+    },
+    "Match JSON messages by a field's value or a change in it, and show a JSON message as a table with the previous value." : {
+      "comment" : "JSON Fields: description of the plugin",
+      "extractionState" : "manual"
+    },
+    "Minutes" : {
+      "comment" : "Repeat & Burst: setting of Not seen recently",
+      "extractionState" : "manual"
+    },
+    "Not seen recently" : {
+      "comment" : "Repeat & Burst: condition",
+      "extractionState" : "manual"
+    },
+    "Open link with matched text" : {
+      "comment" : "Extract: action",
+      "extractionState" : "manual"
+    },
+    "Opens the link you built from the matched part." : {
+      "comment" : "Extract: why it asks for a permission",
+      "extractionState" : "manual"
+    },
+    "Popup listing the JSON fields, plus the previous value of one field." : {
+      "comment" : "JSON Fields: description of Show JSON as a table",
+      "extractionState" : "manual"
+    },
+    "Popup with an ACK button that replies on the same topic." : {
+      "comment" : "ACK Button: description of Show ACK popup",
+      "extractionState" : "manual"
+    },
+    "Popup with an ACK button that sends a short acknowledgement back to the topic the alert came from." : {
+      "comment" : "ACK Button: description of the plugin",
+      "extractionState" : "manual"
+    },
+    "Position" : {
+      "comment" : "Alert Card: setting of Show alert card",
+      "extractionState" : "manual"
+    },
+    "Pull a piece out of a message with a regular expression: copy it (codes, IPs) or open it in a link (PR numbers, ids)." : {
+      "comment" : "Extract: description of the plugin",
+      "extractionState" : "manual"
+    },
+    "Puts the regex match into a link template ({match}) and opens it; http(s) only." : {
+      "comment" : "Extract: description of Open link with matched text",
+      "extractionState" : "manual"
+    },
+    "Regular expression" : {
+      "comment" : "Extract: setting of Copy matched text",
+      "extractionState" : "manual"
+    },
+    "Remembers which messages you already acknowledged." : {
+      "comment" : "ACK Button: why it asks for a permission",
+      "extractionState" : "manual"
+    },
+    "Repeat & Burst" : {
+      "comment" : "Repeat & Burst: name of the plugin",
+      "extractionState" : "manual"
+    },
+    "Reply text" : {
+      "comment" : "ACK Button: setting of Show ACK popup",
+      "extractionState" : "manual"
+    },
+    "Same" : {
+      "comment" : "Repeat & Burst: setting of Not seen recently",
+      "extractionState" : "manual"
+    },
+    "Sends the alert to the same topic again after the snooze delay, only when you press Snooze." : {
+      "comment" : "Alert Card: why it asks for a permission",
+      "extractionState" : "manual"
+    },
+    "Sends your ACK reply to the topic the alert came from, only when you press ACK." : {
+      "comment" : "ACK Button: why it asks for a permission",
+      "extractionState" : "manual"
+    },
+    "Show ACK popup" : {
+      "comment" : "ACK Button: action",
+      "extractionState" : "manual"
+    },
+    "Show JSON as a table" : {
+      "comment" : "JSON Fields: action",
+      "extractionState" : "manual"
+    },
+    "Show alert card" : {
+      "comment" : "Alert Card: action",
+      "extractionState" : "manual"
+    },
+    "Show how many times today" : {
+      "comment" : "Alert Card: setting of Show alert card",
+      "extractionState" : "manual"
+    },
+    "Show over" : {
+      "comment" : "Alert Card: setting of Show alert card",
+      "extractionState" : "manual"
+    },
+    "Shows the JSON message as a table in a popup." : {
+      "comment" : "JSON Fields: why it asks for a permission",
+      "extractionState" : "manual"
+    },
+    "Shows the alert card." : {
+      "comment" : "Alert Card: why it asks for a permission",
+      "extractionState" : "manual"
+    },
+    "Shows the popup with the ACK button." : {
+      "comment" : "ACK Button: why it asks for a permission",
+      "extractionState" : "manual"
+    },
+    "Snooze minutes (0 = no Snooze)" : {
+      "comment" : "Alert Card: setting of Show alert card",
+      "extractionState" : "manual"
+    },
+    "The message is JSON and the field (dot path) differs from its value in the previous message." : {
+      "comment" : "JSON Fields: description of JSON field changed",
+      "extractionState" : "manual"
+    },
+    "The message is JSON and the field (dot path) equals the value." : {
+      "comment" : "JSON Fields: description of JSON field equals",
+      "extractionState" : "manual"
+    },
+    "True when at least N messages (optionally with the same title) arrived in the last M minutes." : {
+      "comment" : "Repeat & Burst: description of Burst",
+      "extractionState" : "manual"
+    },
+    "True when no message with the same title (or text) arrived in the last N minutes." : {
+      "comment" : "Repeat & Burst: description of Not seen recently",
+      "extractionState" : "manual"
+    },
+    "Value" : {
+      "comment" : "JSON Fields: setting of JSON field equals",
+      "extractionState" : "manual"
+    },
+    "Within minutes" : {
+      "comment" : "Repeat & Burst: setting of Burst",
+      "extractionState" : "manual"
+    },
+    "anything" : {
+      "comment" : "Repeat & Burst: choice of Same",
+      "extractionState" : "manual"
+    },
+    "floating" : {
+      "comment" : "Alert Card: choice of Show over",
+      "extractionState" : "manual"
+    },
+    "message" : {
+      "comment" : "Extract: choice of Look in",
+      "extractionState" : "manual"
+    },
+    "overFullScreen" : {
+      "comment" : "Alert Card: choice of Show over",
+      "extractionState" : "manual"
+    },
+    "title" : {
+      "comment" : "Extract: choice of Look in",
+      "extractionState" : "manual"
+    },
+    "topCenter" : {
+      "comment" : "Alert Card: choice of Position",
+      "extractionState" : "manual"
+    },
+    "topRight" : {
+      "comment" : "Alert Card: choice of Position",
+      "extractionState" : "manual"
+    }
+  },
+  "version" : "1.0"
+}

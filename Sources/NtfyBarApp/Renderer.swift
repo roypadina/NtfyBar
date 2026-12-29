@@ -48,6 +48,10 @@ enum Renderer {
             default: break
             }
             view = AnyView(RecentPanelView(list: list, connection: state == "offline" ? .init("Reconnecting…", problem: .reconnecting) : .init("Connected · 3 topics")))
+        case "--render-popups":
+            return renderPopups(model, to: url)
+        case "--render-menus":
+            return (try? menus(model).write(to: url, atomically: true, encoding: .utf8)) != nil
         case "--render-history":
             view = AnyView(HistoryView(model: model, engine: model.engine).frame(width: 640, height: 460).background(windowBackground))
         case "--render-publish":
@@ -91,6 +95,63 @@ enum Renderer {
             }
         }
         return write(view, to: url)
+    }
+
+    /// `--render-popups <dir>`: every pop-up style, a group, a Thread, and the feedback and support cards with their windows, with made-up messages.
+    private static func renderPopups(_ model: AppModel, to dir: URL) -> Bool {
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        func png(_ view: some View, _ name: String) -> Bool { write(AnyView(view.background(windowBackground)), to: dir.appendingPathComponent(name + ".png")) }
+        func popup(_ contents: [PopupContent], _ style: AlertStyle?, open: Bool) -> some View {
+            PopupView(feed: PopupFeed(contents.enumerated().map { i, c in var c = c; c.key = "k\(i)"; return PopupState(c, style: style) }),
+                      perform: { _, _ in }, relayout: {}, forceOpen: open)
+        }
+        for style in AlertStyle.allCases {
+            for u in PopupUrgency.allCases {
+                for open in style.collapsed == nil ? [true] : [false, true] {
+                    guard png(popup([PopupFixtures.content(u)], style, open: open), "\(style.rawValue)-\(u.rawValue)\(open ? "" : "-closed")") else { return false }
+                }
+            }
+        }
+        let rows = PopupFeed(PopupFixtures.group().map { PopupState($0) })
+        rows.toggle(PopupFixtures.group()[2].key)
+        var app = model.feedbackApp
+        app.compiledEndpoint = "http://127.0.0.1:8787"
+        func form(_ kind: FeedbackKind, _ phase: FeedbackFormModel.Phase? = nil) -> some View {
+            let model = FeedbackFormModel(app: app, kind: kind)
+            if let phase { model.phase = phase }
+            return FeedbackForm(model: model).frame(width: 500)
+        }
+        return png(popup(PopupFixtures.thread(), .thread, open: true), "thread-three")
+            && png(popup([PopupContent.flood(topicId: DemoData.builds, label: "Builds", count: 7)], .thread, open: true), "flood")
+            && png(PopupView(feed: rows, perform: { _, _ in }, relayout: {}), "group")
+            && png(FeedbackCardView(appName: "NtfyBar", accent: Theme.info, onAccent: Theme.onSignal), "feedback-card")
+            && png(form(.bug), "feedback-bug") && png(form(.feature), "feedback-feature")
+            && png(form(.bug, .sent(42, URL(string: "https://github.com/roypadina/NtfyBar/issues/42")!)), "feedback-sent")
+            && png(SupportPromptView(delivered: 128, actions: 12, since: Date(timeIntervalSince1970: PopupFixtures.date), settled: true), "support-card")
+    }
+
+    /// `--render-menus <txt>`: the menus, line by line. A menu can't be drawn off screen.
+    private static func menus(_ model: AppModel) -> String {
+        func lines(_ menu: NSMenu, _ indent: String = "") -> [String] {
+            menu.items.flatMap { item in
+                [indent + (item.isSeparatorItem ? "---" : item.title + (item.isAlternate ? "  [Option]" : "") + (item.isEnabled ? "" : "  [grey]"))]
+                    + (item.submenu.map { lines($0, indent + "    ") } ?? [])
+            }
+        }
+        model.support.feedbackShowing = true
+        model.support.showing = true
+        let list = HistoryFilter(), messages = model.engine.history.recent(limit: 8)
+        var out = ["# bell"] + lines(StatusItem.makeMenu(model))
+        model.support.feedbackShowing = false
+        model.support.showing = false
+        model.pause(until: Date().addingTimeInterval(3600))
+        out += ["# bell, paused"] + lines(StatusItem.makeMenu(model))
+        for m in [messages[0], messages[2]] {
+            out += ["# message"] + lines(MessageMenu.make(m, model: model, list: list, inPanel: true, copy: {}, delete: {}))
+        }
+        model.engine.mute(DemoData.home, until: Date().addingTimeInterval(200_000))
+        out += ["# message, muted topic"] + lines(MessageMenu.make(messages[0], model: model, list: list, inPanel: true, copy: {}, delete: {}))
+        return out.joined(separator: "\n") + "\n"
     }
 
     /// `--render-guide <dir>`: every tour and news page as `tour-<id>.png`, `tour-<id>-dark.png`, `news-<id>…`. The pictures

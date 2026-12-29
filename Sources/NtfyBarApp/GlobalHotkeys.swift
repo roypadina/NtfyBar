@@ -39,7 +39,7 @@ final class GlobalHotkeys {
                 slots[id] = b.slot
             } else {
                 problems[b.slot] = status == eventHotKeyExistsErr
-                    ? "\(b.hotkey.symbols) is used by another app." : "Couldn't turn on \(b.hotkey.symbols) (error \(status))."
+                    ? localized("\(b.hotkey.symbols) is used by another app.") : localized("Couldn't turn on \(b.hotkey.symbols) (error \(Int(status))).")
                 Log.app.error("hotkey registration failed: \(status, privacy: .public)")
             }
         }

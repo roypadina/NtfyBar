@@ -237,9 +237,15 @@ enum PopupPanel {
 
     /// The panel never takes VoiceOver focus (non-activating, app never active): speak it (A11Y-6), with the group's size.
     private static func speak(_ content: PopupContent, of feed: PopupFeed) {
-        let word = content.priority.map { PopupContent.priorityInfo($0).word + ": " } ?? ""
-        let group = feed.mode == .block ? "\(feed.items.count) messages. " : ""
-        AccessibilityNotification.Announcement("\(group)\(word)\(content.header): \(content.title)").post()
+        let text: String
+        let count = feed.items.count, header = content.header, title = content.title
+        switch (feed.mode == .block, content.priority.map { PopupContent.priorityInfo($0).word }) {
+        case (true, let word?): text = localized("\(count) messages. \(word): \(header): \(title)")
+        case (true, nil): text = localized("\(count) messages. \(header): \(title)")
+        case (false, let word?): text = "\(word): \(header): \(title)"
+        case (false, nil): text = "\(header): \(title)"
+        }
+        AccessibilityNotification.Announcement(text).post()
     }
 
     private static func find(key: String) -> (Int, PopupState)? {
@@ -466,14 +472,15 @@ struct PopupView: View {
     private var accessibilityLabel: String {
         let c = feed.lead.content
         if feed.mode == .block { return Self.header(feed) }
-        if style == .thread, feed.items.count > 1 { return "Thread, \(feed.items.count) messages" }
-        return "\(c.priority.map { "\(PopupContent.priorityInfo($0).word), " } ?? "")\(c.header): \(c.title)"
+        if style == .thread, feed.items.count > 1 { return localized("Thread, \(feed.items.count) messages") }
+        if let p = c.priority { return "\(PopupContent.priorityInfo(p).word), \(c.header): \(c.title)" }
+        return "\(c.header): \(c.title)"
     }
 
     /// "7 messages · 2 urgent": everything the × dismisses.
     static func header(_ feed: PopupFeed) -> String {
         let urgent = feed.items.filter { $0.content.urgency == .urgent }.count
-        return "\(feed.items.count) messages" + (urgent > 0 ? " · \(urgent) urgent" : "")
+        return urgent > 0 ? localized("\(feed.items.count) messages · \(urgent) urgent") : localized("\(feed.items.count) messages")
     }
 
     /// The group block for `feed`: its rows (every message not in the Thread), which are open, and "+N more".
@@ -485,8 +492,8 @@ struct PopupView: View {
         let failed = feed.items.filter { $0.failed != nil }.map(\.content.key)
         return PopupBlock(header: header(feed), rows: rows, open: feed.clicked.union(feed.auto).union(failed),
                           alwaysOpen: feed.alwaysExpanded,
-                          more: hidden.isEmpty ? nil : "+\(hidden.count) more" + (urgent > 0 ? " · \(urgent) urgent" : ""),
-                          moreHelp: "Open History",
+                          more: hidden.isEmpty ? nil : (urgent > 0 ? localized("+\(hidden.count) more · \(urgent) urgent") : localized("+\(hidden.count) more")),
+                          moreHelp: localized("Open History"),
                           maxHeight: feed.maxHeight, onMore: { PopupPanel.openHistory() }, onToggle: { feed.toggle($0) })
     }
 
@@ -515,19 +522,19 @@ struct PopupView: View {
             stateSymbol: c.priority.map { PopupContent.priorityInfo($0).icon } ?? c.icon,
             level: c.accent.level,
             // The block row's ✕ and "Dismiss All": the message's own Dismiss (marks it read), else just closes it.
-            close: PopupCard.Action(id: "close", label: "Dismiss", systemImage: "xmark", help: "Dismiss", perform: dismissThis),
+            close: PopupCard.Action(id: "close", label: localized("Dismiss"), systemImage: "xmark", help: localized("Dismiss"), perform: dismissThis),
             actions: c.buttons.map { b in
                 // Sender-defined buttons carry a glyph (↗ opens a link, ⇄ sends a request) and show their host on hover.
                 let glyph: String? = b.senderHost == nil ? nil : { if case .http = b.action { "arrow.left.arrow.right" } else { "arrow.up.right" } }()
                 // NtfyBar's own Copy only: a plugin may name any button "copy".
-                let isCopy = if case .copy = b.action { b.id == "copy" && b.label == "Copy" } else { false }
+                let isCopy = if case .copy = b.action { b.id == "copy" && b.label == localized("Copy") } else { false }
                 let symbol = isCopy ? (state.flashed == b.id ? "checkmark" : state.failed == b.id ? "exclamationmark.triangle" : "doc.on.doc") : nil
                 return PopupCard.Action(
                     id: b.id,
-                    label: state.flashed == b.id ? (b.id == "copy" ? "Copied ✓" : "Done ✓") : state.failed == b.id ? "Failed ✗" : b.label,
+                    label: state.flashed == b.id ? (b.id == "copy" ? localized("Copied ✓") : localized("Done ✓")) : state.failed == b.id ? localized("Failed ✗") : b.label,
                     systemImage: glyph, symbol: symbol, prominent: b.style == .prominent, isDismiss: b.action == .dismiss,
-                    help: b.senderHost.map { "From the message: \($0)" } ?? (symbol == nil ? "" : "Copy the message"),
-                    accessibilityLabel: b.senderHost.map { "\(b.label), link to \($0)" } ?? b.label,
+                    help: b.senderHost.map { localized("From the message: \($0)") } ?? (symbol == nil ? "" : localized("Copy the message")),
+                    accessibilityLabel: b.senderHost.map { localized("\(b.label), link to \($0)") } ?? b.label,
                     perform: { if b.action == .dismiss { dismissThis() } else { perform(b, state) } })
             })
     }
@@ -646,7 +653,7 @@ enum PopupFixtures {
                         actions: [NtfyAction]? = nil, tags: [String]? = nil, attachment: NtfyAttachment? = nil,
                         markdown: Bool = false, minutesAgo: Int = 0, topic: Int = 1) -> PopupContent {
         let time = date - Double(minutesAgo * 60)
-        let n = NtfyMessage(id: "fixture-\(priority)-\(title.count)", time: Int64(time), topic: "ntfybar-fixture", title: title,
+        let n = NtfyMessage(id: "fixture-\(priority)-\(topic)-\(minutesAgo)", time: Int64(time), topic: "ntfybar-fixture", title: title,
                             message: body, priority: priority, tags: tags, click: click, actions: actions,
                             attachment: attachment, contentType: markdown ? "text/markdown" : nil)
         let m = Message(topicId: UUID(uuidString: String(format: "00000000-0000-0000-0000-%012d", topic))!, ntfy: n,
@@ -657,15 +664,15 @@ enum PopupFixtures {
     static func content(_ u: PopupUrgency) -> PopupContent {
         switch u {
         case .low:
-            message("Backups", title: "Backup finished", body: "1,204 files, 3.1 GB, no errors.", priority: 2)
+            message(localized("Backups"), title: localized("Backup finished"), body: localized("1,204 files, 3.1 GB, no errors."), priority: 2)
         case .normal:
-            message("CI builds", title: "main deployed", body: "Build #482 passed and went live in 3 m 12 s.", priority: 3,
+            message(localized("CI builds"), title: localized("main deployed"), body: localized("Build #482 passed and went live in 3 m 12 s."), priority: 3,
                     click: "https://example.com/builds/482")
         case .high:
-            message("Home", title: "Door sensor offline", body: "The front door sensor hasn't reported for 15 minutes.", priority: 4)
+            message(localized("Home"), title: localized("Door sensor offline"), body: localized("The front door sensor hasn't reported for 15 minutes."), priority: 4)
         case .urgent:
-            message("Home server", title: "Disk almost full", body: "Volume 1 is at **94%**. The nightly snapshot may fail.", priority: 5,
-                    actions: [NtfyAction(action: "view", label: "Open dashboard", url: "https://example.com/storage")],
+            message(localized("Home server"), title: localized("Disk almost full"), body: localized("Volume 1 is at **94%**. The nightly snapshot may fail."), priority: 5,
+                    actions: [NtfyAction(action: "view", label: localized("Open dashboard"), url: "https://example.com/storage")],
                     tags: ["warning"], markdown: true)
         }
     }
@@ -673,19 +680,19 @@ enum PopupFixtures {
     /// Seven high and urgent messages at once (oldest first) for the group block pictures and tests.
     static func group() -> [PopupContent] {
         let all = [
-            message("Home", title: "Door sensor offline", body: "The front door sensor hasn't reported for 15 minutes.", priority: 4,
+            message(localized("Home"), title: localized("Door sensor offline"), body: localized("The front door sensor hasn't reported for 15 minutes."), priority: 4,
                     minutesAgo: 9, topic: 4),
-            message("CI builds", title: "Nightly build failed", body: "Step **test** failed on build-3: 2 tests.", priority: 4,
+            message(localized("CI builds"), title: localized("Nightly build failed"), body: localized("Step **test** failed on build-3: 2 tests."), priority: 4,
                     click: "https://example.com/builds/483", markdown: true, minutesAgo: 6, topic: 2),
-            message("Home server", title: "Disk almost full", body: "Volume 1 is at **94%**. The nightly snapshot may fail.", priority: 5,
-                    actions: [NtfyAction(action: "view", label: "Open dashboard", url: "https://example.com/storage")],
+            message(localized("Home server"), title: localized("Disk almost full"), body: localized("Volume 1 is at **94%**. The nightly snapshot may fail."), priority: 5,
+                    actions: [NtfyAction(action: "view", label: localized("Open dashboard"), url: "https://example.com/storage")],
                     markdown: true, minutesAgo: 3, topic: 1),
-            message("Backups", title: "Offsite copy is late", body: "The offsite NAS hasn't confirmed last night's copy.", priority: 4,
+            message(localized("Backups"), title: localized("Offsite copy is late"), body: localized("The offsite NAS hasn't confirmed last night's copy."), priority: 4,
                     minutesAgo: 2, topic: 3),
-            message("Alerts", title: "Certificate expires in 3 days", body: "example.com renews on Friday; one auto-renew failed.",
+            message(localized("Alerts"), title: localized("Certificate expires in 3 days"), body: localized("example.com renews on Friday; one auto-renew failed."),
                     priority: 4, minutesAgo: 1, topic: 5),
-            message("Home", title: "Water leak under the sink", body: "The kitchen leak sensor is wet.", priority: 5, topic: 4),
-            message("CI builds", title: "Deploy waiting for approval", body: "Release 4.19.0 is waiting in the prod queue.", priority: 4,
+            message(localized("Home"), title: localized("Water leak under the sink"), body: localized("The kitchen leak sensor is wet."), priority: 5, topic: 4),
+            message(localized("CI builds"), title: localized("Deploy waiting for approval"), body: localized("Release 4.19.0 is waiting in the prod queue."), priority: 4,
                     click: "https://example.com/deploys/4.19.0", topic: 2),
         ]
         return all.enumerated().map { i, c in
@@ -697,13 +704,13 @@ enum PopupFixtures {
 
     /// Two chatty topics for Thread pictures (oldest first): a backup that starts and finishes with a log, then a parcel.
     static func thread() -> [PopupContent] {
-        [message("nas-backup", title: "Nightly backup started", body: "Hyper Backup task **Photos** started on the NAS.",
+        [message(localized("nas-backup"), title: localized("Nightly backup started"), body: localized("Hyper Backup task **Photos** started on the NAS."),
                  priority: 2, markdown: true, minutesAgo: 16, topic: 3),
-         message("nas-backup", title: "Backup finished", body: "Task **Photos**: 412 GB in 3 h 12 min, `0 errors`.", priority: 3,
+         message(localized("nas-backup"), title: localized("Backup finished"), body: localized("Task **Photos**: 412 GB in 3 h 12 min, `0 errors`."), priority: 3,
                  attachment: NtfyAttachment(name: "backup-2026-12-09.log", url: "https://example.com/backup.log", size: 14_336),
                  markdown: true, minutesAgo: 4, topic: 3),
-         message("home", title: "Parcel at the front door", body: "The camera saw a courier at **2:53**.", priority: 3,
-                 actions: [NtfyAction(action: "view", label: "Open camera", url: "https://example.com/camera")],
+         message(localized("home"), title: localized("Parcel at the front door"), body: localized("The camera saw a courier at **2:53**."), priority: 3,
+                 actions: [NtfyAction(action: "view", label: localized("Open camera"), url: "https://example.com/camera")],
                  attachment: NtfyAttachment(name: "door-0253.jpg", url: "https://example.com/door-0253.jpg", size: 225_280),
                  markdown: true, topic: 4)]
     }

@@ -59,17 +59,17 @@ public enum PublishError: Error, Equatable {
     /// One line for "Couldn't send: …".
     public var reason: String {
         switch self {
-        case .unknownTopic: "the topic no longer exists"
-        case .invalidServer: "the server URL is not valid"
-        case .rateLimited, .http(429): "too many messages, try again in a minute"
-        case .http(401), .http(403): "not allowed on this topic"
-        case .http(413): "too large for the server"
-        case let .http(code): "HTTP \(code)"
-        case .transport: "server unreachable"
-        case let .fileTooLarge(name): "“\(name)” is over 100 MB"
-        case .tooManyFiles: "more than \(Outgoing.maxFiles) files"
-        case let .unreadableFile(name): "can't read “\(name)”"
-        case let .partial(sent, total, cause): "sent \(sent) of \(total), then \(cause.reason)"
+        case .unknownTopic: localized("the topic no longer exists")
+        case .invalidServer: localized("the server URL is not valid")
+        case .rateLimited, .http(429): localized("too many messages, try again in a minute")
+        case .http(401), .http(403): localized("not allowed on this topic")
+        case .http(413): localized("too large for the server")
+        case let .http(code): localized("HTTP \(code)")
+        case .transport: localized("server unreachable")
+        case let .fileTooLarge(name): localized("“\(name)” is over 100 MB")
+        case .tooManyFiles: localized("more than \(Outgoing.maxFiles) files")
+        case let .unreadableFile(name): localized("can't read “\(name)”")
+        case let .partial(sent, total, cause): localized("sent \(sent) of \(total), then \(cause.reason)")
         }
     }
 }

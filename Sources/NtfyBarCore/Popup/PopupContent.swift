@@ -95,11 +95,11 @@ public struct PopupContent: Equatable, Sendable {
     /// Priority as word + symbol + accent together, so colour is never the only signal.
     public static func priorityInfo(_ p: Int) -> (word: String, icon: String, accent: Accent) {
         switch p {
-        case 5: ("Urgent", "exclamationmark.triangle.fill", .critical)
-        case 4: ("High", "exclamationmark.circle.fill", .warning)
-        case 2: ("Low", "arrow.down.circle", .info)
-        case 1: ("Min", "arrow.down.to.line.circle", .info)
-        default: ("Default", "bell.fill", .info)
+        case 5: (localized("Urgent"), "exclamationmark.triangle.fill", .critical)
+        case 4: (localized("High"), "exclamationmark.circle.fill", .warning)
+        case 2: (localized("Low"), "arrow.down.circle", .info)
+        case 1: (localized("Min"), "arrow.down.to.line.circle", .info) // l10n: Minimum priority
+        default: (String(localized: "priority.default", defaultValue: "Default", bundle: Texts.bundle, comment: "Priority 3"), "bell.fill", .info)
         }
     }
 
@@ -157,25 +157,25 @@ public struct PopupContent: Equatable, Sendable {
                 buttons.append(Button(id: b.id, label: b.label, style: b.style, action: .copy(text)))
             }
         }
-        if s.showCopy, !m.body.isEmpty { buttons.append(Button(id: "copy", label: "Copy", action: .copy(m.body))) }
+        if s.showCopy, !m.body.isEmpty { buttons.append(Button(id: "copy", label: localized("Copy"), action: .copy(m.body))) }
         if m.ntfy.attachment != nil, SafeOpen.url(m.ntfy.attachment?.url) != nil {
-            buttons.append(Button(id: "attach-copy", label: "Copy file", action: .attachment(copy: true)))
-            buttons.append(Button(id: "attach-download", label: "Download", action: .attachment(copy: false)))
-            buttons.append(Button(id: "attach-folder", label: "Open folder", action: .attachmentFolder))
+            buttons.append(Button(id: "attach-copy", label: localized("Copy file"), action: .attachment(copy: true)))
+            buttons.append(Button(id: "attach-download", label: localized("Download"), action: .attachment(copy: false)))
+            buttons.append(Button(id: "attach-folder", label: localized("Open folder"), action: .attachmentFolder))
         }
-        if s.showOpen, let url = SafeOpen.url(m.ntfy.click) { buttons.append(Button(id: "open", label: "Open", action: .open(url))) }
+        if s.showOpen, let url = SafeOpen.url(m.ntfy.click) { buttons.append(Button(id: "open", label: localized("Open"), action: .open(url))) }
         // Exactly one prominent (Return) button: Open, else Dismiss — never a sender-defined action,
         // whose label and target the sender chooses.
         if let open = buttons.firstIndex(where: { $0.id == "open" }), !buttons.contains(where: { $0.style == .prominent }) {
             buttons[open].style = .prominent
         }
         let dismissStyle: PopupButton.Style = buttons.contains { $0.style == .prominent } ? .default : .prominent
-        buttons.append(Button(id: "dismiss", label: "Dismiss", style: dismissStyle, action: .dismiss))
+        buttons.append(Button(id: "dismiss", label: localized("Dismiss"), style: dismissStyle, action: .dismiss))
 
         var blocks: [Block] = []
         if !m.body.isEmpty { blocks.append(.text(m.body, markdown: m.ntfy.isMarkdown)) }
         let attachment = m.ntfy.attachment.map { a -> (label: String, url: URL?) in
-            var label = a.name ?? "Attachment"
+            var label = a.name ?? localized("Attachment")
             if let size = a.size { label += " · " + ByteCountFormatter.string(fromByteCount: size, countStyle: .file) }
             return (label, SafeOpen.url(a.url))
         }
@@ -192,11 +192,11 @@ public struct PopupContent: Equatable, Sendable {
     public static func flood(topicId: UUID, label: String, count: Int) -> PopupContent {
         PopupContent(
             key: "flood-\(topicId.uuidString)", header: label, date: Date(), priority: nil, icon: "rectangle.stack.fill",
-            accent: .warning, title: "\(count) more message\(count == 1 ? "" : "s")",
-            blocks: [.text("This topic is busy. NtfyBar is holding further alerts until it calms down; every message is in History.", markdown: false)],
+            accent: .warning, title: count == 1 ? localized("1 more message") : localized("\(count) more messages"),
+            blocks: [.text(localized("This topic is busy. NtfyBar is holding further alerts until it calms down; every message is in History."), markdown: false)],
             tags: [], attachment: nil,
-            buttons: [Button(id: "history", label: "Open History", style: .prominent, action: .showHistory),
-                      Button(id: "dismiss", label: "Dismiss", action: .dismiss)],
+            buttons: [Button(id: "history", label: localized("Open History"), style: .prominent, action: .showHistory),
+                      Button(id: "dismiss", label: localized("Dismiss"), action: .dismiss)],
             timeoutSec: 0, level: .floating, position: .topCenter, topicId: topicId, messageId: nil, copyText: nil)
     }
 }

@@ -66,8 +66,10 @@ final class StatusItem: NSObject, NSPopoverDelegate {
 
     /// What VoiceOver says, with the way to the other half.
     static func label(unread: Int, paused: Bool, opens: BellOpens) -> String {
-        ["NtfyBar", unread > 0 ? "\(unread) unread" : nil, paused ? "paused" : nil].compactMap { $0 }.joined(separator: ", ")
-            + (opens == .panel ? ". Right-click or Control-click for the menu" : ". Right-click or Control-click for recent messages")
+        let state = ["NtfyBar", unread > 0 ? localized("\(unread) unread") : nil, paused ? localized("paused") : nil]
+            .compactMap { $0 }.joined(separator: localized(", "))
+        return opens == .panel ? localized("\(state). Right-click or Control-click for the menu")
+            : localized("\(state). Right-click or Control-click for recent messages")
     }
 
     /// A right click, or a Control-click.
@@ -182,59 +184,59 @@ final class StatusItem: NSObject, NSPopoverDelegate {
         }
 
         if model.support.feedbackShowing {  // the feedback card is mouse-only; same four answers here
-            menu.addItem(.sectionHeader(title: "Feedback for NtfyBar"))
-            add("Report a Bug…") { FeedbackCardPanel.answer(.report(.bug)) }
-            add("Request a Feature…") { FeedbackCardPanel.answer(.report(.feature)) }
-            add("Not Now") { FeedbackCardPanel.answer(.notNow) }
-            add("Don't Ask Again") { FeedbackCardPanel.answer(.never) }
+            menu.addItem(.sectionHeader(title: localized("Feedback for NtfyBar")))
+            add(localized("Report a Bug…")) { FeedbackCardPanel.answer(.report(.bug)) }
+            add(localized("Request a Feature…")) { FeedbackCardPanel.answer(.report(.feature)) }
+            add(localized("Not Now")) { FeedbackCardPanel.answer(.notNow) }
+            add(localized("Don't Ask Again")) { FeedbackCardPanel.answer(.never) }
             menu.addItem(.separator())
         }
         if model.support.showing {  // the receipt card is mouse-only; same three answers here
-            menu.addItem(.sectionHeader(title: "Support NtfyBar"))
-            add("Tip a Coffee on Ko-fi ☕") { SupportPanel.respond(.support); SupportPanel.close() }
-            add("Ask Me in 2 Weeks") { SupportPanel.respond(.snooze); SupportPanel.close() }
-            add("Don't Ask Again") { SupportPanel.respond(.never); SupportPanel.close() }
+            menu.addItem(.sectionHeader(title: localized("Support NtfyBar")))
+            add(localized("Tip a Coffee on Ko-fi ☕")) { SupportPanel.respond(.support); SupportPanel.close() }
+            add(localized("Ask Me in 2 Weeks")) { SupportPanel.respond(.snooze); SupportPanel.close() }
+            add(localized("Don't Ask Again")) { SupportPanel.respond(.never); SupportPanel.close() }
             menu.addItem(.separator())
         }
         add(StatusSummary.line(config: engine.config, states: engine.streamStates, now: Date()), enabled: false) {}
         if let latest = engine.recent.first {
-            submenu("Recent") { sub in
-                sub.addItem(ClosureMenuItem(title: "Copy Latest Message") { model.performer.copy(latest.body) })
+            submenu(localized("Recent")) { sub in
+                sub.addItem(ClosureMenuItem(title: localized("Copy Latest Message")) { model.performer.copy(latest.body) })
                 if SafeOpen.url(latest.ntfy.click) != nil {
-                    sub.addItem(ClosureMenuItem(title: "Open Latest Link") { model.performer.open(latest.ntfy.click) })
+                    sub.addItem(ClosureMenuItem(title: localized("Open Latest Link")) { model.performer.open(latest.ntfy.click) })
                 }
                 sub.addItem(.separator())
                 for m in engine.recent { sub.addItem(ClosureMenuItem(title: model.recentTitle(m)) { model.showRecent(m) }) }
             }
         }
-        add("Publish…") { PublishWindow.show(model: model) }
-        add("Mark All Read", enabled: engine.unreadCount > 0) { model.markRead(HistoryFilter()) }
-        add("Dismiss All Popups") { PopupPanel.dismissAll() }
-        submenu("Pause Notifications") { sub in
+        add(localized("Publish…")) { PublishWindow.show(model: model) }
+        add(localized("Mark All Read"), enabled: engine.unreadCount > 0) { model.markRead(HistoryFilter()) }
+        add(localized("Dismiss All Popups")) { PopupPanel.dismissAll() }
+        submenu(localized("Pause Notifications")) { sub in
             if engine.config.isPaused(at: Date()) {
-                sub.addItem(ClosureMenuItem(title: "Resume") { model.pause(until: nil) })
+                sub.addItem(ClosureMenuItem(title: localized("Resume")) { model.pause(until: nil) })
                 sub.addItem(.separator())
             }
-            sub.addItem(ClosureMenuItem(title: "For 15 Minutes") { model.pause(until: Date().addingTimeInterval(15 * 60)) })
-            sub.addItem(ClosureMenuItem(title: "For 1 Hour") { model.pause(until: Date().addingTimeInterval(3600)) })
-            sub.addItem(ClosureMenuItem(title: "Until Resumed") { model.pause(until: .distantFuture) })
+            sub.addItem(ClosureMenuItem(title: localized("For 15 Minutes")) { model.pause(until: Date().addingTimeInterval(15 * 60)) })
+            sub.addItem(ClosureMenuItem(title: localized("For 1 Hour")) { model.pause(until: Date().addingTimeInterval(3600)) })
+            sub.addItem(ClosureMenuItem(title: localized("Until Resumed")) { model.pause(until: .distantFuture) })
         }
-        add("History…") { HistoryWindow.show(model: model) }
+        add(localized("History…")) { HistoryWindow.show(model: model) }
         menu.addItem(.separator())
         add(Updates.menuTitle) { Updates.check() }
-        add("Settings…", key: ",") { SettingsWindow.show() }
+        add(localized("Settings…"), key: ",") { SettingsWindow.show() }
         menu.addItem(.separator())
-        add(FeedbackKind.bug.menuTitle, run: { FeedbackWindow.show(.bug) }, option: "Show Feedback Prompt Now") { model.support.presentFeedback(record: false) }  // no ask recorded
-        add(FeedbackKind.feature.menuTitle) { FeedbackWindow.show(.feature) }
+        add(localized("Report a Bug…"), run: { FeedbackWindow.show(.bug) }, option: localized("Show Feedback Prompt Now")) { model.support.presentFeedback(record: false) }  // no ask recorded
+        add(localized("Request a Feature…")) { FeedbackWindow.show(.feature) }
         menu.addItem(.separator())
-        add("About NtfyBar") { AboutWindow.show() }
-        add("NtfyBar Guide", run: { GuideWindow.showTour() }, option: "Show All What's New Pages") { GuideWindow.showAllNews() }  // unreleased ones too, for review
+        add(localized("About NtfyBar")) { AboutWindow.show() }
+        add(localized("NtfyBar Guide"), run: { GuideWindow.showTour() }, option: localized("Show All What's New Pages")) { GuideWindow.showAllNews() }  // unreleased ones too, for review
         if GuideLauncher.hasNews {
-            add(GuideLauncher.hasPendingNews ? "What's New in NtfyBar · New" : "What's New in NtfyBar") { GuideWindow.showNews() }
+            add(GuideLauncher.hasPendingNews ? localized("What's New in NtfyBar · New") : localized("What's New in NtfyBar")) { GuideWindow.showNews() }
         }
-        add("Support on Ko-fi ☕", run: { NSWorkspace.shared.open(NtfyBarApp.koFiURL) }, option: "Show Support Prompt Now") { model.support.present(record: false) }
+        add(localized("Support on Ko-fi ☕"), run: { NSWorkspace.shared.open(NtfyBarApp.koFiURL) }, option: localized("Show Support Prompt Now")) { model.support.present(record: false) }
         menu.addItem(.separator())
-        add("Quit NtfyBar", key: "q") { NSApp.terminate(nil) }
+        add(localized("Quit NtfyBar"), key: "q") { NSApp.terminate(nil) }
         return menu
     }
 }

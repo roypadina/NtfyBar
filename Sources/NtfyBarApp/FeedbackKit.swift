@@ -19,6 +19,7 @@ struct FeedbackApp {
     var present: (NSWindow) -> Void = { $0.makeKeyAndOrderFront(nil) }
     var supporterNote = ""  // feature form only, e.g. a Ko-fi perk line; empty = hidden
     var onBugSent: () -> Void = {}  // a bug report reached GitHub (relay only); the app may hold its tip card
+    var previewDiagnostics: (() -> [String])? = nil
 
     /// Dev override (`defaults write <bundle> feedbackEndpoint http://127.0.0.1:8787`), loopback only.
     var endpoint: String {
@@ -31,15 +32,15 @@ struct FeedbackApp {
 enum FeedbackKind: String, Codable, CaseIterable {
     case bug, feature
 
-    var menuTitle: String { self == .bug ? "Report a Bug…" : "Request a Feature…" }
+    var menuTitle: String { self == .bug ? String(localized: "Report a Bug…") : String(localized: "Request a Feature…") }
     var intro: String {
-        self == .bug ? "Something not working as it should? Describe it and I'll look into it."
-                     : "Missing something? Describe what you're trying to do. Good ideas usually ship fast."
+        self == .bug ? String(localized: "Something not working as it should? Describe it and I'll look into it.")
+                     : String(localized: "Missing something? Describe what you're trying to do. Good ideas usually ship fast.")
     }
-    var titlePrompt: String { self == .bug ? "Short summary of the problem" : "Short summary of the idea" }
+    var titlePrompt: String { self == .bug ? String(localized: "Short summary of the problem") : String(localized: "Short summary of the idea") }
     var detailsPrompt: String {
-        self == .bug ? "What happened, and what did you expect instead? Steps to make it happen again help a lot."
-                     : "What are you trying to do, and what would you like the app to do?"
+        self == .bug ? String(localized: "What happened, and what did you expect instead? Steps to make it happen again help a lot.")
+                     : String(localized: "What are you trying to do, and what would you like the app to do?")
     }
 }
 
@@ -107,21 +108,25 @@ enum FeedbackClient {
 
         var message: String {
             switch self {
-            case .offline: "Couldn't reach the feedback server. Check your connection and try again, or open the report on GitHub."
-            case .busy: "Too many reports from this network right now. Try again later, or open the report on GitHub."
-            case .server: "The feedback server couldn't take the report. Try again, or open it on GitHub."
+            case .offline: String(localized: "Couldn't reach the feedback server. Check your connection and try again, or open the report on GitHub.")
+            case .busy: String(localized: "Too many reports from this network right now. Try again later, or open the report on GitHub.")
+            case .server: String(localized: "The feedback server couldn't take the report. Try again, or open it on GitHub.")
             }
         }
     }
 
     /// "MeetAlert 1.16.0 (37) · macOS 27.2 · Apple Silicon" + the app's own lines.
-    static func diagnostics(_ app: FeedbackApp) -> [String] {
+    static func diagnostics(_ app: FeedbackApp, preview: Bool = false) -> [String] {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "?"
         let build = info?["CFBundleVersion"] as? String ?? "?"
         let os = ProcessInfo.processInfo.operatingSystemVersion
-        let osText = "macOS \(os.majorVersion).\(os.minorVersion)" + (os.patchVersion > 0 ? ".\(os.patchVersion)" : "")
-        return ["\(app.name) \(version) (\(build)) · \(osText) · \(UsageData.arch == "arm64" ? "Apple Silicon" : "Intel")"] + app.diagnostics()
+        let osVersion = "\(os.majorVersion).\(os.minorVersion)" + (os.patchVersion > 0 ? ".\(os.patchVersion)" : "")
+        let arch = UsageData.arch == "arm64" ? "Apple Silicon" : "Intel"
+        if preview {
+            return [String(localized: "\(app.name) \(version) (\(build)) · macOS \(osVersion) · \(arch)")] + (app.previewDiagnostics ?? app.diagnostics)()
+        }
+        return ["\(app.name) \(version) (\(build)) · macOS \(osVersion) · \(arch)"] + app.diagnostics()
     }
 
     static func send(_ app: FeedbackApp, kind: FeedbackKind, title: String, details: String,
@@ -185,7 +190,7 @@ enum FeedbackWindow {
         let host = NSHostingController(rootView: FeedbackForm(model: model))
         host.sizingOptions = .preferredContentSize
         let w = NSWindow(contentViewController: host)
-        w.title = "\(app.name) Feedback"
+        w.title = String(localized: "\(app.name) Feedback")
         w.styleMask = [.titled, .closable]
         w.isReleasedWhenClosed = false
         w.center()
@@ -240,6 +245,7 @@ final class FeedbackFormModel {
     var hasRelay: Bool { !app.endpoint.isEmpty }
     static let titleLimit = 120, detailsLimit = 4000  // same caps as the relay
     var diagnostics: [String] { FeedbackClient.diagnostics(app) }
+    var previewDiagnostics: [String] { FeedbackClient.diagnostics(app, preview: true) }
     var log: [String] { app.recentLog() }
     private var attachedLog: [String]? { kind == .bug && includeLog ? log : nil }
     var canSend: Bool {
@@ -262,7 +268,7 @@ final class FeedbackFormModel {
                 phase = .sent(sent.number, sent.url)
                 if kind == .bug { app.onBugSent() }
                 Self.draft = nil  // the window may have closed mid-send: never offer the same report again
-                AccessibilityNotification.Announcement("Sent. Issue \(sent.number) is open on GitHub.").post()
+                AccessibilityNotification.Announcement(String(localized: "Sent. Issue \(String(sent.number)) is open on GitHub.")).post()
             case .failure(let failure):
                 phase = .failed(failure)
                 AccessibilityNotification.Announcement(failure.message).post()
@@ -333,7 +339,7 @@ struct FeedbackForm: View {
             Toggle(isOn: $model.includeDiagnostics) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Include app and Mac details")
-                    Text(model.diagnostics.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                    Text(model.previewDiagnostics.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -385,9 +391,9 @@ struct FeedbackForm: View {
     }
 
     private var sendTitle: String {
-        if !model.hasRelay { return "Continue on GitHub" }
-        if case .failed = model.phase { return "Try Again" }
-        return "Send"
+        if !model.hasRelay { return String(localized: "Continue on GitHub") }
+        if case .failed = model.phase { return String(localized: "Try Again") }
+        return String(localized: "Send")
     }
 
     private func sent(number: Int, url: URL) -> some View {

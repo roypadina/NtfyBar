@@ -42,7 +42,7 @@ public struct Hotkey: Equatable, Hashable, Sendable {
     /// As macOS menus show it: "⌃⌥⇧⌘S".
     public var symbols: String {
         let name = Self.names[keyCode]!
-        return Self.order.filter { modifiers.contains($0.0) }.map(\.2).joined() + (name == "space" ? "Space" : name.uppercased())
+        return Self.order.filter { modifiers.contains($0.0) }.map(\.2).joined() + (name == "space" ? localized("Space") : name.uppercased())
     }
 
     private static let order: [(Modifiers, String, String)] = [(.control, "ctrl", "⌃"), (.option, "opt", "⌥"), (.shift, "shift", "⇧"), (.command, "cmd", "⌘")]
@@ -65,9 +65,9 @@ public enum HotkeyAction: String, Sendable, CaseIterable {
 
     public var title: String {
         switch self {
-        case .copyLatest: "Copy latest message"
-        case .runLatest: "Run command on latest message"
-        case .sendClipboard: "Send clipboard to this topic"
+        case .copyLatest: localized("Copy latest message")
+        case .runLatest: localized("Run command on latest message")
+        case .sendClipboard: localized("Send clipboard to this topic")
         }
     }
 
@@ -80,10 +80,10 @@ public enum HotkeyAction: String, Sendable, CaseIterable {
 
     /// Copy latest message: the body, else the title. `latest` = the topic's newest stored message.
     public static func copyOutcome(_ latest: Message?, label: String) -> Outcome {
-        guard let m = latest else { return Outcome(copy: nil, feedback: "No messages yet in \(label)") }
+        guard let m = latest else { return Outcome(copy: nil, feedback: localized("No messages yet in \(label)")) }
         let title = m.title?.isEmpty == false ? m.title! : nil
-        guard let text = m.body.isEmpty ? title : m.body else { return Outcome(copy: nil, feedback: "Nothing to copy in \(label)") }
-        return Outcome(copy: text, feedback: "Copied: \(title ?? label)")
+        guard let text = m.body.isEmpty ? title : m.body else { return Outcome(copy: nil, feedback: localized("Nothing to copy in \(label)")) }
+        return Outcome(copy: text, feedback: localized("Copied: \(title ?? label)"))
     }
 
     /// Run command on latest message: exit 0 with output → the output (trimmed) is copied.
@@ -91,11 +91,11 @@ public enum HotkeyAction: String, Sendable, CaseIterable {
         let out = r.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         if r.succeeded, !out.isEmpty {
             // The output may be a 2FA code: never show it in Notification Center.
-            return Outcome(copy: out, feedback: "Copied (\(out.count) characters)")
+            return Outcome(copy: out, feedback: localized("Copied (\(out.count) characters)"))
         }
-        if r.timedOut { return Outcome(copy: nil, feedback: "The command timed out") }
+        if r.timedOut { return Outcome(copy: nil, feedback: localized("The command timed out")) }
         let err = r.stderr.split(whereSeparator: \.isNewline).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-        return Outcome(copy: nil, feedback: err.isEmpty ? "No code found" : err)
+        return Outcome(copy: nil, feedback: err.isEmpty ? localized("No code found") : err)
     }
 }
 
@@ -127,16 +127,16 @@ public struct HotkeyPlan: Equatable, Sendable {
                 guard let text = t.hotkey(action) else { continue }
                 let slot = HotkeySlot(topicId: t.id, action: action)
                 guard let hotkey = Hotkey(text) else {
-                    problems[slot] = "“\(text)” isn't a shortcut NtfyBar can use."
+                    problems[slot] = localized("“\(text)” isn't a shortcut NtfyBar can use.")
                     continue
                 }
                 if action == .runLatest, t.runLatestCommand?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true {
-                    problems[slot] = "Add a command to run."
+                    problems[slot] = localized("Add a command to run.")
                     continue
                 }
                 if let other = bindings.first(where: { $0.hotkey == hotkey }) {
-                    let label = config.topic(other.slot.topicId)?.displayLabel ?? ""
-                    problems[slot] = "\(hotkey.symbols) is already used for \(other.slot.action.title) in \(label)."
+                    let label = config.topic(other.slot.topicId)?.localizedLabel ?? ""
+                    problems[slot] = localized("\(hotkey.symbols) is already used for \(other.slot.action.title) in \(label).")
                     continue
                 }
                 bindings.append(Binding(slot: slot, hotkey: hotkey))

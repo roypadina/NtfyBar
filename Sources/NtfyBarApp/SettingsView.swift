@@ -21,38 +21,38 @@ struct GeneralTab: View {
 
     var body: some View {
         PDPane {
-            PDGroup("Startup") { LaunchAtLoginToggle() }
-            PDGroup("Menu bar", caption: "Panel lists your recent messages. A right click or Control-click on the bell opens the other one. A topic left out of the panel isn't counted on the bell either; its popups and History stay.") {
-                PDPicker("Clicking the bell opens", selection: configBinding(engine, \.bellOpens)) {
+            PDGroup(localized("Startup")) { LaunchAtLoginToggle() }
+            PDGroup(localized("Menu bar"), caption: localized("Panel lists your recent messages. A right click or Control-click on the bell opens the other one. A topic left out of the panel isn't counted on the bell either; its popups and History stay.")) {
+                PDPicker(localized("Clicking the bell opens"), selection: configBinding(engine, \.bellOpens)) {
                     Text("Panel").tag(BellOpens.panel)
                     Text("Menu").tag(BellOpens.menu)
                 }
                 if !engine.config.topics.isEmpty { PanelTopicsRow(engine: engine) }
             }
-            PDGroup("Guide") {
+            PDGroup(localized("Guide")) {
                 PDBlock {
                     Button("NtfyBar Guide") { GuideWindow.showTour() }
-                        .pdButton(small: true, tip: "A short tour of topics, popups, shortcuts, rules and History")
+                        .pdButton(small: true, tip: localized("A short tour of topics, popups, shortcuts, rules and History"))
                 }
             }
-            PDGroup("Notifications") {
-                PDLine("macOS notifications") {
+            PDGroup(localized("Notifications")) {
+                PDLine(localized("macOS notifications")) {
                     HStack(spacing: PDSpace.gap) {
                         permissionStatus
                         if notifier.isAvailable {
                             Button("Open System Settings…") {
                                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
                             }
-                            .pdButton(small: true, tip: "Allow or stop NtfyBar's notifications there")
+                            .pdButton(small: true, tip: localized("Allow or stop NtfyBar's notifications there"))
                         }
                     }
                 }
-                PDLine("Pause notifications") {
+                PDLine(localized("Pause notifications")) {
                     if let until = engine.config.pausedUntil, until > Date() {
                         HStack(spacing: PDSpace.gap) {
                             Text(until == .distantFuture ? "Until resumed" : "Until \(until.formatted(date: .omitted, time: .shortened))")
                                 .foregroundStyle(Theme.look.secondaryInk)
-                            Button("Resume") { model.pause(until: nil) }.pdButton(small: true, tip: "Show notifications and popups again")
+                            Button("Resume") { model.pause(until: nil) }.pdButton(small: true, tip: localized("Show notifications and popups again"))
                         }
                     } else {
                         Menu("Pause…") {
@@ -60,40 +60,40 @@ struct GeneralTab: View {
                             Button("For 1 Hour") { model.pause(until: Date().addingTimeInterval(3600)) }
                             Button("Until Resumed") { model.pause(until: .distantFuture) }
                         }
-                        .menuStyle(.button).pdButton(small: true, tip: "No notifications or popups for a while").fixedSize()
+                        .menuStyle(.button).pdButton(small: true, tip: localized("No notifications or popups for a while")).fixedSize()
                     }
                 }
             }
             PopupStyleSection(styles: configBinding(engine, \.alertStyles), groupRows: configBinding(engine, \.groupRows)) {
                 PopupPanel.showPreview($0, styles: engine.config.alertStyles)
             }
-            PDGroup("Quiet hours for sending", caption: "Only for messages NtfyBar sends — rules, plugins, Publish and test messages — so nobody's phone rings at night. Incoming messages are not affected: use Pause, or give the topic a quieter plan. Times are 24-hour HH:MM.") {
-                PDToggle("Cap the priority of messages NtfyBar sends", isOn: configBinding(engine, \.quietHours.enabled))
-                PDLine("Hours", problem: validTimes ? "" : "Use 24-hour HH:MM, for example 20:00. Not saved yet.") {
+            PDGroup(localized("Quiet hours for sending"), caption: localized("Only for messages NtfyBar sends — rules, plugins, Publish and test messages — so nobody's phone rings at night. Incoming messages are not affected: use Pause, or give the topic a quieter plan. Times are 24-hour HH:MM.")) {
+                PDToggle(localized("Cap the priority of messages NtfyBar sends"), isOn: configBinding(engine, \.quietHours.enabled))
+                PDLine(localized("Hours"), problem: validTimes ? "" : localized("Use 24-hour HH:MM, for example 20:00. Not saved yet.")) {
                     HStack(spacing: 6) {
                         TextField("Start", text: $start, prompt: example("20:00")).labelsHidden().multilineTextAlignment(.center).pdField(width: 64)
                         Text("to").foregroundStyle(Theme.look.secondaryInk)
                         TextField("End", text: $end, prompt: example("09:00")).labelsHidden().multilineTextAlignment(.center).pdField(width: 64)
                     }
                 }
-                PDPicker("Highest priority during quiet hours", selection: configBinding(engine, \.quietHours.maxPriority)) {
+                PDPicker(localized("Highest priority during quiet hours"), selection: configBinding(engine, \.quietHours.maxPriority)) {
                     ForEach(1...5, id: \.self) { p in Text(PopupContent.priorityInfo(p).word).tag(p) }
                 }
             }
             if !UsageData.endpoint().isEmpty {  // builds without a relay send nothing, so no switch either
-                PDGroup("Usage Data", caption: "Once a day: app version, macOS version, how the app was installed, its update settings, which features are on, counts such as notifications shown, launches and Settings opened, and which of my other apps are installed, with a random ID that isn't tied to you or your Mac. Never topics, servers, messages or rules. Turning this off deletes the ID.") {
-                    PDToggle("Share anonymous usage data", isOn: $usageData)
+                PDGroup(localized("Usage Data"), caption: localized("Once a day: app version, macOS version, how the app was installed, its update settings, which features are on, counts such as notifications shown, launches and Settings opened, and which of my other apps are installed, with a random ID that isn't tied to you or your Mac. Never topics, servers, messages or rules. Turning this off deletes the ID.")) {
+                    PDToggle(localized("Share anonymous usage data"), isOn: $usageData)
                         .onChange(of: usageData) { _, on in UsageData.enabled = on }
                 }
             }
-            PDGroup("Files") {
+            PDGroup(localized("Files")) {
                 PDBlock {
                     HStack(spacing: PDSpace.gap) {
-                        Button("Edit Config File…") { NSWorkspace.shared.open(engine.store.configURL) }.pdButton(small: true, tip: "Open config.json in your editor")
-                        Button("Edit Rules File…") { model.openRulesFile() }.pdButton(small: true, tip: "Open rules.json in your editor")
-                        Button("Reload Files") { engine.reloadFromDisk() }.pdButton(small: true, tip: "Read both files again")
+                        Button("Edit Config File…") { NSWorkspace.shared.open(engine.store.configURL) }.pdButton(small: true, tip: localized("Open config.json in your editor"))
+                        Button("Edit Rules File…") { model.openRulesFile() }.pdButton(small: true, tip: localized("Open rules.json in your editor"))
+                        Button("Reload Files") { engine.reloadFromDisk() }.pdButton(small: true, tip: localized("Read both files again"))
                         Button("Show Data Folder") { NSWorkspace.shared.activateFileViewerSelecting([engine.store.configURL]) }
-                            .pdButton(small: true, tip: "Show it in Finder")
+                            .pdButton(small: true, tip: localized("Show it in Finder"))
                     }
                 }
             }
@@ -129,8 +129,8 @@ struct GeneralTab: View {
             Text("Unavailable (not running as an app bundle)").foregroundStyle(Theme.look.secondaryInk)
         } else {
             switch notifier.authorization {
-            case .authorized, .provisional: PDPill("Allowed", symbol: "checkmark", role: .ready)
-            case .denied: PDPill("Off", symbol: "exclamationmark.triangle.fill", role: .turn)
+            case .authorized, .provisional: PDPill(localized("Allowed"), symbol: "checkmark", role: .ready)
+            case .denied: PDPill(localized("Off"), symbol: "exclamationmark.triangle.fill", role: .turn)
             default: Text("Not decided yet").foregroundStyle(Theme.look.secondaryInk)
             }
         }
@@ -146,9 +146,9 @@ struct ServersTab: View {
         let inUse = engine.config.topics.contains { $0.serverId == edits.serverId }
         HStack(spacing: 0) {
             SidebarPane(selection: $edits.serverId, onAdd: addServer, onRemove: { confirmRemove = true }, removeDisabled: edits.serverId == nil || inUse,
-                        removeHelp: inUse ? "Remove. A server still used by a topic can't be removed" : "Remove") {
+                        removeHelp: inUse ? localized("Remove. A server still used by a topic can't be removed") : localized("Remove")) {
                 ForEach(engine.config.servers) { s in
-                    SidebarRow(icon: "server.rack", title: s.baseURL?.host() ?? "Invalid URL", subtitle: s.needsSignIn ? "Sign in again" : authKind(s.auth))
+                    SidebarRow(icon: "server.rack", title: s.baseURL?.host() ?? localized("Invalid URL"), subtitle: s.needsSignIn ? localized("Sign in again") : authKind(s.auth))
                         .pdItem(selected: edits.serverId == s.id, rowHeight: SidebarRow.height).tag(s.id)
                 }
             } extraButtons: { EmptyView() }
@@ -161,7 +161,7 @@ struct ServersTab: View {
             } else if let id = edits.serverId, let server = engine.config.server(id) {
                 ServerEditor(engine: engine, edit: edits.server(id) { ServerEdit(server) }, onRemove: { confirmRemove = true }) { _ in }.id(id)
             } else {
-                EmptyPane(icon: "server.rack", title: "Select a server", text: "Add your own ntfy server with +. ntfy.sh is built in.")
+                EmptyPane(icon: "server.rack", title: localized("Select a server"), text: localized("Add your own ntfy server with +. ntfy.sh is built in."))
             }
         }
         .onOpen(edits) { if edits.serverId == nil, edits.newServer == nil { edits.serverId = engine.config.servers.first?.id } }
@@ -179,9 +179,9 @@ struct ServersTab: View {
 
     private func authKind(_ auth: ServerAuth) -> String {
         switch auth {
-        case .none: "No sign-in"
-        case .basic: "Username and password"
-        case .token: "Access token"
+        case .none: localized("No sign-in")
+        case .basic: localized("Username and password")
+        case .token: localized("Access token")
         }
     }
 
@@ -301,18 +301,18 @@ struct ServerEditor: View {
     var body: some View {
         VStack(spacing: 0) {
             PDPane {
-                PDGroup("Server", caption: "Credentials are stored in NtfyBar's config file (readable only by you). Redirects are never followed — enter the server's final URL.") {
-                    PDField("URL", text: $edit.draft.url, prompt: "https://ntfy.sh")
-                    PDPicker("Sign-in", selection: $edit.authType) {
+                PDGroup(localized("Server"), caption: localized("Credentials are stored in NtfyBar's config file (readable only by you). Redirects are never followed — enter the server's final URL.")) {
+                    PDField(localized("URL"), text: $edit.draft.url, prompt: "https://ntfy.sh")
+                    PDPicker(localized("Sign-in"), selection: $edit.authType) {
                         Text("None").tag("none")
                         Text("Username and password").tag("basic")
                         Text("Access token").tag("token")
                     }
                     if edit.authType == "basic" {
-                        PDField("Username", text: $edit.user)
-                        PDField("Password", text: $edit.pass, secret: true)
+                        PDField(localized("Username"), text: $edit.user)
+                        PDField(localized("Password"), text: $edit.pass, secret: true)
                     } else if edit.authType == "token" {
-                        PDField("Token", text: $edit.token, prompt: "tk_…", secret: true)
+                        PDField(localized("Token"), text: $edit.token, prompt: "tk_…", secret: true)
                     }
                     if edit.needsSignIn, edit.authType != "none" {
                         PDBlock {
@@ -331,11 +331,11 @@ struct ServerEditor: View {
                 if onRemove != nil {
                     let inUse = engine.config.topics.contains { $0.serverId == edit.draft.id }
                     Button("Remove Server…", role: .destructive) { onRemove?() }
-                        .pdButton(tip: inUse ? "Remove or move its topics first" : "Delete this server from NtfyBar")
+                        .pdButton(tip: inUse ? localized("Remove or move its topics first") : localized("Delete this server from NtfyBar"))
                         .disabled(inUse)
                 }
-                if let onCancel { CancelNew(what: "server", action: onCancel) }
-                Button("Save", action: save).keyboardShortcut(.defaultAction).pdButton(.filled, tip: "Save this server (↩)")
+                if let onCancel { CancelNew(tip: localized("Don't add this server (Esc)"), action: onCancel) }
+                Button("Save", action: save).keyboardShortcut(.defaultAction).pdButton(.filled, tip: localized("Save this server (↩)"))
             }
         }
         .onExitCommand(perform: onCancel)  // Escape while typing in a field never reaches the button
@@ -343,16 +343,16 @@ struct ServerEditor: View {
 
     private func save() {
         guard let url = ServerConfig.validatedURL(edit.draft.url) else {
-            edit.error = "Enter an http(s) URL without user name, query or #fragment."
+            edit.error = localized("Enter an http(s) URL without user name, query or #fragment.")
             return
         }
         if edit.needsSignIn || edit.draft.origin != edit.base.origin {
             if edit.authType == "basic", edit.pass.isEmpty {
-                edit.error = "Enter the password for this address."
+                edit.error = localized("Enter the password for this address.")
                 return
             }
             if edit.authType == "token", edit.token.isEmpty {
-                edit.error = "Enter the access token for this address."
+                edit.error = localized("Enter the access token for this address.")
                 return
             }
         }
@@ -369,7 +369,7 @@ struct ServerEditor: View {
                 } else { c.servers.append(server) }
             }
         } catch {
-            edit.error = "Couldn't save the server."
+            edit.error = localized("Couldn't save the server.")
             return
         }
         edit.follow(server)
@@ -388,13 +388,13 @@ struct AboutTab: View {
                     Text("NtfyBar").font(PDType.sentence)
                     Text("Version \(info["CFBundleShortVersionString"] as? String ?? "dev") (\(info["CFBundleVersion"] as? String ?? "dev"))")
                         .foregroundStyle(Theme.look.secondaryInk)
-                    Button("Check for Updates…") { Updates.check() }.pdButton(tip: "Look for a newer version")
+                    Button("Check for Updates…") { Updates.check() }.pdButton(tip: localized("Look for a newer version"))
                     HStack {
-                        Button("About NtfyBar…") { AboutWindow.show() }.pdButton(tip: "Who made it, and links")
-                        Button("Welcome Guide…") { WelcomeWindow.show() }.pdButton(tip: "The first-launch window again")
+                        Button("About NtfyBar…") { AboutWindow.show() }.pdButton(tip: localized("Who made it, and links"))
+                        Button("Welcome Guide…") { WelcomeWindow.show() }.pdButton(tip: localized("The first-launch window again"))
                         Button("NtfyBar Guide") { GuideWindow.showTour() }
-                            .pdButton(tip: "A short tour of topics, popups, shortcuts, rules and History")
-                        Button("Support on Ko-fi ☕") { NSWorkspace.shared.open(NtfyBarApp.koFiURL) }.pdButton(.filled, tip: "Open Ko-fi in the browser")
+                            .pdButton(tip: localized("A short tour of topics, popups, shortcuts, rules and History"))
+                        Button("Support on Ko-fi ☕") { NSWorkspace.shared.open(NtfyBarApp.koFiURL) }.pdButton(.filled, tip: localized("Open Ko-fi in the browser"))
                     }
                     .padding(.top, 4)
                 }
@@ -412,7 +412,7 @@ struct PopupStyleSection: View {
     var preview: (PopupUrgency) -> Void = { _ in }
 
     var body: some View {
-        PDGroup("Popup style", caption: "Thread gathers messages in one panel of chat bubbles, grouped by topic. Hairline is a flat card. Capsule is a one-line pill and Island a small tab under the menu bar; both stay small until you point at or click them. Several popups at once share one panel, a row each: click a row to open it, or set Messages in a group to Always expanded. Popups without a priority, like a plugin's, follow their colour: warning counts as High, critical as Urgent.") {
+        PDGroup(localized("Popup style"), caption: localized("Thread gathers messages in one panel of chat bubbles, grouped by topic. Hairline is a flat card. Capsule is a one-line pill and Island a small tab under the menu bar; both stay small until you point at or click them. Several popups at once share one panel, a row each: click a row to open it, or set Messages in a group to Always expanded. Popups without a priority, like a plugin's, follow their colour: warning counts as High, critical as Urgent.")) {
             ForEach(PopupUrgency.allCases, id: \.self) { u in
                 PDLine(Self.label(u)) {
                     HStack(spacing: 8) {
@@ -421,11 +421,11 @@ struct PopupStyleSection: View {
                         }
                         .labelsHidden().fixedSize()
                         Button("Preview") { preview(u) }
-                            .pdButton(small: true, tip: "Show a sample \(Self.label(u).lowercased()) popup")
+                            .pdButton(small: true, tip: Self.previewTip(u))
                     }
                 }
             }
-            PDPicker("Messages in a group", selection: groupRows) {
+            PDPicker(localized("Messages in a group"), selection: groupRows) {
                 Text("Click to expand").tag(GroupRows.clickToExpand)
                 Text("Always expanded").tag(GroupRows.alwaysExpanded)
             }
@@ -437,7 +437,7 @@ struct PopupStyleSection: View {
                         styles = [:]
                         groupRows.wrappedValue = .clickToExpand
                     }
-                    .pdButton(small: true, tip: "The first styles again, and Click to expand")
+                    .pdButton(small: true, tip: localized("The first styles again, and Click to expand"))
                     .disabled(groupRows.wrappedValue == .clickToExpand
                               && PopupUrgency.allCases.allSatisfy { (styles[$0] ?? $0.defaultStyle) == $0.defaultStyle })
                 }
@@ -447,19 +447,28 @@ struct PopupStyleSection: View {
 
     static func label(_ u: PopupUrgency) -> String {
         switch u {
-        case .low: "Low and min priority"
-        case .normal: "Default priority"
-        case .high: "High priority"
-        case .urgent: "Urgent priority"
+        case .low: localized("Low and min priority")
+        case .normal: localized("Default priority")
+        case .high: localized("High priority")
+        case .urgent: localized("Urgent priority")
+        }
+    }
+
+    private static func previewTip(_ u: PopupUrgency) -> String {
+        switch u {
+        case .low: localized("Show a sample low and min priority popup")
+        case .normal: localized("Show a sample default priority popup")
+        case .high: localized("Show a sample high priority popup")
+        case .urgent: localized("Show a sample urgent priority popup")
         }
     }
 
     static func name(_ style: AlertStyle) -> String {
         switch style {
-        case .hairline: "Hairline"
-        case .capsule: "Capsule"
-        case .island: "Island"
-        case .thread: "Thread"
+        case .hairline: localized("Hairline")
+        case .capsule: localized("Capsule")
+        case .island: localized("Island")
+        case .thread: localized("Thread")
         }
     }
 }
@@ -472,9 +481,9 @@ private struct PanelTopicsRow: View {
 
     var body: some View {
         let topics = engine.config.topics, shown = topics.count { $0.inPanel }
-        PDLine("Topics in the panel") {
+        PDLine(localized("Topics in the panel")) {
             Button(shown == topics.count ? "All Topics…" : "\(shown) of \(topics.count)…") { choosing = true }
-                .pdButton(small: true, tip: "Choose the topics the bell's panel lists")
+                .pdButton(small: true, tip: localized("Choose the topics the bell's panel lists"))
                 .popover(isPresented: $choosing, arrowEdge: .bottom) { PanelTopicsList(engine: engine) }
         }
     }
@@ -489,7 +498,7 @@ struct PanelTopicsList: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 7) {
                     ForEach(topics) { t in
-                        Toggle(t.displayLabel, isOn: Binding(get: { t.inPanel }, set: { on in set { if $0.id == t.id { $0.inPanel = on } } })).lineLimit(1)
+                        Toggle(t.localizedLabel, isOn: Binding(get: { t.inPanel }, set: { on in set { if $0.id == t.id { $0.inPanel = on } } })).lineLimit(1)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -497,8 +506,8 @@ struct PanelTopicsList: View {
             .frame(height: min(CGFloat(topics.count) * 25, 320))
             Divider()
             HStack {
-                Button("Select All") { set { $0.inPanel = true } }.pdButton(small: true, tip: "List every topic").disabled(topics.allSatisfy(\.inPanel))
-                Button("Select None") { set { $0.inPanel = false } }.pdButton(small: true, tip: "List no topic").disabled(!topics.contains(where: \.inPanel))
+                Button("Select All") { set { $0.inPanel = true } }.pdButton(small: true, tip: localized("List every topic")).disabled(topics.allSatisfy(\.inPanel))
+                Button("Select None") { set { $0.inPanel = false } }.pdButton(small: true, tip: localized("List no topic")).disabled(!topics.contains(where: \.inPanel))
             }
         }
         .toggleStyle(.checkbox).font(PDType.font(13)).foregroundStyle(Theme.look.ink)

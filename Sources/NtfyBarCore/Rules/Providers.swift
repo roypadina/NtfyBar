@@ -24,6 +24,29 @@ public struct ParamSpec: Codable, Equatable, Sendable {
         self.boolDefault = boolDefault
     }
 
+    public func shownLabel(plugin: Bool) -> String { plugin ? localizedPlugin(label) : label }
+
+    public func shownPlaceholder(plugin: Bool) -> String {
+        guard let placeholder else { return "" }
+        return plugin ? localizedPlugin(placeholder) : placeholder
+    }
+
+    public func shownChoice(_ value: String, plugin: Bool) -> String {
+        if plugin { return localizedPlugin(value) }
+        switch (key, value) {
+        case ("what", "message"): return localized("message") // l10n: Copy action choice for the message body.
+        case ("what", "title"): return localized("title")
+        case ("what", "click"): return localized("click") // l10n: Copy action choice for the click URL.
+        case ("what", "json"): return localized("json")
+        case ("what", "template"): return localized("template")
+        case ("level", "floating"): return localized("floating") // l10n: Popup appears over normal windows.
+        case ("level", "overFullScreen"): return localized("overFullScreen") // l10n: Popup also appears over full-screen apps.
+        case ("position", "topCenter"): return localized("topCenter") // l10n: Popup position.
+        case ("position", "topRight"): return localized("topRight") // l10n: Popup position.
+        default: return value
+        }
+    }
+
     /// A toggle's value as the provider sees it: the param, else this spec's default.
     public func bool(in params: Params) -> Bool { params.bool(key) ?? boolDefault ?? false }
 }
@@ -36,6 +59,9 @@ public struct ProviderDescriptor: Equatable, Sendable, Identifiable {
     public var params: [ParamSpec]
     /// "builtin", or the plugin package id that provides it.
     public var packageId: String?
+
+    public var shownName: String { packageId != nil ? localizedPlugin(name) : name }
+    public var shownDescription: String { packageId != nil ? localizedPlugin(description) : description }
 
     public init(id: String, kind: ProviderKind, name: String, description: String, params: [ParamSpec] = [], packageId: String? = nil) {
         self.id = id

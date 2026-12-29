@@ -13,7 +13,7 @@ import SwiftUI
         target.message = reveal
         if window == nil {
             let w = NSWindow(contentViewController: NSHostingController(rootView: HistoryView(model: model, engine: model.engine)))
-            w.title = "NtfyBar History"
+            w.title = localized("NtfyBar History")
             w.styleMask = [.titled, .closable, .resizable, .miniaturizable]
             w.isReleasedWhenClosed = false
             w.setContentSize(NSSize(width: 640, height: 520))
@@ -44,18 +44,18 @@ struct HistoryView: View {
             HStack(spacing: 10) {
                 Picker("Topic", selection: $topicFilter) {
                     Text("All topics").tag(UUID?.none)
-                    ForEach(engine.config.topics) { t in Text(t.displayLabel).tag(Optional(t.id)) }
+                    ForEach(engine.config.topics) { t in Text(t.localizedLabel).tag(Optional(t.id)) }
                 }
                 .frame(width: 220)
-                TextField("Search titles and messages", text: $search, prompt: example("Search titles and messages")).textFieldStyle(.roundedBorder)
-                Button("Mark All Read") { model.markRead(HistoryFilter()) }.pdButton(tip: "Nothing counts as unread any more").disabled(engine.unreadCount == 0)
-                Button("Clear…") { confirmClear = true }.pdButton(tip: "Delete these messages from this Mac").disabled(messages.isEmpty)
+                TextField("Search titles and messages", text: $search, prompt: example(localized("Search titles and messages"))).textFieldStyle(.roundedBorder)
+                Button("Mark All Read") { model.markRead(HistoryFilter()) }.pdButton(tip: localized("Nothing counts as unread any more")).disabled(engine.unreadCount == 0)
+                Button("Clear…") { confirmClear = true }.pdButton(tip: localized("Delete these messages from this Mac")).disabled(messages.isEmpty)
             }
             .padding(10)
             Divider()
             if messages.isEmpty {
-                EmptyPane(icon: "tray", title: search.isEmpty ? "No messages yet" : "No matches",
-                           text: search.isEmpty ? "Messages from your topics will show up here." : "Try a different search or topic.")
+                EmptyPane(icon: "tray", title: search.isEmpty ? localized("No messages yet") : localized("No matches"),
+                           text: search.isEmpty ? localized("Messages from your topics will show up here.") : localized("Try a different search or topic."))
             } else {
                 ScrollViewReader { proxy in
                 List {
@@ -73,7 +73,7 @@ struct HistoryView: View {
                             .id(m.id)
                     }
                     if messages.count >= limit {
-                        Button("Load More") { limit += 200; reload() }.pdButton(tip: "Show 200 older messages").frame(maxWidth: .infinity)
+                        Button("Load More") { limit += 200; reload() }.pdButton(tip: localized("Show 200 older messages")).frame(maxWidth: .infinity)
                     }
                 }
                 .listStyle(.inset)
@@ -151,8 +151,8 @@ struct HistoryRow: View {
 
     /// The row in one sentence, for VoiceOver.
     var spoken: String {
-        [message.read ? "" : "Unread", "\(PopupContent.priorityInfo(message.priority).word) priority", label, title, message.body, when, message.isCatchUp ? "while away" : "", muted ? "topic muted" : ""]
-            .filter { !$0.isEmpty }.joined(separator: ", ")
+        [message.read ? "" : localized("Unread"), localized("\(PopupContent.priorityInfo(message.priority).word) priority"), label, title, message.body, when, message.isCatchUp ? localized("while away") : "", muted ? localized("topic muted") : ""]
+            .filter { !$0.isEmpty }.joined(separator: localized(", "))
     }
 
     var body: some View {

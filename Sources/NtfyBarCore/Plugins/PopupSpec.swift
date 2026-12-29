@@ -108,7 +108,7 @@ public struct PopupSpec: Equatable, Sendable {
                         defaults: PopupSettings = PopupSettings()) -> PopupContent {
         var buttons = self.buttons.map { PopupContent.Button(id: $0.id, label: $0.label, style: $0.style, action: .plugin($0.id)) }
         let hasDefault = buttons.contains { $0.style == .prominent }
-        buttons.append(PopupContent.Button(id: "dismiss", label: "Dismiss", style: hasDefault ? .default : .prominent, action: .dismiss))
+        buttons.append(PopupContent.Button(id: "dismiss", label: localized("Dismiss"), style: hasDefault ? .default : .prominent, action: .dismiss))
         return PopupContent(key: key, header: "\(label) · \(pluginName)", date: Date(), priority: nil, icon: icon, accent: accent,
                             title: title, blocks: blocks, tags: [], attachment: nil, buttons: buttons, timeoutSec: timeoutSec ?? 0,
                             level: level ?? defaults.level, position: position ?? defaults.position, topicId: topicId, messageId: messageId, copyText: nil)

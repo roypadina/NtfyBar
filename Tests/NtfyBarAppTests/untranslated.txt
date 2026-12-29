@@ -1,0 +1,152 @@
+EmojiData.swift	*
+Entry.swift	*
+HistoryStore.swift	*
+Renderer.swift	*
+AccessoryWindows.swift	keepFront: took activation back from % % ms after showing %
+AccessoryWindows.swift	the update window
+AppModel.swift	Live ntfy subscriptions
+AppModel.swift	absorbed rule
+AttachmentFile.swift	Authorization
+AttachmentFile.swift	attachment download failed: HTTP %
+AttachmentFile.swift	attachment has no http(s) URL
+AttachmentFile.swift	refused to write outside the download folder
+AttachmentFile.swift	text attachment is not UTF-8 text up to 1 MB
+BuiltinProviders.swift	Glass
+BuiltinProviders.swift	a Shortcut name can't start with -
+BuiltinProviders.swift	buttonURL must be an http(s) URL
+BuiltinProviders.swift	invalid regex
+BuiltinProviders.swift	regex took too long on this message (skipped)
+BuiltinProviders.swift	say "$NTFY_TITLE"
+BuiltinProviders.swift	template must produce an http(s) URL
+BuiltinProviders.swift	topicId must be one of your topics, on a server with a valid address and sign-in
+BuiltinProviders.swift	{title}: {message}
+CommandQueue.swift	command queue full for a topic; dropped the oldest waiting command
+CommandQueue.swift	dropped a waiting command that is no longer wanted
+Config.swift	Basic 
+Config.swift	Basso
+Config.swift	Glass
+Config.swift	Mac
+Config.swift	Untitled topic
+ConfigStore.swift	Plugins
+Dispatcher.swift	attachment over 100 MB: not downloaded automatically
+Dispatcher.swift	topic card %: %
+EffectPerformer.swift	no attachment
+EffectPerformer.swift	refused to open a non-http(s) URL
+Engine.swift	 (timed out)
+Engine.swift	1.4 migration not saved, retried next launch: %
+Engine.swift	command exit % stdout: % stderr: %
+Engine.swift	config.json changed on disk; applied
+Engine.swift	could not clear saved commands: %
+Engine.swift	could not restore plugin storage: %
+Engine.swift	could not store a message; it will be fetched again on reconnect
+Engine.swift	publish failed: %
+Engine.swift	publish rate limit hit (%)
+Engine.swift	rules.json changed on disk; applied
+Engine.swift	text attachment download failed; handled as a file
+Engine.swift	unreadable %; keeping the running settings
+FeedbackKit.swift	App
+FeedbackKit.swift	Apple Silicon
+FeedbackKit.swift	Intel
+FeedbackWiring.swift	Topics: % (% on)
+FeedbackWiring.swift	macOS notifications: %
+FeedbackWiring.swift	not asked
+GlobalHotkeys.swift	hotkey registration failed: %
+GuideContent.swift	Basso
+GuideContent.swift	Repeat & Burst
+GuideContent.swift	ui, publish
+GuideWindow.swift	start: quietLaunch=% version=%
+Marketplace.swift	marketplace skipped % invalid entries
+Migration.swift	%: command was never reached; removed
+Migration.swift	%: copyAttachment was never reached; set to false
+Migration.swift	%: copyToClipboard was never reached; set to false
+Migration.swift	%: downloadAttachments was never reached; set to false
+Migration.swift	absorbed rule '%' into %
+Migration.swift	rule '%' kept for % topic(s)
+Notifier.swift	notification authorization: %
+Notifier.swift	notification failed: %
+Notifier.swift	notification permission: %
+NtfyStream.swift	Authorization
+NtfyStream.swift	nothing received for % s; reconnecting
+NtfyStream.swift	server answered with a redirect (HTTP %); not following it
+NtfyStream.swift	server rejected credentials (HTTP %); not reconnecting until settings change, a wake or a network change
+NtfyStream.swift	stopped by the server; retry budget (5 per 10 min) used up, skipping this reconnect
+NtfyStream.swift	stream HTTP %
+NtfyStream.swift	stream ended: %
+PluginRuntime.swift	% timed out (%/3)
+PluginRuntime.swift	% used more than % s of JavaScript time in a minute; disabled until reload
+PluginRuntime.swift	a condition must return true or false
+PluginRuntime.swift	an action must return undefined or {popup: …}
+PluginRuntime.swift	copy needs a string up to 1 MB
+PluginRuntime.swift	could not create a JavaScript context
+PluginRuntime.swift	delay must be 10…259200 seconds
+PluginRuntime.swift	disabled after repeated timeouts (reload plugins to retry)
+PluginRuntime.swift	history needs a topicId here
+PluginRuntime.swift	needs the % permission
+PluginRuntime.swift	no function %
+PluginRuntime.swift	onPopupAction must return undefined, {popup} or {close: true}
+PluginRuntime.swift	openURL is limited to 10 links a minute
+PluginRuntime.swift	openURL only opens http(s) URLs
+PluginRuntime.swift	permission % is not granted
+PluginRuntime.swift	publish needs a message (≤4096 characters)
+PluginRuntime.swift	publish needs the topicId of one of your topics
+PluginRuntime.swift	script failed to load: %
+PluginRuntime.swift	storage full
+PluginRuntime.swift	storage is limited to 1 MB per plugin
+PluginRuntime.swift	storage keys are non-empty strings up to 200 characters
+PluginRuntime.swift	storage values must be JSON
+PluginRuntime.swift	the plugin is not loaded
+PluginRuntime.swift	took longer than 1 s and was stopped
+PluginRuntime.swift	typeof % === 'function'
+PluginRuntime.swift	unknown error
+PluginRuntime.swift	unknown topicId
+PluginRuntime.swift	wrong return type: %
+PopupContent.swift	Default
+PopupSpec.swift	accent must be info, success, warning or critical
+PopupSpec.swift	at most % buttons
+PopupSpec.swift	badge must be a string ≤40
+PopupSpec.swift	blocks must be an array of ≤%
+PopupSpec.swift	buttons need an id ([A-Za-z0-9_-]) and a label ≤40
+PopupSpec.swift	duplicate button id %
+PopupSpec.swift	each block must be an object
+PopupSpec.swift	icon must be an SF Symbol name
+PopupSpec.swift	invalid popup: %
+PopupSpec.swift	kv must be an array of ≤% rows
+PopupSpec.swift	kv rows must be [key, value] strings
+PopupSpec.swift	level must be floating or overFullScreen
+PopupSpec.swift	popup must be an object
+PopupSpec.swift	position must be topCenter or topRight
+PopupSpec.swift	progress must be 0…1
+PopupSpec.swift	state larger than 64 KB
+PopupSpec.swift	style must be default, prominent or destructive
+PopupSpec.swift	text must be a string ≤%
+PopupSpec.swift	timeoutSec must be 0…600
+PopupSpec.swift	title must be a non-empty string ≤200
+Providers.swift	% is required
+Providers.swift	bad parameters: %
+Providers.swift	unknown provider %
+Publisher.swift	Authorization
+Publisher.swift	Copy
+Rule.swift	New rule
+Rule.swift	Untitled rule
+RuleEngine.swift	rule "%" action %: %
+RuleEngine.swift	rule "%" condition %: %
+RulesTab.swift	New rule
+StreamEvent.swift	dropped an over-long stream line
+StreamEvent.swift	malformed stream line (% bytes)
+TopicsTab.swift	Basso
+TopicsTab.swift	Blow
+TopicsTab.swift	Bottle
+TopicsTab.swift	Frog
+TopicsTab.swift	Funk
+TopicsTab.swift	Glass
+TopicsTab.swift	Hero
+TopicsTab.swift	Morse
+TopicsTab.swift	NtfyBar test
+TopicsTab.swift	Ping
+TopicsTab.swift	Pop
+TopicsTab.swift	Purr
+TopicsTab.swift	Sosumi
+TopicsTab.swift	Submarine
+TopicsTab.swift	Test message from NtfyBar Settings.
+TopicsTab.swift	Tink
+TopicsTab.swift	say "$NTFY_TITLE"

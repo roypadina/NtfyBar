@@ -25,7 +25,7 @@ final class AppModel {
             self.init(engine: try Engine(bundledPlugins: Bundle.main.resourceURL?.appendingPathComponent("BundledPlugins"), appVersion: version))
         } catch {
             let alert = NSAlert()
-            alert.messageText = "NtfyBar can't open its data folder"
+            alert.messageText = localized("NtfyBar can't open its data folder")
             alert.informativeText = error.localizedDescription
             alert.runModal()
             exit(1)
@@ -42,11 +42,7 @@ final class AppModel {
         guard !started else { return }
         started = true
         notifier.setUp(model: self)
-        if !engine.migrationNotes.isEmpty {
-            let n = engine.migrationNotes.filter { $0.hasPrefix("absorbed rule") }.count  // one such note per absorbed rule
-            notifier.post(NotificationText(title: "NtfyBar 1.4: \(n) rule\(n == 1 ? "" : "s") became topic plans",
-                                           body: "Backups: config.pre-1.4.json, rules.pre-1.4.json"), category: nil)
-        }
+        if let note = Self.migrationNotice(engine.migrationNotes) { notifier.post(note, category: nil) }
         if let note = newHistoryNote { notifier.post(note, category: nil) }
         engine.onEffects = { [weak self] in self?.performer.perform($0) }
         engine.onCopy = { [weak self] in self?.performer.copy($0) }
@@ -66,11 +62,18 @@ final class AppModel {
         }
     }
 
+    static func migrationNotice(_ notes: [String]) -> NotificationText? {
+        guard !notes.isEmpty else { return nil }
+        let n = notes.filter { $0.hasPrefix("absorbed rule") }.count  // one such note per absorbed rule
+        return NotificationText(title: n == 1 ? localized("NtfyBar 1.4: 1 rule became topic plans") : localized("NtfyBar 1.4: \(n) rules became topic plans"),
+                                body: localized("Backups: config.pre-1.4.json, rules.pre-1.4.json"))
+    }
+
     /// This run started a new history. The History window says it too: notifications may be off.
     var newHistoryNote: NotificationText? {
         engine.damagedHistory.map {
-            NotificationText(title: "NtfyBar started a new message history",
-                             body: "The old file is damaged. It is kept as \($0.lastPathComponent) in NtfyBar's folder.")
+            NotificationText(title: localized("NtfyBar started a new message history"),
+                             body: localized("The old file is damaged. It is kept as \($0.lastPathComponent) in NtfyBar's folder."))
         }
     }
 
@@ -116,8 +119,8 @@ final class AppModel {
         UsageData.count("hotkeys")
         if slot.action == .sendClipboard { return sendClipboard(to: topic) }
         let latest = engine.history.recent(topicId: topic.id, limit: 1).first
-        if slot.action == .copyLatest { return finish(HotkeyAction.copyOutcome(latest, label: topic.displayLabel)) }
-        guard let m = latest else { return finish(HotkeyAction.copyOutcome(nil, label: topic.displayLabel)) }  // "No messages yet"
+        if slot.action == .copyLatest { return finish(HotkeyAction.copyOutcome(latest, label: topic.localizedLabel)) }
+        guard let m = latest else { return finish(HotkeyAction.copyOutcome(nil, label: topic.localizedLabel)) }  // "No messages yet"
         guard runningLatest.insert(topic.id).inserted else { return }  // still running from the last press
         let settings = CommandSettings(command: topic.runLatestCommand ?? "", timeoutSec: 60)
         engine.performPending { [self] in
@@ -133,7 +136,7 @@ final class AppModel {
     }
 
     func label(for topicId: UUID) -> String {
-        engine.config.topic(topicId)?.displayLabel ?? "Removed topic"
+        engine.config.topic(topicId)?.localizedLabel ?? localized("Removed topic")
     }
 
     /// "label · title" for menus; never the raw topic.
@@ -198,7 +201,7 @@ final class AppModel {
     func sendClipboard(to topic: TopicConfig) {
         let items = Self.clipboardItems()
         guard !items.isEmpty else {
-            notifier.post(NotificationText(title: "Couldn't send: the clipboard is empty", body: ""), category: nil)
+            notifier.post(NotificationText(title: localized("Couldn't send: the clipboard is empty"), body: ""), category: nil)
             return
         }
         engine.performPending { [self] in
@@ -215,11 +218,18 @@ final class AppModel {
         do {
             let sent = try await engine.send(items, topicId: topicId, title: title, tags: tags, priority: priority, onSent: onSent)
             let files = items.filter { if case .text = $0 { false } else { true } }.count
-            result = (true, "Sent to “\(label(for: topicId))”" + (files == 0 ? "" : " · \(files) file\(files == 1 ? "" : "s")"), sent)
+            let label = label(for: topicId)
+            let text = switch files {
+            case 0: localized("Sent to “\(label)”")
+            case 1: localized("Sent to “\(label)” · 1 file")
+            default: localized("Sent to “\(label)” · \(files) files")
+            }
+            result = (true, text, sent)
         } catch PublishError.partial(let sent, let total, let cause) {
-            result = (false, "Sent \(sent) of \(total) messages before the send failed (\(cause.reason)).", sent)
+            result = (false, localized("Sent \(sent) of \(total) messages before the send failed (\(cause.reason))."), sent)
         } catch {
-            result = (false, "Couldn't send: " + ((error as? PublishError)?.reason ?? error.localizedDescription), 0)
+            let publishError = error as? PublishError
+            result = (false, localized("Couldn't send: \(publishError?.reason ?? error.localizedDescription)"), 0)
         }
         if result.ok { UsageData.count("published") }
         if isTestMode { print("publish \(result.text)"); fflush(stdout) }
@@ -343,15 +353,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func ensureEditMenu() {
         let main = NSApp.mainMenu ?? NSMenu()
         guard !main.items.contains(where: { $0.submenu?.items.contains { $0.action == #selector(NSText.paste(_:)) } == true }) else { return }
-        let edit = NSMenu(title: "Edit")
-        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
-        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        let edit = NSMenu(title: localized("Edit"))
+        edit.addItem(withTitle: localized("Undo"), action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: localized("Redo"), action: Selector(("redo:")), keyEquivalent: "Z")
         edit.addItem(.separator())
-        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        let item = NSMenuItem(title: "Edit", action: nil, keyEquivalent: "")
+        edit.addItem(withTitle: localized("Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: localized("Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: localized("Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: localized("Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let item = NSMenuItem(title: localized("Edit"), action: nil, keyEquivalent: "")
         item.submenu = edit
         main.addItem(item)
         NSApp.mainMenu = main

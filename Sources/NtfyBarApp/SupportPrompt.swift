@@ -240,9 +240,12 @@ enum SupportPanel {
             }
             if panel === p { interrupt() }
         }
-        AccessibilityNotification.Announcement(
-            "NtfyBar: \(delivered.formatted()) notifications delivered to your Mac\(SupportPromptView.sinceText(since).map { " since \($0)" } ?? ""). Tip a coffee on Ko-fi? Options are in the NtfyBar menu."
-        ).post()
+        let announcement = if let date = SupportPromptView.sinceText(since) {
+            String(localized: "NtfyBar: \(delivered) notifications delivered to your Mac since \(date). Tip a coffee on Ko-fi? Options are in the NtfyBar menu.")
+        } else {
+            String(localized: "NtfyBar: \(delivered) notifications delivered to your Mac. Tip a coffee on Ko-fi? Options are in the NtfyBar menu.")
+        }
+        AccessibilityNotification.Announcement(announcement).post()
     }
 
     /// One answer per card (button or menu). Records it; the caller animates and closes.
@@ -335,8 +338,10 @@ struct SupportPromptView: View {
     private static let width: CGFloat = 340
     private static let radius: CGFloat = 18
     private var title: String {
-        let since = Self.sinceText(self.since).map { " since \($0)" } ?? ""
-        return "\(delivered.formatted()) notifications\(since).\nStraight to your Mac. 🎯"
+        if let date = Self.sinceText(since) {
+            return String(localized: "\(delivered) notifications since \(date).\nStraight to your Mac. 🎯")
+        }
+        return String(localized: "\(delivered) notifications.\nStraight to your Mac. 🎯")
     }  // 2 even lines; one line wraps the 🎯 alone
 
     var body: some View {
@@ -393,9 +398,9 @@ struct SupportPromptView: View {
             Text(Date().formatted(date: .abbreviated, time: .omitted))
                 .font(.system(size: 10, design: .monospaced)).foregroundStyle(faded)
                 .padding(.bottom, 6)
-            if delivered > 0 { row("Notifications delivered", delivered.formatted()) }  // 0 only in the ⌥ preview
-            if actions > 0 { row("Actions taken", actions.formatted()) }
-            row("Price paid", "$0.00")
+            if delivered > 0 { row(String(localized: "Notifications delivered"), delivered.formatted()) }  // 0 only in the ⌥ preview
+            if actions > 0 { row(String(localized: "Actions taken"), actions.formatted()) }
+            row(String(localized: "Price paid"), String(localized: "$0.00"))
             Divider().overlay(faded.opacity(0.5)).padding(.vertical, 3)
             HStack { Text("TIP?"); Spacer(); Text("☕ optional") }
                 .font(.system(size: 11.5, weight: .bold, design: .monospaced))

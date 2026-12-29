@@ -79,21 +79,40 @@ enum UsageSettings {
     }
 }
 
+enum FeedbackDiagnostics {
+    static func lines(authorization: UNAuthorizationStatus, topics: Int, enabled: Int, paused: Bool, preview: Bool) -> [String] {
+        let allowed = authorization == .authorized || authorization == .provisional
+        if preview {
+            let notifications = authorization == .notDetermined ? localized("macOS notifications: not asked")
+                : allowed ? localized("macOS notifications: allowed") : localized("macOS notifications: denied")
+            return [notifications, localized("Topics: \(topics) (\(enabled) on)"),
+                    paused ? localized("Paused: yes") : localized("Paused: no")]
+        }
+        return ["macOS notifications: \(authorization == .notDetermined ? "not asked" : allowed ? "allowed" : "denied")",
+                "Topics: \(topics) (\(enabled) on)", "Paused: \(paused ? "yes" : "no")"]
+    }
+}
+
 @MainActor
 extension AppModel {
+    var feedbackApp: FeedbackApp {
+        let diagnostics = { [engine, notifier] (preview: Bool) in
+            FeedbackDiagnostics.lines(authorization: notifier.authorization, topics: engine.config.topics.count,
+                                      enabled: engine.config.topics.filter(\.enabled).count,
+                                      paused: engine.config.isPaused(at: Date()), preview: preview)
+        }
+        return FeedbackApp(
+            name: "NtfyBar", slug: "ntfybar", repo: "roypadina/NtfyBar",
+            diagnostics: { diagnostics(false) },
+            present: { AccessoryWindows.shared.show($0) },
+            supporterNote: localized("Tipped on Ko-fi? Add your Ko-fi name and your request goes to the front of my queue."),
+            onBugSent: { [support] in support.recordBugSent() },
+            previewDiagnostics: { diagnostics(true) })
+    }
+
     /// Called from `start()`: menu items and the card use `FeedbackWindow.app`; the usage report goes out at most once a day.
     func startFeedback() {
-        FeedbackWindow.app = FeedbackApp(
-            name: "NtfyBar", slug: "ntfybar", repo: "roypadina/NtfyBar",
-            diagnostics: { [engine, notifier] in
-                let allowed = notifier.authorization == .authorized || notifier.authorization == .provisional
-                return ["macOS notifications: \(notifier.authorization == .notDetermined ? "not asked" : allowed ? "allowed" : "denied")",
-                        "Topics: \(engine.config.topics.count) (\(engine.config.topics.filter(\.enabled).count) on)",
-                        "Paused: \(engine.config.isPaused(at: Date()) ? "yes" : "no")"]
-            },
-            present: { AccessoryWindows.shared.show($0) },
-            supporterNote: "Tipped on Ko-fi? Add your Ko-fi name and your request goes to the front of my queue.",
-            onBugSent: { [support] in support.recordBugSent() })
+        FeedbackWindow.app = feedbackApp
         UsageData.slug = "ntfybar"
         UsageData.endpoint = { FeedbackWindow.app.endpoint }
         if isTestMode { UsageData.blocked = true }

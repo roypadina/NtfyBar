@@ -67,7 +67,7 @@ final class RecentList {
     }
 
     /// "Mark All Read", or with a filter on how many that is.
-    var markTitle: String { filter == HistoryFilter() ? "Mark All Read" : "Mark \(unread) Read" }
+    var markTitle: String { filter == HistoryFilter() ? localized("Mark All Read") : localized("Mark \(unread) Read") }
 
     /// One day of what the filter shows.
     func markDay(_ start: Date, calendar: Calendar = .current) {
@@ -119,12 +119,19 @@ final class RecentList {
     }
 
     /// The messages by day, newest first.
-    static func days(_ messages: [Message], now: Date = Date(), calendar: Calendar = .current) -> [(title: String, start: Date, messages: [Message])] {
-        var out: [(title: String, start: Date, messages: [Message])] = []
+    struct Day: Identifiable {
+        let title: String
+        let start: Date
+        var messages: [Message]
+        var id: Date { start }
+    }
+
+    static func days(_ messages: [Message], now: Date = Date(), calendar: Calendar = .current) -> [Day] {
+        var out: [Day] = []
         var day: Date?
         for m in messages {
             let start = calendar.startOfDay(for: m.date)
-            if start != day { out.append((title(start, now: now, calendar: calendar), start, [])); day = start }
+            if start != day { out.append(Day(title: title(start, now: now, calendar: calendar), start: start, messages: [])); day = start }
             out[out.count - 1].messages.append(m)
         }
         return out
@@ -132,15 +139,24 @@ final class RecentList {
 
     private static func title(_ day: Date, now: Date, calendar: Calendar) -> String {
         let today = calendar.startOfDay(for: now)
-        if day == today { return "Today" }
-        if day == calendar.date(byAdding: .day, value: -1, to: today) { return "Yesterday" }
+        if day == today { return localized("Today") }
+        if day == calendar.date(byAdding: .day, value: -1, to: today) { return localized("Yesterday") }
         let sameYear = calendar.isDate(day, equalTo: now, toGranularity: .year)
         return day.formatted(sameYear ? .dateTime.weekday(.wide).day().month(.wide) : .dateTime.day().month(.wide).year())
     }
 
     /// "unread messages from Home server with “disk”": what an empty list, and Mark All Read, are about.
     static func words(_ filter: HistoryFilter, topic: String?) -> String {
-        ((filter.unreadOnly ? "unread messages" : "messages") + (topic.map { " from \($0)" } ?? "") + (filter.text.isEmpty ? "" : " with “\(filter.text)”"))
+        switch (filter.unreadOnly, topic, filter.text.isEmpty) {
+        case (false, nil, true): localized("messages")
+        case (false, nil, false): localized("messages with “\(filter.text)”")
+        case (false, let topic?, true): localized("messages from \(topic)")
+        case (false, let topic?, false): localized("messages from \(topic) with “\(filter.text)”")
+        case (true, nil, true): localized("unread messages")
+        case (true, nil, false): localized("unread messages with “\(filter.text)”")
+        case (true, let topic?, true): localized("unread messages from \(topic)")
+        case (true, let topic?, false): localized("unread messages from \(topic) with “\(filter.text)”")
+        }
     }
 }
 
@@ -197,18 +213,18 @@ struct RecentPanelView: View {
     private var header: some View {
         let unread = engine.panelUnread
         func count(_ priorities: ClosedRange<Int>) -> Int { unread.filter { priorities.contains($0.priority) }.reduce(0) { $0 + $1.count } }
-        let counts = [PDCount(.fix, count(5...5), words: "urgent"), PDCount(.turn, count(4...4), words: "high"), PDCount(.news, count(0...3), words: "other")]
+        let counts = [PDCount(.fix, count(5...5), words: localized("urgent")), PDCount(.turn, count(4...4), words: localized("high")), PDCount(.news, count(0...3), words: localized("other"))]
         let all = unread.reduce(0) { $0 + $1.count }
-        return PDHeader(all > 0 ? "\(all) unread message\(all == 1 ? "" : "s")" : engine.recent.isEmpty ? "No messages yet" : "All read",
+        return PDHeader(all > 0 ? (all == 1 ? localized("1 unread message") : localized("\(all) unread messages")) : engine.recent.isEmpty ? localized("No messages yet") : localized("All read"),
                         counts: counts, tip: counts.filter { $0.count > 0 }.map { "\($0.count) \($0.words)" }.joined(separator: " · "),
-                        status: PDStatus(status.problem == .settings ? "Not connected" : status.text, problem: status.problem != nil, tip: "Reconnect now (⌘R)"),
+                        status: PDStatus(status.problem == .settings ? localized("Not connected") : status.text, problem: status.problem != nil, tip: localized("Reconnect now (⌘R)")),
                         scroll: scroll, refresh: { engine.reconnectAll() }) {
             Text(verbatim: "NtfyBar").font(PDType.heading).foregroundStyle(theme.accent)
         } more: {
             PDMenuButton { StatusItem.makeMenu(list.model) } label: {
                 Image(systemName: "ellipsis.circle").font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.accent).accessibilityLabel("More")
             }
-            .pdTip("More: Pause Notifications, Settings, Quit")
+            .pdTip(localized("More: Pause Notifications, Settings, Quit"))
         }
     }
 
@@ -217,30 +233,30 @@ struct RecentPanelView: View {
     private var bar: some View {
         VStack(alignment: .leading, spacing: 7) {
             if let paused = StatusSummary.paused(config: engine.config, now: Date()) {
-                PDBanner("\(paused). Messages still come in here.", symbol: "bell.slash.fill", role: .waiting) {
-                    Button("Resume") { list.model.pause(until: nil) }.pdButton(tip: "Show notifications and popups again")
+                PDBanner(localized("\(paused). Messages still come in here."), symbol: "bell.slash.fill", role: .waiting) {
+                    Button("Resume") { list.model.pause(until: nil) }.pdButton(tip: localized("Show notifications and popups again"))
                 }
             }
             switch status.problem {
             case .settings:
                 PDBanner(status.text) {
-                    Button("Open Settings") { SettingsWindow.show(.servers) }.pdButton(tip: "Settings › Servers")
+                    Button("Open Settings") { SettingsWindow.show(.servers) }.pdButton(tip: localized("Settings › Servers"))
                 }
             case .reconnecting:
-                PDBanner("Connection lost. New messages come in once it is back.", symbol: "wifi.slash") {
-                    Button("Try Now") { engine.reconnectAll() }.pdButton(tip: "Reconnect now (⌘R)")
+                PDBanner(localized("Connection lost. New messages come in once it is back."), symbol: "wifi.slash") {
+                    Button("Try Now") { engine.reconnectAll() }.pdButton(tip: localized("Reconnect now (⌘R)"))
                 }
             case nil: EmptyView()
             }
             if let topic = mutedTopic, let until = topic.mutedUntil {
-                PDBanner("\(topic.displayLabel) is muted \(MuteTime.words(until, now: Date())).", symbol: "bell.slash.fill", role: .waiting) {
-                    Button("Unmute") { engine.mute(topic.id, until: nil) }.pdButton(tip: "Alerts and sounds for this topic again")
+                PDBanner(localized("\(topic.localizedLabel) is muted \(MuteTime.words(until, now: Date()))."), symbol: "bell.slash.fill", role: .waiting) {
+                    Button("Unmute") { engine.mute(topic.id, until: nil) }.pdButton(tip: localized("Alerts and sounds for this topic again"))
                 }
             }
             HStack(spacing: PDSpace.gap) {
             HStack(spacing: PDSpace.gap) {
                 Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.secondaryInk).accessibilityHidden(true)
-                TextField("Search titles and messages", text: $list.filter.text, prompt: example("Search titles and messages")).textFieldStyle(.plain).font(PDType.font(13)).focused($focus, equals: .search)
+                TextField("Search titles and messages", text: $list.filter.text, prompt: example(localized("Search titles and messages"))).textFieldStyle(.plain).font(PDType.font(13)).focused($focus, equals: .search)
                     .onKeyPress(keys: [.downArrow, .return]) { _ in
                         focus = .list
                         list.move(0)
@@ -248,7 +264,7 @@ struct RecentPanelView: View {
                     }
                 if !list.filter.text.isEmpty {
                     Button { list.filter.text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(theme.secondaryInk) }
-                        .buttonStyle(.plain).pdTip("Clear the search").accessibilityLabel("Clear the search")
+                        .buttonStyle(.plain).pdTip(localized("Clear the search")).accessibilityLabel("Clear the search")
                 }
             }
             .padding(.horizontal, 9).frame(height: 28)
@@ -261,11 +277,11 @@ struct RecentPanelView: View {
             }
             HStack(spacing: PDSpace.gap) {
                 let shown = engine.panelUnread.filter { list.filter.topicId == nil || $0.topicId == list.filter.topicId }.reduce(0) { $0 + $1.count }
-                chip("All", chosen: !list.filter.unreadOnly, tip: "Show read and unread messages") { list.filter.unreadOnly = false }
-                chip("Unread", count: shown, chosen: list.filter.unreadOnly, tip: "Show unread messages only") { list.filter.unreadOnly = true }
+                chip(localized("All"), chosen: !list.filter.unreadOnly, tip: localized("Show read and unread messages")) { list.filter.unreadOnly = false }
+                chip(localized("Unread"), count: shown, chosen: list.filter.unreadOnly, tip: localized("Show unread messages only")) { list.filter.unreadOnly = true }
                 Spacer(minLength: 4)
-                PDMenuButton(menu: topicMenu) { PDChip(Self.short(topicName ?? "All Topics"), chosen: topicName != nil, chevron: true) }
-                    .pdTip("Show one topic, or all").accessibilityLabel("Topic").accessibilityValue(topicName ?? "All Topics")
+                PDMenuButton(menu: topicMenu) { PDChip(topicName.map(Self.short) ?? localized("All Topics"), chosen: topicName != nil, chevron: true) }
+                    .pdTip(localized("Show one topic, or all")).accessibilityLabel("Topic").accessibilityValue(topicName ?? localized("All Topics"))
             }
         }
         .padding(.horizontal, PDSpace.edge).padding(.vertical, 9)
@@ -276,7 +292,9 @@ struct RecentPanelView: View {
     }
 
     private var markTip: String {
-        list.filter == HistoryFilter() ? "Mark every message here read" : "Mark all \(RecentList.words(HistoryFilter(topicId: list.filter.topicId, unreadOnly: true, text: list.filter.text), topic: topicName)) read"
+        if list.filter == HistoryFilter() { return localized("Mark every message here read") }
+        let words = RecentList.words(HistoryFilter(topicId: list.filter.topicId, unreadOnly: true, text: list.filter.text), topic: topicName)
+        return localized("Mark all \(words) read")
     }
 
     private func chip(_ title: String, count: Int? = nil, chosen: Bool, tip: String, choose: @escaping () -> Void) -> some View {
@@ -295,13 +313,13 @@ struct RecentPanelView: View {
             if unread > 0 { item.badge = NSMenuItemBadge(count: unread) }
             menu.addItem(item)
         }
-        add("All Topics", nil, unread: engine.panelUnread.reduce(0) { $0 + $1.count })
+        add(localized("All Topics"), nil, unread: engine.panelUnread.reduce(0) { $0 + $1.count })
         menu.addItem(.separator())
         for topic in engine.config.topics where topic.inPanel {
-            add(topic.displayLabel, topic.id, unread: engine.unread.filter { $0.topicId == topic.id }.reduce(0) { $0 + $1.count })
+            add(topic.localizedLabel, topic.id, unread: engine.unread.filter { $0.topicId == topic.id }.reduce(0) { $0 + $1.count })
         }
         menu.addItem(.separator())
-        menu.addItem(ClosureMenuItem(title: "Choose Topics…") { SettingsWindow.show(.general) })
+        menu.addItem(ClosureMenuItem(title: localized("Choose Topics…")) { SettingsWindow.show(.general) })
         return menu
     }
 
@@ -312,13 +330,13 @@ struct RecentPanelView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: PDSpace.gap) {
                     if list.messages.isEmpty { empty }
-                    ForEach(RecentList.days(list.messages), id: \.title) { day in
+                    ForEach(RecentList.days(list.messages)) { day in
                         HStack {
                             PDHeading(day.title)
                             Spacer()
                             if day.messages.contains(where: { !$0.read }) {
                                 Button("Mark Read") { list.markDay(day.start) }.buttonStyle(.plain).font(PDType.meta).foregroundStyle(theme.secondaryInk)
-                                    .padding(.top, 8).padding(.trailing, 4).pdTip("Mark what is listed under \(day.title) read")
+                                    .padding(.top, 8).padding(.trailing, 4).pdTip(localized("Mark what is listed under \(day.title) read"))
                                     .accessibilityLabel("Mark Read: \(day.title)")
                             }
                         }
@@ -378,19 +396,20 @@ struct RecentPanelView: View {
 
     @ViewBuilder private var empty: some View {
         if list.filter != HistoryFilter() {
-            PDEmpty("Nothing to show", text: "The filter shows only \(RecentList.words(list.filter, topic: topicName)).", icon: "line.3.horizontal.decrease", role: .quiet) {
-                Button("Show All Messages") { list.filter = HistoryFilter() }.pdButton(.filled, tip: "Clear the filter and the search")
+            let words = RecentList.words(list.filter, topic: topicName)
+            PDEmpty(localized("Nothing to show"), text: localized("The filter shows only \(words)."), icon: "line.3.horizontal.decrease", role: .quiet) {
+                Button("Show All Messages") { list.filter = HistoryFilter() }.pdButton(.filled, tip: localized("Clear the filter and the search"))
             }
         } else if !engine.config.topics.isEmpty, engine.config.topics.allSatisfy({ !$0.inPanel }) {
-            PDEmpty("No topics in the panel", text: "Settings › General leaves every topic out of it.", icon: "line.3.horizontal.decrease", role: .quiet) {
-                Button("Choose Topics") { SettingsWindow.show(.general) }.pdButton(.filled, tip: "Settings › General")
+            PDEmpty(localized("No topics in the panel"), text: localized("Settings › General leaves every topic out of it."), icon: "line.3.horizontal.decrease", role: .quiet) {
+                Button("Choose Topics") { SettingsWindow.show(.general) }.pdButton(.filled, tip: localized("Settings › General"))
             }
         } else if engine.config.topics.isEmpty {
-            PDEmpty("No topics yet", text: "Add the ntfy topics you want to follow.", icon: "bell.badge", role: .news) {
-                Button("Add a Topic") { SettingsWindow.show(.topics) }.pdButton(.filled, tip: "Settings › Topics")
+            PDEmpty(localized("No topics yet"), text: localized("Add the ntfy topics you want to follow."), icon: "bell.badge", role: .news) {
+                Button("Add a Topic") { SettingsWindow.show(.topics) }.pdButton(.filled, tip: localized("Settings › Topics"))
             }
         } else {
-            PDEmpty("No messages yet", text: "Messages from your topics will show up here.", icon: "tray", role: .news)
+            PDEmpty(localized("No messages yet"), text: localized("Messages from your topics will show up here."), icon: "tray", role: .news)
         }
     }
 
@@ -402,9 +421,9 @@ struct RecentPanelView: View {
 
     private var ways: some View {
         HStack(spacing: PDSpace.gap) {
-            Button("History") { HistoryWindow.show(model: list.model) }.pdButton(tip: "Open the window with every message")
-            Button("Publish") { PublishWindow.show(model: list.model) }.pdButton(tip: "Send a message to a topic")
-            Button("Settings") { SettingsWindow.show() }.pdButton(tip: "Open Settings (⌘,)").keyboardShortcut(",")
+            Button("History") { HistoryWindow.show(model: list.model) }.pdButton(tip: localized("Open the window with every message"))
+            Button("Publish") { PublishWindow.show(model: list.model) }.pdButton(tip: localized("Send a message to a topic"))
+            Button("Settings") { SettingsWindow.show() }.pdButton(tip: localized("Open Settings (⌘,)")).keyboardShortcut(",")
             Spacer(minLength: 4)
         }
         .padding(.horizontal, PDSpace.edge).padding(.vertical, 9)
@@ -425,7 +444,7 @@ struct RecentRow: View {
     let toggle: () -> Void
 
     /// Also there when the topic's popups have no Copy button.
-    static func copyButton(_ m: Message) -> PopupContent.Button { PopupContent.Button(id: "copy", label: "Copy", action: .copy(AppModel.copyText(m))) }
+    static func copyButton(_ m: Message) -> PopupContent.Button { PopupContent.Button(id: "copy", label: localized("Copy"), action: .copy(AppModel.copyText(m))) }
 
     var body: some View {
         let popup = PopupView(state: state, perform: perform)
@@ -457,15 +476,15 @@ struct RecentRow: View {
                     .pdButton(.tinted, small: true, tip: main.help).accessibilityLabel(main.accessibilityLabel ?? main.label)
                 }
                 Button(state.flashed == "copy" ? "Copied ✓" : "Copy") { perform(Self.copyButton(message), state) }
-                    .pdButton(main == nil ? .tinted : .quiet, small: true, tip: "Copy the message (C)").fixedSize()
+                    .pdButton(main == nil ? .tinted : .quiet, small: true, tip: localized("Copy the message (C)")).fixedSize()
             }
             Button(message.read ? "Mark Unread" : "Mark Read") { setRead(!message.read) }
-                .pdButton(small: true, tip: message.read ? "Count it as unread again (R)" : "Mark this message read (R)").fixedSize()
+                .pdButton(small: true, tip: message.read ? localized("Count it as unread again (R)") : localized("Mark this message read (R)")).fixedSize()
             Spacer(minLength: 0)
             PDMenuButton(menu: menu) {
                 Image(systemName: "ellipsis").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.look.ink).frame(width: 26, height: 22).contentShape(Rectangle())
             }
-            .pdTip("More: mute, delete, open in History").accessibilityLabel("More")
+            .pdTip(localized("More: mute, delete, open in History")).accessibilityLabel("More")
         }
     }
 }

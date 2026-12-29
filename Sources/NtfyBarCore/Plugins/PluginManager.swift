@@ -103,7 +103,7 @@ public final class PluginManager {
             var pkg = load(folder, source: source, config: config)
             if pkg.state != .invalid, seen.contains(pkg.id) {
                 pkg.state = .invalid
-                pkg.errors.append("another package with the id \(pkg.id) is already loaded")
+                pkg.errors.append(localized("another package with the id \(pkg.id) is already loaded"))
             }
             if pkg.state != .invalid { seen.insert(pkg.id) }
             found.append(pkg)
@@ -149,14 +149,14 @@ public final class PluginManager {
         let manifestURL = folder.appendingPathComponent("plugin.json")
         guard let size = Self.fileSize(manifestURL), size <= PluginManifest.maxFileBytes,
               let data = try? Data(contentsOf: manifestURL) else {
-            pkg.errors = ["plugin.json is missing or too large"]
+            pkg.errors = [localized("plugin.json is missing or too large")]
             return pkg
         }
         let manifest: PluginManifest
         do {
             manifest = try JSONDecoder().decode(PluginManifest.self, from: data)
         } catch {
-            pkg.errors = ["plugin.json is not valid: \(error.localizedDescription)"]
+            pkg.errors = [localized("plugin.json is not valid: \(error.localizedDescription)")]
             return pkg
         }
         pkg.id = manifest.id
@@ -177,7 +177,7 @@ public final class PluginManager {
         // NtfyBar's own name and id space only from verified sources (no look-alike plugins).
         if !pkg.verified, PluginManifest.isOfficialId(manifest.id) || (manifest.author?.name ?? "").localizedCaseInsensitiveContains("ntfybar")
             || manifest.name.localizedCaseInsensitiveContains("ntfybar") {
-            pkg.errors = ["the NtfyBar name and com.ntfybar namespace are reserved for official plugins"]
+            pkg.errors = [localized("the NtfyBar name and com.ntfybar namespace are reserved for official plugins")]
             return pkg
         }
         if config.plugins.disabledIds.contains(manifest.id) {
@@ -192,9 +192,9 @@ public final class PluginManager {
 
     /// Builds the JS context with exactly the granted permissions and registers valid providers.
     private func activate(_ manifest: PluginManifest, folder: URL, source: Source, config: Config, packageIds: Set<String>) -> [String] {
-        guard let host else { return ["no plugin host"] }
+        guard let host else { return [localized("no plugin host")] }
         guard let script = try? String(contentsOf: folder.appendingPathComponent(manifest.entry), encoding: .utf8) else {
-            return ["cannot read \(manifest.entry)"]
+            return [localized("cannot read \(manifest.entry)")]
         }
         let runtime: PluginRuntime
         do {
@@ -202,6 +202,9 @@ public final class PluginManager {
                                         granted: Self.effectivePermissions(manifest, source: source, config: config), host: host)
         } catch {
             Log.plugins.error("\(manifest.id, privacy: .public): \(String(describing: error), privacy: .public)")
+            if case let PluginError.compileFailed(reason) = error {
+                return [localized("script failed to load: \(reason)")]
+            }
             return [String(describing: error)]
         }
         runtimes[manifest.id] = runtime
@@ -210,16 +213,16 @@ public final class PluginManager {
         for p in manifest.providers {
             var problems = manifest.providerErrors(p)
             if let owner = nestedPackages.first(where: { p.id == $0 || p.id.hasPrefix($0 + ".") }) {
-                problems.append("id belongs to package \(owner)")
+                problems.append(localized("id belongs to package \(owner)"))
             }
-            if problems.isEmpty, !runtime.hasFunction(p.function) { problems.append("function \(p.function) is not defined") }
+            if problems.isEmpty, !runtime.hasFunction(p.function) { problems.append(localized("function \(p.function) is not defined")) }
             guard problems.isEmpty else {
-                errors.append("provider \(p.id) skipped: " + problems.joined(separator: "; "))
+                errors.append(localized("provider \(p.id) skipped: \(problems.joined(separator: localized("; ")))"))
                 continue
             }
             let d = ProviderDescriptor(id: p.id, kind: p.kind == "condition" ? .condition : .action, name: p.name,
                                        description: p.description, params: p.params ?? [], packageId: manifest.id)
-            let function = p.function, name = manifest.name, pluginId = manifest.id
+            let function = p.function, name = localizedPlugin(manifest.name), pluginId = manifest.id
             let keys = Set(d.params.map(\.key))
             if d.kind == .condition {
                 registry.register(d) { [weak runtime] ctx, params in
@@ -232,7 +235,7 @@ public final class PluginManager {
                     guard let spec = try runtime.action(function, ctx: ctx, params: params.filter { keys.contains($0.key) }) else { return ActionOutput() }
                     return ActionOutput([.pluginPopup(PluginPopupRequest(pluginId: pluginId, source: source.key, pluginName: name, spec: spec,
                                                                          topicId: ctx.topic.id, messageId: ctx.message.ntfy.id,
-                                                                         label: ctx.label, defaults: ctx.topic.popup.settings(timeoutSec: 0)))])
+                                                                         label: ctx.topic.localizedLabel, defaults: ctx.topic.popup.settings(timeoutSec: 0)))])
                 }
             }
         }

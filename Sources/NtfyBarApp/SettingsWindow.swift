@@ -8,7 +8,16 @@ import SwiftUI
 enum SettingsPane: String, CaseIterable {
     case general, topics, servers, rules, plugins, about
 
-    var label: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+    var label: String {
+        switch self {
+        case .general: localized("General")
+        case .topics: localized("Topics")
+        case .servers: localized("Servers")
+        case .rules: localized("Rules")
+        case .plugins: localized("Plugins")
+        case .about: localized("About")
+        }
+    }
 
     var symbol: String {
         switch self {

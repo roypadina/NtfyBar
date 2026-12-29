@@ -1,3 +1,4 @@
+import NtfyBarCore
 import PadinaDesignSystem
 import SwiftUI
 
@@ -7,7 +8,7 @@ struct SidebarPane<Rows: View, Extra: View>: View {
     var onAdd: () -> Void
     var onRemove: () -> Void
     var removeDisabled = false
-    var removeHelp = "Remove"
+    var removeHelp: String?
     @ViewBuilder var rows: () -> Rows
     @ViewBuilder var extraButtons: () -> Extra
 
@@ -15,7 +16,7 @@ struct SidebarPane<Rows: View, Extra: View>: View {
         VStack(spacing: 0) {
             List(selection: $selection) { rows() }
                 .listStyle(.plain).scrollContentBackground(.hidden).contentMargins(.vertical, 5, for: .scrollContent)
-            PDAddRemove(addTip: "Add", removeTip: removeHelp, add: onAdd, remove: removeDisabled ? nil : onRemove, more: extraButtons)
+            PDAddRemove(addTip: localized("Add"), removeTip: removeHelp ?? localized("Remove"), add: onAdd, remove: removeDisabled ? nil : onRemove, more: extraButtons)
         }
         .background(Theme.look.soft).clipShape(RoundedRectangle(cornerRadius: PDRadius.inner, style: .continuous))
         .frame(width: 200).padding(.leading, 20).padding(.top, 4).padding(.bottom, 18)
@@ -37,7 +38,7 @@ struct SidebarRow: View {
             SidebarWords(title: title, subtitle: subtitle, enabled: enabled)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([enabled ? "Enabled" : "Disabled", title, subtitle].joined(separator: ", "))
+        .accessibilityLabel([enabled ? localized("Enabled") : localized("Disabled"), title, subtitle].joined(separator: localized(", ")))
     }
 }
 
@@ -65,9 +66,9 @@ struct EmptyPane: View {
 
 /// Beside Save while a new item is open: throws it away without a question, as picking another item does with an unsaved edit.
 struct CancelNew: View {
-    let what: String
+    let tip: String
     let action: () -> Void
-    var body: some View { Button("Cancel", action: action).keyboardShortcut(.cancelAction).pdButton(tip: "Don't add this \(what) (Esc)") }
+    var body: some View { Button("Cancel", action: action).keyboardShortcut(.cancelAction).pdButton(tip: tip) }
 }
 
 /// A command to type or paste: code, one line high, up to four.

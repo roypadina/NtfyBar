@@ -23,12 +23,12 @@ public struct NotificationText: Equatable, Sendable {
     }
 
     public static func catchUp(label: String, count: Int) -> NotificationText {
-        NotificationText(title: "\(count) message\(count == 1 ? "" : "s") while away · \(label)", subtitle: "",
-                         body: "Open NtfyBar's History to read them.")
+        NotificationText(title: count == 1 ? localized("1 message while away · \(label)") : localized("\(count) messages while away · \(label)"), subtitle: "",
+                         body: localized("Open NtfyBar's History to read them."))
     }
 
     public static func flood(label: String) -> NotificationText {
-        NotificationText(title: "Lots of messages · \(label)", subtitle: "",
-                         body: "NtfyBar is holding further alerts for this topic until it calms down. They're all in History.")
+        NotificationText(title: localized("Lots of messages · \(label)"), subtitle: "",
+                         body: localized("NtfyBar is holding further alerts for this topic until it calms down. They're all in History."))
     }
 }

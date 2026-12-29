@@ -64,8 +64,8 @@ public final class Dispatcher {
             let hadPopup = effects.contains(where: Self.isPopup)
             let hadNotify = effects.contains { if case .notify = $0 { true } else { false } }
             effects.removeAll { Self.isAlert($0) || Self.isSound($0) }
-            if collapsed == 1, hadNotify { effects.append(.floodNotification(topicId: m.topicId, label: topic.displayLabel)) }
-            if hadPopup { effects.append(.summaryPopup(topicId: m.topicId, label: topic.displayLabel, count: collapsed)) }
+            if collapsed == 1, hadNotify { effects.append(.floodNotification(topicId: m.topicId, label: topic.localizedLabel)) }
+            if hadPopup { effects.append(.summaryPopup(topicId: m.topicId, label: topic.localizedLabel, count: collapsed)) }
         }
         if topic.isMuted(at: now) { effects.removeAll(where: \.isMutable) }
         return config.isPaused(at: now) ? effects.filter { !$0.interrupts } : effects
@@ -78,7 +78,7 @@ public final class Dispatcher {
         guard !config.isPaused(at: now) else { return [] }
         return catchUpCounts.sorted { $0.key.uuidString < $1.key.uuidString }.compactMap { topicId, count in
             guard let topic = config.topic(topicId), !topic.isMuted(at: now), Self.actsOnMessages(topic) else { return nil }
-            return .summaryNotification(topicId: topicId, label: topic.displayLabel, count: count)
+            return .summaryNotification(topicId: topicId, label: topic.localizedLabel, count: count)
         }
     }
 
@@ -97,7 +97,7 @@ public final class Dispatcher {
     public func plan(_ m: Message, topic: TopicConfig, config: Config) -> [Effect] {
         var effects: [Effect] = []
         let band = topic.band(m.priority)
-        if band.showsNotification { effects.append(.notify(m, label: topic.displayLabel)) }
+        if band.showsNotification { effects.append(.notify(m, label: topic.localizedLabel)) }
         if band.showsPopup {
             var cardEffects: [Effect]?
             if let card = topic.popup.card {
@@ -107,7 +107,7 @@ public final class Dispatcher {
                     Log.dispatch.error("topic card \(card.providerId, privacy: .public): \(String(describing: error), privacy: .public)")
                 }
             }
-            effects += cardEffects ?? [.popup(PopupRequest(message: m, label: topic.displayLabel,
+            effects += cardEffects ?? [.popup(PopupRequest(message: m, label: topic.localizedLabel,
                                                            settings: topic.popup.settings(timeoutSec: band.timeoutSec)))]
         }
         if let sound = band.sound, !sound.isEmpty { effects.append(.playSound(sound)) }

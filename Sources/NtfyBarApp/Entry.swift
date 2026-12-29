@@ -6,7 +6,7 @@ import Foundation
 @main
 enum Entry {
     static let usage = """
-        usage: NtfyBar [--render-settings <png> | --render-popup <png> | --render-panel <png> | --render-history <png> | --render-publish <png> | --render-guide [<dir>]]
+        usage: NtfyBar [--render-settings <png> | --render-popup <png> | --render-panel <png> | --render-history <png> | --render-publish <png> | --render-popups <dir> | --render-menus <txt> | --render-guide [<dir>]]
         """
 
     static func main() {
@@ -14,7 +14,7 @@ enum Entry {
         if let flag = args.first(where: { $0.hasPrefix("--") }) {
             let path = args.drop(while: { $0 != flag }).dropFirst().first
             switch flag {
-            case "--render-settings", "--render-popup", "--render-panel", "--render-history", "--render-publish":
+            case "--render-settings", "--render-popup", "--render-panel", "--render-history", "--render-publish", "--render-popups", "--render-menus":
                 guard let path else { fail("missing output path for \(flag)") }
                 exit(MainActor.assumeIsolated { Renderer.run(flag, to: URL(fileURLWithPath: path)) } ? 0 : 1)
             case "--render-guide":  // every Guide and What's New page, light and dark; default $RENDER_GUIDE or $TMPDIR/guide-renders/NtfyBar

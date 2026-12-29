@@ -6,6 +6,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Dates and times use the language of the texts around them.** On a Mac set to a language NtfyBar doesn't have, they were in that language between English texts. They are English now, in the format of your region. Nothing changes on English Macs.
+
 ## [1.16.3] - 2026-12-29
 
 ### Fixed

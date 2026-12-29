@@ -1,3 +1,4 @@
+import NtfyBarCore
 import PadinaDesignSystem
 import SwiftUI
 
@@ -8,7 +9,7 @@ import SwiftUI
     static func show() {
         if window == nil {
             let w = NSWindow(contentViewController: NSHostingController(rootView: AboutView()))
-            w.title = "About NtfyBar"
+            w.title = localized("About NtfyBar")
             w.styleMask = [.titled, .closable]
             w.isReleasedWhenClosed = false
             w.center()
@@ -33,7 +34,7 @@ struct AboutView: View {
                 Text("Version \(info["CFBundleShortVersionString"] as? String ?? "") (\(info["CFBundleVersion"] as? String ?? ""))")
                     .font(.callout)
                     .foregroundStyle(Theme.look.secondaryInk)
-                Button("Check for Updates…") { Updates.check() }.pdButton(tip: "Look for a newer version").padding(.top, 4)
+                Button("Check for Updates…") { Updates.check() }.pdButton(tip: localized("Look for a newer version")).padding(.top, 4)
             }
 
             VStack(spacing: 8) {
@@ -48,12 +49,12 @@ struct AboutView: View {
                 Link(destination: URL(string: "https://ko-fi.com/roypadina")!) {
                     Text("Support on Ko-fi ☕").frame(minWidth: 140)
                 }
-                .pdButton(.filled, tip: "Open Ko-fi in the browser")
+                .pdButton(.filled, tip: localized("Open Ko-fi in the browser"))
 
                 Link(destination: URL(string: "https://github.com/roypadina/NtfyBar")!) {
                     Text("GitHub").frame(minWidth: 70)
                 }
-                .pdButton(tip: "Open the source code in the browser")
+                .pdButton(tip: localized("Open the source code in the browser"))
             }
 
             Link("Report an issue", destination: URL(string: "https://github.com/roypadina/NtfyBar/issues")!)
@@ -77,12 +78,12 @@ struct AboutView: View {
                     Link(destination: URL(string: "https://github.com/roypadina/NtfyBar/issues/new?template=feature_request.yml")!) {
                         Text("Request a feature").frame(minWidth: 120)
                     }
-                    .pdButton(tip: "Open the form on GitHub")
+                    .pdButton(tip: localized("Open the form on GitHub"))
 
                     Link(destination: URL(string: "https://github.com/roypadina/NtfyBar/blob/main/CONTRIBUTING.md")!) {
                         Text("Contribute").frame(minWidth: 90)
                     }
-                    .pdButton(tip: "How to help, on GitHub")
+                    .pdButton(tip: localized("How to help, on GitHub"))
                 }
             }
 

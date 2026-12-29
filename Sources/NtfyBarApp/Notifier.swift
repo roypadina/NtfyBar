@@ -21,8 +21,8 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
         guard isAvailable else { return }
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        let copy = UNNotificationAction(identifier: "copy", title: "Copy", options: [])
-        let open = UNNotificationAction(identifier: "open", title: "Open", options: [])
+        let copy = UNNotificationAction(identifier: "copy", title: localized("Copy"), options: [])
+        let open = UNNotificationAction(identifier: "open", title: localized("Open"), options: [])
         center.setNotificationCategories([
             UNNotificationCategory(identifier: Self.messageCategory, actions: [copy, open], intentIdentifiers: []),
             UNNotificationCategory(identifier: Self.summaryCategory, actions: [], intentIdentifiers: [])

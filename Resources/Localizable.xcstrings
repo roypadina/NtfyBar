@@ -1,0 +1,1456 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "$0.00" : {
+      "shouldTranslate" : false
+    },
+    "%@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        }
+      },
+      "shouldTranslate" : false
+    },
+    "%@ %@ (%@) · macOS %@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@ (%3$@) · macOS %4$@ · %5$@"
+          }
+        }
+      }
+    },
+    "%@ (plugin unavailable)" : {},
+    "%@ + notification" : {},
+    "%@ Feedback" : {},
+    "%@ Guide" : {},
+    "%@ doesn't match its checksum — refused" : {},
+    "%@ is actively developed" : {},
+    "%@ is already used for %@ in %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ is already used for %2$@ in %3$@."
+          }
+        }
+      }
+    },
+    "%@ is muted %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ is muted %2$@."
+          }
+        }
+      }
+    },
+    "%@ is too large" : {},
+    "%@ is used by another app." : {},
+    "%@ priority" : {},
+    "%@ — popup card for a topic or a rule" : {},
+    "%@ — rule action" : {},
+    "%@ — rule condition" : {},
+    "%@, link to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, link to %2$@"
+          }
+        }
+      }
+    },
+    "%@. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@. %2$@"
+          }
+        }
+      },
+      "shouldTranslate" : false
+    },
+    "%@. Messages still come in here." : {},
+    "%@. Right-click or Control-click for recent messages" : {},
+    "%@. Right-click or Control-click for the menu" : {},
+    "%@. Undo is available" : {},
+    "%@: found a bug or missing a feature? Report it from the %@ menu." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: found a bug or missing a feature? Report it from the %2$@ menu."
+          }
+        }
+      }
+    },
+    "%lld days" : {},
+    "%lld messages" : {},
+    "%lld messages while away · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld messages while away · %2$@"
+          }
+        }
+      }
+    },
+    "%lld messages · %lld urgent" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld messages · %2$lld urgent"
+          }
+        }
+      }
+    },
+    "%lld messages. %@: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld messages. %2$@: %3$@"
+          }
+        }
+      }
+    },
+    "%lld messages. %@: %@: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld messages. %2$@: %3$@: %4$@"
+          }
+        }
+      }
+    },
+    "%lld min" : {},
+    "%lld more messages" : {},
+    "%lld notifications since %@.\nStraight to your Mac. 🎯" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld notifications since %2$@.\nStraight to your Mac. 🎯"
+          }
+        }
+      }
+    },
+    "%lld notifications.\nStraight to your Mac. 🎯" : {},
+    "%lld of %lld characters" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld characters"
+          }
+        }
+      }
+    },
+    "%lld of %lld…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld…"
+          }
+        }
+      }
+    },
+    "%lld plugins available." : {},
+    "%lld rules" : {},
+    "%lld s" : {},
+    "%lld unread" : {},
+    "%lld unread messages" : {},
+    "%lld · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld · %2$@"
+          }
+        }
+      },
+      "shouldTranslate" : false
+    },
+    "+%lld more" : {},
+    "+%lld more · %lld urgent" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "+%1$lld more · %2$lld urgent"
+          }
+        }
+      }
+    },
+    ", " : {},
+    "1 days" : {},
+    "1 message while away · %@" : {},
+    "1 more message" : {},
+    "1 plugin available." : {},
+    "1 rule" : {},
+    "1 unread message" : {},
+    "1,204 files, 3.1 GB, no errors." : {},
+    "1,204 files, no errors." : {},
+    "2" : {
+      "shouldTranslate" : false
+    },
+    "20 s" : {},
+    "; " : {
+      "shouldTranslate" : false
+    },
+    "A Thread with two topics beside an Island, a Capsule and a Hairline card." : {
+      "comment" : "Guide page, picture",
+      "extractionState" : "manual"
+    },
+    "A click opens a panel of recent messages; right-click for the menu." : {
+      "comment" : "Guide page, changed",
+      "extractionState" : "manual"
+    },
+    "A group of four messages: three high rows closed and an urgent row open with its buttons." : {
+      "comment" : "Guide page, picture",
+      "extractionState" : "manual"
+    },
+    "A long name nobody can guess" : {},
+    "A macOS notification" : {},
+    "A newer version is already installed" : {},
+    "A popup floats above your windows without taking the focus and carries the message's own buttons; Stays keeps it until you dismiss it. Point at a small popup or click it to open it." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual"
+    },
+    "A short guide walks through topics, popups, shortcuts, rules and History. Open it any time from NtfyBar Guide in the bell's menu, in About or in Settings › General." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual"
+    },
+    "A short tour of topics, popups, shortcuts, rules and History" : {},
+    "A style for each case" : {
+      "comment" : "Guide page, title",
+      "extractionState" : "manual"
+    },
+    "A topic's plan: notification and popup for 20 seconds, important messages stay with a sound." : {
+      "comment" : "Guide page, picture",
+      "extractionState" : "manual"
+    },
+    "A topic's three shortcuts and the notification after Copy latest message." : {
+      "comment" : "Guide page, picture",
+      "extractionState" : "manual"
+    },
+    "About" : {},
+    "About NtfyBar" : {},
+    "About NtfyBar…" : {},
+    "Access token" : {},
+    "Actions" : {},
+    "Actions taken" : {},
+    "Add" : {},
+    "Add Folder…" : {},
+    "Add a Topic" : {},
+    "Add a command to run." : {},
+    "Add a topic in Settings > Topics, then pick what its messages do: a notification, a popup that stays, a copy to the clipboard, or nothing." : {},
+    "Add a topic with +. Use the same topic name as in the ntfy app on your phone." : {},
+    "Add action" : {},
+    "Add condition" : {},
+    "Add the ntfy topics you want to follow." : {},
+    "Add the topics you follow" : {
+      "comment" : "Guide page, title",
+      "extractionState" : "manual"
+    },
+    "Add this marketplace" : {},
+    "Add your first topic" : {},
+    "Add your own ntfy server with +. ntfy.sh is built in." : {},
+    "Adds: %@" : {},
+    "Add…" : {},
+    "Alerts" : {},
+    "Alerts and sounds for this topic again" : {},
+    "All" : {},
+    "All Release Notes" : {},
+    "All Topics" : {},
+    "All Topics…" : {},
+    "All read" : {},
+    "All topics" : {},
+    "Allow all this and turn the plugin on (↩)" : {},
+    "Allow and Enable" : {},
+    "Allow in Login Items…" : {},
+    "Allow or stop NtfyBar's notifications there" : {},
+    "Allowed" : {},
+    "Also" : {},
+    "Also do the actions below" : {},
+    "Also run all this for messages missed while away" : {},
+    "Always expanded" : {},
+    "An urgent Hairline card above a Thread with two topics, next to the Popup style settings." : {
+      "comment" : "Guide page, picture",
+      "extractionState" : "manual"
+    },
+    "An urgent popup from the Home topic with Open dashboard, Copy and Dismiss buttons." : {
+      "comment" : "Guide page, picture",
+      "extractionState" : "manual"
+    },
+    "Any topic" : {},
+    "Anyone who knows a topic name on a public server can read and send to it. Pick a long random one — and keep it out of screenshots." : {},
+    "Ask Me in 2 Weeks" : {},
+    "Ask me in 2 weeks" : {},
+    "Ask the marketplaces for their plugins" : {},
+    "Asks for new permissions." : {},
+    "Asks for: %@" : {},
+    "Attachment" : {},
+    "Available" : {},
+    "Back" : {},
+    "Backup finished" : {},
+    "Backups" : {},
+    "Backups: config.pre-1.4.json, rules.pre-1.4.json" : {},
+    "Browse Available, or add a folder under Sources." : {},
+    "Bug Report" : {},
+    "Build #482 passed and went live in 3 m 12 s." : {},
+    "Build #482 passed and went live." : {},
+    "Builds" : {},
+    "Bundled" : {},
+    "Bundled with NtfyBar" : {},
+    "CI builds" : {},
+    "Cancel" : {},
+    "Cap the priority of messages NtfyBar sends" : {},
+    "Capsule" : {},
+    "Capsule · a pill that opens" : {},
+    "Cards appear in a topic's Popup › Style; conditions and actions appear in a rule's pickers — after you enable the plugin." : {},
+    "Case-insensitive text in the message body." : {},
+    "Case-insensitive text in the title." : {},
+    "Certificate expires in 3 days" : {},
+    "Check for Updates…" : {},
+    "Choose Topics" : {},
+    "Choose Topics…" : {},
+    "Choose a folder with a plugin in it" : {},
+    "Choose how popups look" : {
+      "comment" : "Guide page, title",
+      "extractionState" : "manual"
+    },
+    "Choose its topics" : {},
+    "Choose the topics the bell's panel lists" : {},
+    "Choose what each message does" : {
+      "comment" : "Guide page, title",
+      "extractionState" : "manual"
+    },
+    "Choose…" : {},
+    "Clear" : {},
+    "Clear all history?" : {},
+    "Clear shortcut" : {},
+    "Clear the filter and the search" : {},
+    "Clear the search" : {},
+    "Clear this topic's history?" : {},
+    "Clear…" : {},
+    "Click the bell for recent messages, History, Publish and Settings; right-click it for the menu. The number next to it counts unread messages." : {},
+    "Click the bell for your newest messages. Copy one, mark it read, mute its topic or delete it from its card, or click it to read it all. Settings › General chooses the topics listed. The menu is now a right click on the bell." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual"
+    },
+    "Click the bell to see your recent messages, with Copy, Mark Read and more on each. Right-click or Control-click it for the menu, which also has this guide. The number next to the bell counts unread messages." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual"
+    },
+    "Click to expand" : {},
+    "Click, then press the keys" : {},
+    "Clicking the bell opens" : {},
+    "Close (Esc); the %@ Guide stays in the app's menus" : {},
+    "Close (Return)" : {},
+    "Close after" : {},
+    "Close the popup after" : {},
+    "Close this window (↩)" : {},
+    "Code {output} copied" : {},
+    "Collapsed" : {},
+    "Command" : {},
+    "Command failed · %@" : {},
+    "Compare the message priority (1 min … 5 urgent)." : {},
+    "Comparison" : {},
+    "Conditions" : {},
+    "Conditions on a topic's recent history." : {},
+    "Conflicts with a plugin in a local folder" : {},
+    "Conflicts with the installed copy from %@" : {},
+    "Conflicts with the installed copy from another marketplace" : {},
+    "Connected · %lld topics" : {},
+    "Connected · 1 topic" : {},
+    "Connected · 3 topics" : {},
+    "Connecting…" : {},
+    "Connection lost. New messages come in once it is back." : {},
+    "Continue on GitHub" : {},
+    "Contribute" : {},
+    "Copied (%lld characters)" : {},
+    "Copied ✓" : {},
+    "Copied: %@" : {},
+    "Copied: main deployed" : {},
+    "Copy" : {},
+    "Copy Latest Message" : {},
+    "Copy Link" : {},
+    "Copy Message" : {},
+    "Copy Title" : {},
+    "Copy button" : {},
+    "Copy file" : {},
+    "Copy latest message" : {},
+    "Copy the downloaded attachment to the clipboard" : {},
+    "Copy the message" : {},
+    "Copy the message (C)" : {},
+    "Copy the message to the clipboard" : {},
+    "Copy the message, title, click URL, JSON or a template." : {},
+    "Copy to clipboard" : {},
+    "Copy what it prints" : {},
+    "Couldn't load %@: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Couldn't load %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "Couldn't load %@: %@ (%lld more failed)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Couldn't load %1$@: %2$@ (%3$lld more failed)"
+          }
+        }
+      }
+    },
+    "Couldn't load %@: %@ (1 more failed)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Couldn't load %1$@: %2$@ (1 more failed)"
+          }
+        }
+      }
+    },
+    "Couldn't reach the feedback server. Check your connection and try again, or open the report on GitHub." : {},
+    "Couldn't save the rule." : {},
+    "Couldn't save the server." : {},
+    "Couldn't save the topic." : {},
+    "Couldn't send: %@" : {},
+    "Couldn't send: the clipboard is empty" : {},
+    "Couldn't turn on %@ (error %lld)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Couldn't turn on %1$@ (error %2$lld)."
+          }
+        }
+      }
+    },
+    "Count it as unread again (R)" : {},
+    "Credentials are stored in NtfyBar's config file (readable only by you). Redirects are never followed — enter the server's final URL." : {},
+    "Custom per priority" : {},
+    "Cut" : {},
+    "Default priority" : {},
+    "Delete Step" : {},
+    "Delete from History" : {},
+    "Delete these messages from this Mac" : {},
+    "Delete this rule" : {},
+    "Delete this server from NtfyBar" : {},
+    "Deleted from this Mac, not from the server" : {},
+    "Deleted: %@" : {},
+    "Deploy waiting for approval" : {},
+    "Description" : {},
+    "Details" : {},
+    "Disabled" : {},
+    "Disk almost full" : {},
+    "Dismiss" : {},
+    "Dismiss %@" : {},
+    "Dismiss All" : {},
+    "Dismiss All Popups" : {},
+    "Dismiss all" : {},
+    "Dismiss every message" : {},
+    "Don't Ask Again" : {},
+    "Don't add this rule (Esc)" : {},
+    "Don't add this server (Esc)" : {},
+    "Don't add this topic (Esc)" : {},
+    "Don't run the topic's plan for this message (same as Instead with no actions)." : {},
+    "Done" : {},
+    "Done ✓" : {},
+    "Door sensor offline" : {},
+    "Download" : {},
+    "Download attachments to ~/Downloads/NtfyBar" : {},
+    "Download it and see what it asks for" : {},
+    "Downloading and verifying %@…" : {},
+    "Drop files here, or Add…" : {},
+    "Each priority has its own row (the sender sets it: ntfy header Priority: 1–5). Use simple settings… replaces the rows with one plan plus one for important messages." : {},
+    "Each topic decides what happens." : {},
+    "Edit" : {},
+    "Edit Config File…" : {},
+    "Edit Rules File…" : {},
+    "Emoji shortcodes from ntfy (Apache-2.0) and GitHub gemoji (MIT). Not affiliated with ntfy." : {},
+    "Enable “%@” %@?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Enable “%1$@” %2$@?"
+          }
+        }
+      }
+    },
+    "Enabled" : {},
+    "End" : {},
+    "Enter an http(s) URL without user name, query or #fragment." : {},
+    "Enter the access token for this address." : {},
+    "Enter the password for this address." : {},
+    "Enter the sign-in for this address. A saved login is only used for the server it was saved for." : {},
+    "Every change, fixes too, in the release notes" : {},
+    "Expanded" : {},
+    "Extra button URL template" : {},
+    "Extra button label" : {},
+    "Failed ✗" : {},
+    "Feature Request" : {},
+    "Feature requests and pull requests are welcome. Ko-fi supporters go to the front of the queue." : {},
+    "Feedback for NtfyBar" : {},
+    "Files" : {},
+    "Fixes in this update" : {
+      "comment" : "Guide page, title",
+      "extractionState" : "manual"
+    },
+    "For 1 Hour" : {},
+    "For 15 Minutes" : {},
+    "For developing your own plugins: a folder with plugin.json, or a folder of such folders. Local plugins are marked as unverified." : {},
+    "For matching messages the topic's plan (notification, popup, sound, copy, download, command) is skipped; only the actions below run." : {},
+    "Found a bug, or missing a feature? Tell me. Reports are very welcome, and fixes and new features usually ship fast." : {},
+    "Free and open source" : {},
+    "From %@" : {},
+    "From the %@ plugin. Its parameters decide timing; sounds come from When a message arrives." : {},
+    "From the message: %@" : {},
+    "From the official marketplace" : {},
+    "Full-screen apps too" : {},
+    "General" : {},
+    "GitHub" : {},
+    "Give the topic a label." : {},
+    "Go to page %lld: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Go to page %1$lld: %2$@"
+          }
+        }
+      }
+    },
+    "Goes to this part of %@" : {},
+    "Guide" : {},
+    "HTTP %lld" : {},
+    "Hairline" : {},
+    "Hairline · a flat card" : {},
+    "Handle important messages differently" : {},
+    "Has attachment" : {},
+    "Has click URL" : {},
+    "Has tag" : {},
+    "Have an idea, or want to help build it?" : {},
+    "Hides the message" : {},
+    "High" : {},
+    "High and urgent (4–5)" : {},
+    "High and urgent · Hairline, alone" : {},
+    "High priority" : {},
+    "Highest priority during quiet hours" : {},
+    "History" : {},
+    "History…" : {},
+    "Home" : {},
+    "Home server" : {},
+    "Hours" : {},
+    "How to help, on GitHub" : {},
+    "Hyper Backup task **Photos** started on the NAS." : {},
+    "I can't reply to you directly. Follow the issue on GitHub for updates." : {},
+    "I only ask after you handle a notification — at most 3× a year." : {},
+    "I'm a software engineer from Israel who builds small, focused Mac tools to fix the little annoyances in my own day — then shares them free and open source." : {},
+    "Icon missing?" : {},
+    "If NtfyBar saves you time, a coffee on Ko-fi keeps the next one coming." : {},
+    "If this app saves you time, a coffee on Ko-fi keeps the next one coming. ☕" : {},
+    "Important messages" : {},
+    "In Settings › Topics › Shortcuts, a topic can have Copy latest message, Run command on latest message and Send clipboard to this topic. Click Record Shortcut, then press the keys." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual"
+    },
+    "In Settings › Topics, click + and give the topic a label, its server and its name, the same one your phone or scripts use. Random makes a name that is hard to guess." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual"
+    },
+    "Include app and Mac details" : {},
+    "Include the recent app log (%lld lines)" : {},
+    "Install Update %@…" : {},
+    "Installed" : {},
+    "Install…" : {},
+    "Instead" : {},
+    "Instead of the topic's plan" : {},
+    "Invalid URL" : {},
+    "Island" : {},
+    "Island · a small tab" : {},
+    "It will be able to:" : {},
+    "Its address and sign-in details are deleted from NtfyBar." : {},
+    "Its saved data and permissions are removed. You can install it again from Available." : {},
+    "Keep the last" : {},
+    "Keep up to 1 MB of its own data on this Mac." : {},
+    "Kind" : {},
+    "Label" : {},
+    "Latest update: %lld days ago" : {},
+    "Latest update: today" : {},
+    "Latest update: yesterday" : {},
+    "Leave the plugin off (Esc)" : {},
+    "Less" : {},
+    "Level" : {},
+    "List every topic" : {},
+    "List no topic" : {},
+    "Lists the fixes in this update" : {
+      "comment" : "Guide page, changed",
+      "extractionState" : "manual"
+    },
+    "Load More" : {},
+    "Loading…" : {},
+    "Local folder" : {},
+    "Local folders" : {},
+    "Look for a newer version" : {},
+    "Lots of messages · %@" : {},
+    "Low" : {},
+    "Low and min priority" : {},
+    "Made by Roy Padina" : {},
+    "Mark %lld Read" : {},
+    "Mark All Read" : {},
+    "Mark Older as Read" : {},
+    "Mark Read" : {},
+    "Mark Read: %@" : {},
+    "Mark Unread" : {},
+    "Mark all %@ read" : {},
+    "Mark every message here read" : {},
+    "Mark this message read (R)" : {},
+    "Mark what is listed under %@ read" : {},
+    "Marked %lld read" : {},
+    "Marketplace" : {},
+    "Marketplace address" : {},
+    "Marketplaces" : {},
+    "Match" : {},
+    "Match ALL conditions" : {},
+    "Match ANY condition" : {},
+    "Menu" : {},
+    "Menu bar" : {},
+    "Message" : {},
+    "Message contains" : {},
+    "Message is JSON" : {},
+    "Message matches regex" : {},
+    "Message template" : {},
+    "Messages are deleted from this Mac. This can't be undone." : {},
+    "Messages from your topics will show up here." : {},
+    "Messages in a group" : {},
+    "Min" : {},
+    "Min, low and default messages gather in one Thread of chat bubbles, grouped by topic; a high or urgent one pops up as a Hairline card. Several at once share one panel, a row each. Settings › General › Popup style changes each priority." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual"
+    },
+    "Min, low and default messages share one Thread; high and urgent ones still pop up alone. Change any priority in Settings › General › Popup style, with Preview and Restore Defaults." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual"
+    },
+    "Min, low and default · one Thread" : {},
+    "Missing something? Describe what you're trying to do. Good ideas usually ship fast." : {},
+    "More" : {},
+    "More Actions" : {},
+    "More actions" : {},
+    "More: Pause Notifications, Settings, Quit" : {},
+    "More: mute, delete, open in History" : {},
+    "Move Down" : {},
+    "Move NtfyBar to Applications to open it at login." : {},
+    "Move Up" : {},
+    "Mute This Topic" : {},
+    "Muted" : {},
+    "NTFYBAR ★ RECEIPT" : {},
+    "New" : {},
+    "New alert styles" : {
+      "comment" : "Guide page, title",
+      "extractionState" : "manual"
+    },
+    "New in %@" : {},
+    "New rule" : {},
+    "New: the NtfyBar Guide" : {
+      "comment" : "Guide page, title",
+      "extractionState" : "manual"
+    },
+    "Next" : {},
+    "Next page (→ or Return)" : {},
+    "Next: " : {},
+    "Nightly backup started" : {},
+    "Nightly build failed" : {},
+    "No GitHub account needed. Your report becomes a public GitHub issue." : {},
+    "No actions yet." : {},
+    "No active topics" : {},
+    "No code found" : {},
+    "No conditions — this rule never runs. To change what a topic always does, edit its plan in Topics." : {},
+    "No extra permissions" : {},
+    "No matches" : {},
+    "No messages yet" : {},
+    "No messages yet in %@" : {},
+    "No notifications or popups for a while" : {},
+    "No plugins yet" : {},
+    "No rules" : {},
+    "No sign-in" : {},
+    "No topics in the panel" : {},
+    "No topics yet" : {},
+    "No topics yet — add one in Settings" : {},
+    "No topics — add one in Settings" : {},
+    "None" : {},
+    "Nope, don't ask again" : {},
+    "Normal windows" : {},
+    "Not Now" : {},
+    "Not connected" : {},
+    "Not decided yet" : {},
+    "Not enabled yet." : {},
+    "Nothing" : {},
+    "Nothing counts as unread any more" : {},
+    "Nothing to copy in %@" : {},
+    "Nothing to show" : {},
+    "Notification" : {},
+    "Notification + popup" : {},
+    "Notification + popup · high and up: Popup, stays" : {},
+    "Notification and popup" : {},
+    "Notifications" : {},
+    "Notifications delivered" : {},
+    "Notify me when it fails" : {},
+    "Notify on failure" : {},
+    "NtfyBar" : {},
+    "NtfyBar 1.4: %lld rules became topic plans" : {},
+    "NtfyBar 1.4: 1 rule became topic plans" : {},
+    "NtfyBar Guide" : {},
+    "NtfyBar History" : {},
+    "NtfyBar can't open its data folder" : {},
+    "NtfyBar is free, open source and made by one person. Tip the human behind the bell?" : {},
+    "NtfyBar is holding further alerts for this topic until it calms down. They're all in History." : {},
+    "NtfyBar lives in the menu bar" : {
+      "comment" : "Guide page, title",
+      "extractionState" : "manual"
+    },
+    "NtfyBar lives in the menu bar." : {},
+    "NtfyBar only contacts marketplaces when you press Refresh or Install. Every file is checked against its published SHA-256 before anything is written." : {},
+    "NtfyBar popup" : {},
+    "NtfyBar started a new message history" : {},
+    "NtfyBar stops listening to it and deletes its message history." : {},
+    "NtfyBar's popup" : {},
+    "NtfyBar: %lld notifications delivered to your Mac since %@. Tip a coffee on Ko-fi? Options are in the NtfyBar menu." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "NtfyBar: %1$lld notifications delivered to your Mac since %2$@. Tip a coffee on Ko-fi? Options are in the NtfyBar menu."
+          }
+        }
+      }
+    },
+    "NtfyBar: %lld notifications delivered to your Mac. Tip a coffee on Ko-fi? Options are in the NtfyBar menu." : {},
+    "Off" : {},
+    "Official" : {},
+    "Official (NtfyBar-Plugins)" : {},
+    "Offsite copy is late" : {},
+    "Once a day: app version, macOS version, how the app was installed, its update settings, which features are on, counts such as notifications shown, launches and Settings opened, and which of my other apps are installed, with a random ID that isn't tied to you or your Mac. Never topics, servers, messages or rules. Turning this off deletes the ID." : {},
+    "One more thing to do" : {},
+    "One more thing to match" : {},
+    "One plan, and one for important messages" : {},
+    "Only for messages NtfyBar sends — rules, plugins, Publish and test messages — so nobody's phone rings at night. Incoming messages are not affected: use Pause, or give the topic a quieter plan. Times are 24-hour HH:MM." : {},
+    "Open" : {},
+    "Open History" : {},
+    "Open Ko-fi in the browser" : {},
+    "Open Latest Link" : {},
+    "Open Link" : {},
+    "Open NtfyBar again from Applications to get Settings, or check System Settings > Menu Bar." : {},
+    "Open NtfyBar's History to read them." : {},
+    "Open Settings" : {},
+    "Open Settings (⌘,)" : {},
+    "Open System Settings…" : {},
+    "Open URL" : {},
+    "Open a URL built from a template; values are URL-encoded." : {},
+    "Open at Login" : {},
+    "Open button (click URL)" : {},
+    "Open camera" : {},
+    "Open click URL" : {},
+    "Open config.json in your editor" : {},
+    "Open dashboard" : {},
+    "Open folder" : {},
+    "Open in History" : {},
+    "Open on GitHub Instead" : {},
+    "Open rules.json in your editor" : {},
+    "Open the %@ Guide at the page about this" : {},
+    "Open the form on GitHub" : {},
+    "Open the message's click URL (http/https only)." : {},
+    "Open the source code in the browser" : {},
+    "Open the window with every message" : {},
+    "Open web links (http/https) in your browser — a link can carry message text to that site." : {},
+    "Opening Ko-fi…" : {},
+    "Opens GitHub in your browser. A GitHub account is needed." : {},
+    "Opens System Settings, where macOS asks for your OK" : {},
+    "Page %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Page %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Page %lld of %lld: %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Page %1$lld of %2$lld: %3$@."
+          }
+        }
+      }
+    },
+    "Page %lld of %lld: %@. %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Page %1$lld of %2$lld: %3$@. %4$@."
+          }
+        }
+      }
+    },
+    "Pages" : {},
+    "Panel" : {},
+    "Panel lists your recent messages. A right click or Control-click on the bell opens the other one. A topic left out of the panel isn't counted on the bell either; its popups and History stay." : {},
+    "Parcel at the front door" : {},
+    "Password" : {},
+    "Paste" : {},
+    "Pattern" : {},
+    "Pause Notifications" : {},
+    "Pause notifications" : {},
+    "Paused until %@" : {},
+    "Paused until resumed" : {},
+    "Paused: no" : {},
+    "Paused: yes" : {},
+    "Pause…" : {},
+    "Plain http sends these credentials unencrypted." : {},
+    "Play a system sound (e.g. Glass, Basso, Ping)." : {},
+    "Play sound" : {},
+    "Plugin says: %@" : {},
+    "Plugin unavailable — its settings are kept." : {},
+    "Plugins" : {},
+    "Plugins can never run commands, use the network, read your clipboard or files, change your settings, or subscribe to topics." : {},
+    "Popup" : {},
+    "Popup %@" : {},
+    "Popup style" : {},
+    "Popup with up to three buttons; each sends its own reply to a topic you choose." : {},
+    "Popup, stays" : {},
+    "Popups no longer have keyboard shortcuts; use their buttons." : {
+      "comment" : "Guide page, changed",
+      "extractionState" : "manual"
+    },
+    "Popups now come in four styles. Thread gathers messages in one panel of chat bubbles, grouped by topic. Hairline is a flat card; Capsule and Island stay small until you point at or click them." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual"
+    },
+    "Popups you can act on" : {
+      "comment" : "Guide page, title",
+      "extractionState" : "manual"
+    },
+    "Position" : {},
+    "Post a macOS notification." : {},
+    "Press the keys, or Esc to cancel" : {},
+    "Preview" : {},
+    "Previous page (←)" : {},
+    "Price paid" : {},
+    "Printed nothing or failed: notification text" : {},
+    "Printed nothing or failed: notification title" : {},
+    "Printed something: notification text" : {},
+    "Printed something: notification title" : {},
+    "Priorities 3, 2 and 1 will use the Default row; 5 and 4 will use the Urgent row. Nothing is saved until you click Save." : {},
+    "Priority" : {},
+    "Priority as the sender set it (ntfy header Priority: 1–5)." : {},
+    "Problem: %@" : {},
+    "Publish" : {},
+    "Publish keeps only what did not go out, and unsent messages, settings and reports come back after a quit. A damaged history no longer stops the app, and commands you turn off while they wait don't run. All Release Notes has the rest." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual"
+    },
+    "Publish message" : {},
+    "Publish to one of your topics (quiet hours apply)." : {},
+    "Publishes to this topic. NtfyBar ignores its own messages, so it shows on your other devices, not here." : {},
+    "Publish…" : {},
+    "Put text on your clipboard." : {},
+    "Quiet hours for sending" : {},
+    "Quit NtfyBar" : {},
+    "Random" : {},
+    "Read both files again" : {},
+    "Read each message that triggers it — title, text, tags, links — and that topic's label. Never your settings; topic names and server addresses are hidden (best-effort)." : {},
+    "Read earlier messages of the topic that triggered it." : {},
+    "Read the plugins' files again" : {},
+    "Recent" : {},
+    "Recent messages, one click away" : {
+      "comment" : "Guide page, title",
+      "extractionState" : "manual"
+    },
+    "Reconnect" : {},
+    "Reconnect now (⌘R)" : {},
+    "Reconnecting…" : {},
+    "Record Shortcut" : {},
+    "Redo" : {},
+    "Refresh" : {},
+    "Regular expression on the message body." : {},
+    "Regular expression on the title." : {},
+    "Release 4.19.0 is waiting in the prod queue." : {},
+    "Reload Files" : {},
+    "Reload Plugins" : {},
+    "Remove" : {},
+    "Remove %@" : {},
+    "Remove Rule…" : {},
+    "Remove Server…" : {},
+    "Remove Topic…" : {},
+    "Remove or move its topics first" : {},
+    "Remove this plugin" : {},
+    "Remove this rule?" : {},
+    "Remove this server?" : {},
+    "Remove this topic?" : {},
+    "Remove. A server still used by a topic can't be removed" : {},
+    "Removed topic" : {},
+    "Replace" : {},
+    "Replace the five rows?" : {},
+    "Reply Buttons" : {},
+    "Report a Bug" : {},
+    "Report a Bug…" : {},
+    "Report an issue" : {},
+    "Request a Feature" : {},
+    "Request a Feature…" : {},
+    "Request a feature" : {},
+    "Restore Defaults" : {},
+    "Resume" : {},
+    "Review and Enable…" : {},
+    "Rule name" : {},
+    "Rules" : {},
+    "Rules and plugins do more" : {
+      "comment" : "Guide page, title",
+      "extractionState" : "manual"
+    },
+    "Rules are exceptions to a topic's plan: when a message matches, also do something — or do it instead. To change what a topic always does, edit the topic in Topics." : {},
+    "Rules are exceptions: when a message matches, they add to this plan — or, marked Instead, replace it for that message. Edit them in Rules." : {},
+    "Rules that also apply" : {},
+    "Run Shortcut" : {},
+    "Run a command" : {},
+    "Run a macOS Shortcut with the message as input." : {},
+    "Run a shell command. Message data arrives in NTFY_* variables and on stdin." : {},
+    "Run command" : {},
+    "Run command on latest message" : {},
+    "Runs with /bin/zsh in your home folder. The message arrives in $NTFY_MESSAGE, $NTFY_TITLE, $NTFY_PRIORITY, $NTFY_TAGS, $NTFY_CLICK, $NTFY_ID, $NTFY_TIME, $NTFY_JSON and on stdin — never pasted into the command itself. Quote them (\"$NTFY_TITLE\") and don't hand them to eval or osascript -e." : {},
+    "Save" : {},
+    "Save this rule (↩)" : {},
+    "Save this server (↩)" : {},
+    "Save this topic (↩)" : {},
+    "Saved" : {},
+    "Scripts and servers send ntfy push messages with one HTTP request. NtfyBar shows them on your Mac, as a notification or a popup that stays until you act." : {},
+    "Search" : {},
+    "Search titles and messages" : {},
+    "See the labels of all your topics (and, with history access, their messages)." : {},
+    "See what it asks for, then allow it" : {},
+    "Seen: {title}" : {},
+    "Select All" : {},
+    "Select None" : {},
+    "Select a rule" : {},
+    "Select a server" : {},
+    "Select a topic" : {},
+    "Send" : {},
+    "Send Test Message" : {},
+    "Send a message to a topic" : {},
+    "Send clipboard to this topic" : {},
+    "Send messages to your topics, now or scheduled — at most 10 a minute, capped by quiet hours." : {},
+    "Send to the topic (⌘↩)" : {},
+    "Sending" : {},
+    "Sending…" : {},
+    "Sent" : {},
+    "Sent %lld of %lld messages before the send failed (%@)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Sent %1$lld of %2$lld messages before the send failed (%3$@)."
+          }
+        }
+      }
+    },
+    "Sent to “%@”" : {},
+    "Sent to “%@” · %lld files" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Sent to “%1$@” · %2$lld files"
+          }
+        }
+      }
+    },
+    "Sent to “%@” · 1 file" : {},
+    "Sent. Issue %@ is open on GitHub." : {},
+    "Server" : {},
+    "Server redirects — enter its final URL in Settings › Servers" : {},
+    "Servers" : {},
+    "Settings" : {},
+    "Settings › General" : {},
+    "Settings › General leaves every topic out of it." : {},
+    "Settings › Rules holds exceptions: when a message matches, also or instead copy, open a link or run a command. Settings › Plugins › Available lists plugins from the marketplace after you click Refresh." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual"
+    },
+    "Settings › Servers" : {},
+    "Settings › Topics" : {},
+    "Settings, Plugins, Available: one plugin to install and one bundled with NtfyBar." : {
+      "comment" : "Guide page, picture",
+      "extractionState" : "manual"
+    },
+    "Settings, Topics: a Builds topic with its label, server and topic name." : {
+      "comment" : "Guide page, picture",
+      "extractionState" : "manual"
+    },
+    "Settings…" : {},
+    "Several popups at once now share one panel; click a row to open it." : {
+      "comment" : "Guide page, changed",
+      "extractionState" : "manual"
+    },
+    "Several popups at once share one panel where the first one appeared, newest first, a row each. Click a row to open it; urgent rows start open. Messages in a group, in Settings › General › Popup style, can keep every row open." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual"
+    },
+    "Several popups at once, one group" : {
+      "comment" : "Guide page, title",
+      "extractionState" : "manual"
+    },
+    "Share anonymous usage data" : {},
+    "Short summary of the idea" : {},
+    "Short summary of the problem" : {},
+    "Shortcut \"%@\" failed (exit %d)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Shortcut \"%1$@\" failed (exit %2$d)"
+          }
+        }
+      }
+    },
+    "Shortcut failed" : {},
+    "Shortcut name" : {},
+    "Shortcuts" : {},
+    "Shortcuts that work in any app" : {
+      "comment" : "Guide page, title",
+      "extractionState" : "manual"
+    },
+    "Show" : {},
+    "Show 200 older messages" : {},
+    "Show All Messages" : {},
+    "Show All What's New Pages" : {},
+    "Show Data Folder" : {},
+    "Show Feedback Prompt Now" : {},
+    "Show Its Popup Again" : {},
+    "Show NtfyBar's popup, with optional overrides and extra buttons." : {},
+    "Show Support Prompt Now" : {},
+    "Show What's Attached" : {},
+    "Show a sample default priority popup" : {},
+    "Show a sample high priority popup" : {},
+    "Show a sample low and min priority popup" : {},
+    "Show a sample urgent priority popup" : {},
+    "Show in Guide" : {},
+    "Show it in Finder" : {},
+    "Show its own popups with buttons." : {},
+    "Show less" : {},
+    "Show more" : {},
+    "Show notification" : {},
+    "Show notifications and popups again" : {},
+    "Show one topic, or all" : {},
+    "Show over" : {},
+    "Show popup" : {},
+    "Show read and unread messages" : {},
+    "Show unread messages only" : {},
+    "Shown in menus and popups" : {},
+    "Shows the message and its buttons" : {},
+    "Sign in again" : {},
+    "Sign-in" : {},
+    "Sign-in failed — check Settings › Servers" : {},
+    "Skip" : {},
+    "Skip the topic's plan" : {},
+    "Something not working as it should? Describe it and I'll look into it." : {},
+    "Sound" : {},
+    "Sound name" : {},
+    "Sounds are macOS system sounds. A notification with no sound here keeps the system notification sound." : {},
+    "Sources" : {},
+    "Space" : {},
+    "Start" : {},
+    "Startup" : {},
+    "Stays" : {},
+    "Step" : {},
+    "Step %lld%@: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Step %1$lld%2$@: %3$@"
+          }
+        }
+      }
+    },
+    "Step **test** failed on build-3: 2 tests." : {},
+    "Stop listening to this topic" : {},
+    "Style" : {},
+    "Subscription" : {},
+    "Support NtfyBar" : {},
+    "Support on Ko-fi ☕" : {},
+    "TIP?" : {},
+    "Tag" : {},
+    "Tags" : {},
+    "Tags (comma-separated)" : {},
+    "Task **Photos**: 412 GB in 3 h 12 min, `0 errors`." : {},
+    "Template" : {},
+    "Text" : {},
+    "Thank you!" : {},
+    "Thanks! Issue #%lld is open." : {},
+    "The History window with three messages from the Home, Builds and Alerts topics." : {
+      "comment" : "Guide page, picture",
+      "extractionState" : "manual"
+    },
+    "The bell's panel shows the newest messages too." : {
+      "comment" : "Guide page, changed",
+      "extractionState" : "manual"
+    },
+    "The bell's panel shows the newest messages, and its History button opens the window with all of them. Pick a topic or search titles and messages, and double-click a message to see its popup again." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual"
+    },
+    "The bell's panel with two unread messages and a read one, each with its actions." : {
+      "comment" : "Guide page, picture",
+      "extractionState" : "manual"
+    },
+    "The camera saw a courier at **2:53**." : {},
+    "The com.ntfybar namespace is reserved for the official marketplace" : {},
+    "The command timed out" : {},
+    "The feedback server couldn't take the report. Try again, or open it on GitHub." : {},
+    "The filter shows only %@." : {},
+    "The first page of the NtfyBar Guide." : {
+      "comment" : "Guide page, picture",
+      "extractionState" : "manual"
+    },
+    "The first styles again, and Click to expand" : {},
+    "The first-launch window again" : {},
+    "The front door sensor hasn't reported for 15 minutes." : {},
+    "The kitchen leak sensor is wet." : {},
+    "The message body is a JSON object or array." : {},
+    "The message carries this tag." : {},
+    "The message has a click URL." : {},
+    "The message has an attachment." : {},
+    "The offsite NAS hasn't confirmed last night's copy." : {},
+    "The old file is damaged. It is kept as %@ in NtfyBar's folder." : {},
+    "The sender sets the priority (ntfy header Priority: 1–5). For important messages these rows replace the ones above." : {},
+    "The topic's plan runs as usual, plus the actions below." : {},
+    "Then" : {},
+    "These run for every priority, in addition to what you see above." : {},
+    "This becomes a public issue on GitHub. No GitHub account needed. Leave out names and anything private." : {},
+    "This opens GitHub's issue form in your browser, filled in. Leave out names and anything private." : {},
+    "This topic is busy. NtfyBar is holding further alerts until it calms down; every message is in History." : {},
+    "Thread" : {},
+    "Thread gathers messages in one panel of chat bubbles, grouped by topic. Hairline is a flat card. Capsule is a one-line pill and Island a small tab under the menu bar; both stay small until you point at or click them. Several popups at once share one panel, a row each: click a row to open it, or set Messages in a group to Always expanded. Popups without a priority, like a plugin's, follow their colour: warning counts as High, critical as Urgent." : {},
+    "Thread · chat bubbles, grouped by topic" : {},
+    "Thread, %lld messages" : {},
+    "Time limit" : {},
+    "Timeout (s)" : {},
+    "Timeout (s, 0 = stays)" : {},
+    "Times and results of recent sends. Private parts are hidden." : {},
+    "Timing and sound are set in When a message arrives. The popup carries the message's own buttons, plus Copy and Open." : {},
+    "Tip a Coffee on Ko-fi ☕" : {},
+    "Tip a coffee ☕" : {},
+    "Tipped on Ko-fi? Add your Ko-fi name and your request goes to the front of my queue." : {},
+    "Title" : {},
+    "Title contains" : {},
+    "Title matches regex" : {},
+    "Title template" : {},
+    "Today" : {},
+    "Token" : {},
+    "Too many reports from this network right now. Try again later, or open the report on GitHub." : {},
+    "Top center" : {},
+    "Top right" : {},
+    "Topic" : {},
+    "Topic: 1–64 letters, digits, - or _." : {},
+    "Topics" : {},
+    "Topics in the panel" : {},
+    "Topics: %lld (%lld on)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Topics: %1$lld (%2$lld on)"
+          }
+        }
+      }
+    },
+    "Try Again" : {},
+    "Try Now" : {},
+    "Try a different search or topic." : {},
+    "Type the shortcut…" : {},
+    "URL" : {},
+    "URL template" : {},
+    "Unavailable (not running as an app bundle)" : {},
+    "Under When a message arrives, Show picks a macOS notification, NtfyBar's popup, both or nothing, then how long the popup stays and its sound. Handle important messages differently gives priority 4 and 5 their own plan." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual"
+    },
+    "Undo" : {},
+    "Undo makes them unread again" : {},
+    "Uninstall" : {},
+    "Uninstall %@?" : {},
+    "Uninstall?" : {},
+    "Unmute" : {},
+    "Unmute This Topic (muted %@)" : {},
+    "Unread" : {},
+    "Until %@" : {},
+    "Until I Turn It Back On" : {},
+    "Until Resumed" : {},
+    "Until Tomorrow, %@" : {},
+    "Until resumed" : {},
+    "Untitled rule" : {},
+    "Untitled topic" : {},
+    "Unverified" : {},
+    "Unverified source. Only continue if you trust whoever made this plugin." : {},
+    "Updated" : {},
+    "Updated in %@" : {},
+    "Update…" : {},
+    "Urgent" : {},
+    "Urgent only (5)" : {},
+    "Urgent priority" : {},
+    "Usage Data" : {},
+    "Use 24-hour HH:MM, for example 20:00. Not saved yet." : {},
+    "Use simple settings…" : {},
+    "Username" : {},
+    "Username and password" : {},
+    "Version %@ (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Version %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "View Issue" : {},
+    "Volume 1 is at **94%**. The nightly snapshot may fail." : {},
+    "Volume 1 is at 94%." : {},
+    "Warning" : {},
+    "Water leak under the sink" : {},
+    "Welcome" : {},
+    "Welcome Guide…" : {},
+    "Welcome to NtfyBar" : {},
+    "What" : {},
+    "What are you trying to do, and what would you like the app to do?" : {},
+    "What happened, and what did you expect instead? Steps to make it happen again help a lot." : {},
+    "What's New in %@" : {},
+    "What's New in NtfyBar" : {},
+    "What's New in NtfyBar · New" : {},
+    "When a message arrives" : {},
+    "When several popups arrive together they share one panel, one row each" : {},
+    "Who made it, and links" : {},
+    "Why: %@" : {},
+    "Work anywhere on your Mac. Copy latest message copies this topic's newest message (the title when there is no text). Run command on latest message runs the command on it with /bin/zsh — the message on stdin and in $NTFY_MESSAGE, $NTFY_TITLE, $NTFY_TOPIC — and copies what it prints (60 s limit). Send clipboard to this topic publishes your clipboard's files, picture or text here." : {},
+    "Yesterday" : {},
+    "You already subscribe to this topic on this server." : {},
+    "Your messages are in History" : {
+      "comment" : "Guide page, title",
+      "extractionState" : "manual"
+    },
+    "another package with the id %@ is already loaded" : {},
+    "apiVersion must be 1" : {},
+    "by %@" : {},
+    "by priority" : {},
+    "can't read “%@”" : {},
+    "cannot read %@" : {},
+    "click" : {},
+    "clipboard.write" : {},
+    "description is required (≤120 characters)" : {},
+    "download failed: %@" : {},
+    "e.g. ntfybar-k3Xq9Lw2…" : {},
+    "entry must be a .js file listed in files" : {},
+    "example.com renews on Friday; one auto-renew failed." : {},
+    "exit code %d" : {},
+    "extra, comma-separated" : {},
+    "file URL" : {},
+    "file name %@" : {},
+    "file too large: %@" : {},
+    "files" : {},
+    "files has duplicates" : {},
+    "files must list plugin.json" : {},
+    "floating" : {},
+    "folder name must equal the id" : {},
+    "function %@ is not defined" : {},
+    "function must be a JavaScript identifier" : {},
+    "high" : {},
+    "high and up: %@" : {},
+    "history.read" : {},
+    "home" : {},
+    "html popups are not supported yet (planned for v1.1)" : {},
+    "id" : {},
+    "id belongs to package %@" : {},
+    "id must be reverse-DNS, lowercase (e.g. com.example.my-plugin)" : {},
+    "invalid marketplace entry: %@" : {},
+    "invalid package: %@" : {},
+    "json" : {},
+    "kind must be condition or action" : {},
+    "macOS notifications" : {},
+    "macOS notifications: allowed" : {},
+    "macOS notifications: denied" : {},
+    "macOS notifications: not asked" : {},
+    "main deployed" : {},
+    "manifest files differ from the marketplace entry" : {},
+    "manifest id differs from the marketplace entry" : {},
+    "manifest permissions differ from the marketplace entry" : {},
+    "manifest version differs from the marketplace entry" : {},
+    "marketplaces must use https" : {},
+    "message" : {},
+    "messages" : {},
+    "messages from %@" : {},
+    "messages from %@ with “%@”" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "messages from %1$@ with “%2$@”"
+          }
+        }
+      }
+    },
+    "messages with “%@”" : {},
+    "missing file: %@" : {},
+    "more than %lld files" : {},
+    "name is required" : {},
+    "name is required (≤60 characters)" : {},
+    "nas-backup" : {},
+    "needs NtfyBar %@ or later" : {},
+    "no plugin host" : {},
+    "not a marketplace index" : {},
+    "not a valid URL" : {},
+    "not allowed on this topic" : {},
+    "openURL" : {},
+    "other" : {},
+    "overFullScreen" : {},
+    "package larger than 10 MB" : {},
+    "param %@: choice needs 2–20 unique choices made of letters, digits, _ or -" : {},
+    "param key must be an identifier" : {},
+    "paused" : {},
+    "permissionReasons needs a reason (≤120 characters) for %@" : {},
+    "permissions has duplicates" : {},
+    "plugin.json is missing or too large" : {},
+    "plugin.json is not valid: %@" : {},
+    "plugin.json missing or invalid" : {},
+    "priority.default" : {
+      "comment" : "Priority 3",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Default"
+          }
+        }
+      }
+    },
+    "provider %@ skipped: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "provider %1$@ skipped: %2$@"
+          }
+        }
+      }
+    },
+    "provider id must start with %@." : {},
+    "providers is empty" : {},
+    "publish" : {},
+    "script failed to load: %@" : {},
+    "sent %lld of %lld, then %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "sent %1$lld of %2$lld, then %3$@"
+          }
+        }
+      }
+    },
+    "server unreachable" : {},
+    "sha256 of %@" : {},
+    "source.ref" : {},
+    "source.ref / source.path" : {},
+    "source.repo" : {},
+    "source.type must be github" : {},
+    "storage" : {},
+    "template" : {},
+    "the NtfyBar name and com.ntfybar namespace are reserved for official plugins" : {},
+    "the server URL is not valid" : {},
+    "the topic no longer exists" : {},
+    "timed out after %lld s" : {},
+    "title" : {},
+    "to" : {},
+    "too large for the server" : {},
+    "too many messages, try again in a minute" : {},
+    "topCenter" : {},
+    "topRight" : {},
+    "topic muted" : {},
+    "topics.read" : {},
+    "ui" : {},
+    "unknown permission %@" : {},
+    "unknown permission: %@" : {},
+    "unknown popup engine: %@" : {},
+    "unread messages" : {},
+    "unread messages from %@" : {},
+    "unread messages from %@ with “%@”" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "unread messages from %1$@ with “%2$@”"
+          }
+        }
+      }
+    },
+    "unread messages with “%@”" : {},
+    "unsafe file name: %@" : {},
+    "until %@" : {},
+    "until %@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "until %1$@ %2$@"
+          }
+        }
+      }
+    },
+    "until you turn it back on" : {},
+    "urgent" : {},
+    "urgent: %@" : {},
+    "version is required" : {},
+    "while away" : {},
+    "© Roy Padina · MIT" : {},
+    "·" : {
+      "shouldTranslate" : false
+    },
+    "· %lld messages" : {},
+    "· while away" : {},
+    "“%@” is over 100 MB" : {},
+    "“%@” isn't a shortcut NtfyBar can use." : {},
+    "…for at most" : {},
+    "☕" : {
+      "shouldTranslate" : false
+    },
+    "☕ optional" : {},
+    "♥" : {
+      "shouldTranslate" : false
+    }
+  },
+  "version" : "1.0"
+}

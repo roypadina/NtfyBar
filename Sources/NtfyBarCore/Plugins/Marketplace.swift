@@ -33,10 +33,10 @@ public enum MarketplaceError: Error, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case let .invalidEntry(s): "invalid marketplace entry: \(s)"
-        case let .download(s): "download failed: \(s)"
-        case let .checksumMismatch(f): "\(f) doesn't match its checksum — refused"
-        case let .invalidPackage(e): "invalid package: " + e.joined(separator: "; ")
+        case let .invalidEntry(s): localized("invalid marketplace entry: \(s)")
+        case let .download(s): localized("download failed: \(s)")
+        case let .checksumMismatch(f): localized("\(f) doesn't match its checksum — refused")
+        case let .invalidPackage(e): localized("invalid package: \(e.joined(separator: localized("; ")))")
         }
     }
 }
@@ -70,7 +70,7 @@ public enum Marketplace {
     }
 
     public static func fetchIndex(_ url: URL, session: URLSession) async throws -> MarketplaceIndex {
-        guard url.scheme?.lowercased() == "https" else { throw MarketplaceError.download("marketplaces must use https") }
+        guard url.scheme?.lowercased() == "https" else { throw MarketplaceError.download(localized("marketplaces must use https")) }
         let data = try await get(url, session: session, cap: 1024 * 1024)
         do {
             let index = try JSONDecoder().decode(Index.self, from: data)
@@ -79,26 +79,26 @@ public enum Marketplace {
             if skipped > 0 { Log.plugins.error("marketplace skipped \(skipped, privacy: .public) invalid entries") }
             return MarketplaceIndex(id: index.id, name: index.name, plugins: rows)
         } catch {
-            throw MarketplaceError.download("not a marketplace index")
+            throw MarketplaceError.download(localized("not a marketplace index"))
         }
     }
 
     static func validate(_ e: MarketplaceEntry) throws {
         func bad(_ s: String) -> MarketplaceError { .invalidEntry(s) }
-        guard PluginManifest.isValidId(e.id) else { throw bad("id") }
-        guard e.source.type == "github" else { throw bad("source.type must be github") }
-        guard e.source.repo.range(of: #"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"#, options: .regularExpression) != nil else { throw bad("source.repo") }
+        guard PluginManifest.isValidId(e.id) else { throw bad(localized("id")) }
+        guard e.source.type == "github" else { throw bad(localized("source.type must be github")) }
+        guard e.source.repo.range(of: #"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"#, options: .regularExpression) != nil else { throw bad(localized("source.repo")) }
         for part in [e.source.ref, e.source.path] {
             guard part.range(of: #"^[A-Za-z0-9_./-]*$"#, options: .regularExpression) != nil, !part.contains(".."),
-                  !part.hasPrefix("/") else { throw bad("source.ref / source.path") }
+                  !part.hasPrefix("/") else { throw bad(localized("source.ref / source.path")) }
         }
-        guard !e.source.ref.isEmpty else { throw bad("source.ref") }
-        guard !e.files.isEmpty, e.files.count <= 50 else { throw bad("files") }
+        guard !e.source.ref.isEmpty else { throw bad(localized("source.ref")) }
+        guard !e.files.isEmpty, e.files.count <= 50 else { throw bad(localized("files")) }
         for (name, hash) in e.files {
-            guard PluginManifest.isSafeFileName(name) else { throw bad("file name \(name)") }
-            guard hash.range(of: #"^[0-9a-fA-F]{64}$"#, options: .regularExpression) != nil else { throw bad("sha256 of \(name)") }
+            guard PluginManifest.isSafeFileName(name) else { throw bad(localized("file name \(name)")) }
+            guard hash.range(of: #"^[0-9a-fA-F]{64}$"#, options: .regularExpression) != nil else { throw bad(localized("sha256 of \(name)")) }
         }
-        for p in e.permissions where Permission(rawValue: p) == nil { throw bad("unknown permission \(p)") }
+        for p in e.permissions where Permission(rawValue: p) == nil { throw bad(localized("unknown permission \(p)")) }
     }
 
     public static func fileURL(_ e: MarketplaceEntry, _ name: String, rawBase: String = rawBase) -> URL? {
@@ -112,22 +112,22 @@ public enum Marketplace {
         var files: [String: Data] = [:]
         var total = 0
         for (name, expected) in entry.files.sorted(by: { $0.key < $1.key }) {
-            guard let url = fileURL(entry, name, rawBase: rawBase) else { throw MarketplaceError.invalidEntry("file URL") }
+            guard let url = fileURL(entry, name, rawBase: rawBase) else { throw MarketplaceError.invalidEntry(localized("file URL")) }
             let data = try await get(url, session: session, cap: PluginManifest.maxFileBytes)
             total += data.count
-            guard total <= PluginManifest.maxPackageBytes else { throw MarketplaceError.invalidPackage(["package larger than 10 MB"]) }
+            guard total <= PluginManifest.maxPackageBytes else { throw MarketplaceError.invalidPackage([localized("package larger than 10 MB")]) }
             guard sha256Hex(data) == expected.lowercased() else { throw MarketplaceError.checksumMismatch(name) }
             files[name] = data
         }
         guard let manifestData = files["plugin.json"],
               let manifest = try? JSONDecoder().decode(PluginManifest.self, from: manifestData) else {
-            throw MarketplaceError.invalidPackage(["plugin.json missing or invalid"])
+            throw MarketplaceError.invalidPackage([localized("plugin.json missing or invalid")])
         }
         var errors = manifest.packageErrors(folderName: entry.id, fileSizes: files.mapValues(\.count), appVersion: appVersion)
-        if manifest.id != entry.id { errors.append("manifest id differs from the marketplace entry") }
-        if manifest.version != entry.version { errors.append("manifest version differs from the marketplace entry") }
-        if Set(manifest.permissions) != Set(entry.permissions) { errors.append("manifest permissions differ from the marketplace entry") }
-        if Set(manifest.files) != Set(entry.files.keys) { errors.append("manifest files differ from the marketplace entry") }
+        if manifest.id != entry.id { errors.append(localized("manifest id differs from the marketplace entry")) }
+        if manifest.version != entry.version { errors.append(localized("manifest version differs from the marketplace entry")) }
+        if Set(manifest.permissions) != Set(entry.permissions) { errors.append(localized("manifest permissions differ from the marketplace entry")) }
+        if Set(manifest.files) != Set(entry.files.keys) { errors.append(localized("manifest files differ from the marketplace entry")) }
         guard errors.isEmpty else { throw MarketplaceError.invalidPackage(errors) }
         return PreparedInstall(entry: entry, manifest: manifest, files: files, marketplaceURL: marketplaceURL)
     }
@@ -181,8 +181,8 @@ public enum Marketplace {
             throw MarketplaceError.download(error.localizedDescription)
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 else { throw MarketplaceError.download("HTTP \(status)") }
-        guard data.count <= cap else { throw MarketplaceError.invalidPackage(["\(url.lastPathComponent) is too large"]) }
+        guard status == 200 else { throw MarketplaceError.download(localized("HTTP \(status)")) }
+        guard data.count <= cap else { throw MarketplaceError.invalidPackage([localized("\(url.lastPathComponent) is too large")]) }
         return data
     }
 }

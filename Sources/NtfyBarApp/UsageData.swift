@@ -142,12 +142,16 @@ enum UsageData {
             "build": info?["CFBundleVersion"] as? String ?? "?",
             "os": "\(os.majorVersion)",  // major only: with ~100 installs, minor + region + arch is near a fingerprint
             "arch": arch,
-            "lang": Locale.current.language.languageCode?.identifier ?? "?",
+            "lang": reportLanguage(),
             "installAge": installAge(installDate, now: now),
             "settings": settings.merging(kitSettings()) { app, _ in app },
             "counts": counts,
             "otherApps": otherApps(),
         ]
+    }
+
+    nonisolated static func reportLanguage(_ preferred: [String] = Locale.preferredLanguages) -> String {
+        preferred.first.flatMap { Locale(identifier: $0).language.languageCode?.identifier } ?? "?"
     }
 
     /// Same keys in every app: how the app was installed and the user's Sparkle update choices. Booleans and enums only.

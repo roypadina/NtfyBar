@@ -137,6 +137,14 @@ struct GuidePicture: View {
 
     // MARK: pictures
 
+    static func menuBarTime(language: String = Bundle.main.preferredLocalizations.first ?? "en") -> String {
+        let formatter = DateFormatter()
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.locale = Locale(identifier: language.hasPrefix("en") ? "en_US_POSIX" : language)
+        if language.hasPrefix("en") { formatter.dateFormat = "EEE h:mm" } else { formatter.setLocalizedDateFormatFromTemplate("EEEHmm") }
+        return formatter.string(from: Date(timeIntervalSince1970: 380_460))  // l10n: Monday at 9:41 UTC
+    }
+
     private var menuBar: some View {
         VStack(alignment: .trailing, spacing: 4) {
             HStack(spacing: 14) {
@@ -144,23 +152,23 @@ struct GuidePicture: View {
                 HStack(spacing: 3) { Image(systemName: "bell"); Text("2") }
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
-                Text("Mon 9:41")
+                Text(Self.menuBarTime())
             }
             .font(.system(size: 13))
             .padding(.horizontal, 12).frame(height: 24)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .background(.bar)
             VStack(alignment: .leading, spacing: 0) {
-                menuRow("Connected · 3 topics", dim: true)
-                menuRow("Recent", submenu: true)
-                menuRow("Publish…")
-                menuRow("History…")
+                menuRow(localized("Connected · 3 topics"), dim: true)
+                menuRow(localized("Recent"), submenu: true)
+                menuRow(localized("Publish…"))
+                menuRow(localized("History…"))
                 Divider().padding(.vertical, 3)
-                menuRow("Check for Updates…")
-                menuRow("Settings…", key: "⌘,")
+                menuRow(localized("Check for Updates…"))
+                menuRow(localized("Settings…"), key: "⌘,")
                 Divider().padding(.vertical, 3)
-                menuRow("About NtfyBar")
-                menuRow("NtfyBar Guide", highlighted: true)
+                menuRow(localized("About NtfyBar"))
+                menuRow(localized("NtfyBar Guide"), highlighted: true)
             }
             .padding(5)
             .frame(width: 230)
@@ -175,14 +183,14 @@ struct GuidePicture: View {
     private var recentPanel: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                PDChip("All", chosen: true)
-                PDChip("Unread", count: 2, chosen: false)
+                PDChip(localized("All"), chosen: true)
+                PDChip(localized("Unread"), count: 2, chosen: false)
                 Spacer()
-                PDChip("All Topics", chosen: false, chevron: true)
+                PDChip(localized("All Topics"), chosen: false, chevron: true)
             }
-            panelRow(Self.message(Self.home, "p1", minutesAgo: 5, title: "Disk almost full", body: "Volume 1 is at 94%.", priority: 5, tags: ["warning"], read: false), "Home")
-            panelRow(Self.message(Self.builds, "p2", minutesAgo: 50, title: "main deployed", body: "Build #482 passed and went live.", priority: 3, tags: ["white_check_mark"], read: false), "Builds")
-            panelRow(Self.message(Self.alerts, "p3", minutesAgo: 95, title: "Backup finished", body: "1,204 files, no errors.", priority: 2, tags: ["floppy_disk"], read: true), "Alerts")
+            panelRow(Self.message(Self.home, "p1", minutesAgo: 5, title: localized("Disk almost full"), body: localized("Volume 1 is at 94%."), priority: 5, tags: ["warning"], read: false), localized("Home"))
+            panelRow(Self.message(Self.builds, "p2", minutesAgo: 50, title: localized("main deployed"), body: localized("Build #482 passed and went live."), priority: 3, tags: ["white_check_mark"], read: false), localized("Builds"))
+            panelRow(Self.message(Self.alerts, "p3", minutesAgo: 95, title: localized("Backup finished"), body: localized("1,204 files, no errors."), priority: 2, tags: ["floppy_disk"], read: true), localized("Alerts"))
         }
         .padding(12)
         .frame(width: 430)
@@ -214,11 +222,11 @@ struct GuidePicture: View {
     private var topics: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                SidebarRow(icon: "bell.fill", title: "Builds", subtitle: "Notification + popup · high and up: Popup, stays")
+                SidebarRow(icon: "bell.fill", title: localized("Builds"), subtitle: localized("Notification + popup · high and up: Popup, stays"))
                     .padding(.horizontal, 6).frame(maxWidth: .infinity, alignment: .leading).frame(height: SidebarRow.height)
                     .overlay(RoundedRectangle(cornerRadius: PDRadius.chip, style: .continuous).strokeBorder(Theme.look.accent, lineWidth: 2))
-                SidebarRow(icon: "bell.fill", title: "Home", subtitle: "Popup, stays").padding(.horizontal, 6).frame(height: SidebarRow.height)
-                SidebarRow(icon: "bell.fill", title: "Alerts", subtitle: "Notification").padding(.horizontal, 6).frame(height: SidebarRow.height)
+                SidebarRow(icon: "bell.fill", title: localized("Home"), subtitle: localized("Popup, stays")).padding(.horizontal, 6).frame(height: SidebarRow.height)
+                SidebarRow(icon: "bell.fill", title: localized("Alerts"), subtitle: localized("Notification")).padding(.horizontal, 6).frame(height: SidebarRow.height)
                 Spacer()
                 HStack(spacing: 12) { Image(systemName: "plus"); Image(systemName: "minus") }
                     .font(.body.weight(.medium)).padding(.leading, 6)
@@ -229,16 +237,16 @@ struct GuidePicture: View {
             Divider()
             form {
                 Text("Subscription").font(.headline).padding(.bottom, 2)
-                formRow("Label") { Text("Builds") }
-                formRow("Server") { Text("ntfy.example.com") }
-                formRow("Topic") {
+                formRow(localized("Label")) { Text("Builds") }
+                formRow(localized("Server")) { Text(verbatim: "ntfy.example.com") }
+                formRow(localized("Topic")) {
                     HStack(spacing: 6) {
-                        Text("builds-7f3k9q2x").font(.system(.body, design: .monospaced))
+                        Text(verbatim: "builds-7f3k9q2x").font(.system(.body, design: .monospaced))
                         Text("Random").padding(.horizontal, 8).padding(.vertical, 1)
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
                     }
                 }
-                formRow("Enabled") { switchOn }
+                formRow(localized("Enabled")) { switchOn }
             }
         }
         .frame(width: 480, height: 220)
@@ -249,15 +257,15 @@ struct GuidePicture: View {
     private var plan: some View {
         form(spacing: 3) {
             Text("When a message arrives").font(.headline)
-            formRow("Show") { popUp("Notification and popup") }
-            formRow("Close the popup after") { popUp("20 s") }
-            formRow("Sound") { popUp("None") }
-            formRow("Handle important messages differently") { switchOn }
+            formRow(localized("Show")) { popUp(localized("Notification and popup")) }
+            formRow(localized("Close the popup after")) { popUp(localized("20 s")) }
+            formRow(localized("Sound")) { popUp(localized("None")) }
+            formRow(localized("Handle important messages differently")) { switchOn }
             Text("Important messages").font(.headline).padding(.top, 6)
-            formRow("Priority") { popUp("High and urgent (4–5)") }
-            formRow("Show") { popUp("NtfyBar's popup") }
-            formRow("Close the popup after") { popUp("Stays") }
-            formRow("Sound") { popUp("Basso") }
+            formRow(localized("Priority")) { popUp(localized("High and urgent (4–5)")) }
+            formRow(localized("Show")) { popUp(localized("NtfyBar's popup")) }
+            formRow(localized("Close the popup after")) { popUp(localized("Stays")) }
+            formRow(localized("Sound")) { popUp("Basso") }
         }
         .font(.callout)
         .frame(width: 440)
@@ -295,14 +303,14 @@ struct GuidePicture: View {
     private var styles: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                caption("Thread · chat bubbles, grouped by topic")
+                caption(localized("Thread · chat bubbles, grouped by topic"))
                 Self.popup(PopupFixtures.thread(), style: .thread, scale: 0.44)
             }
             VStack(alignment: .leading, spacing: 9) {
-                ForEach([(AlertStyle.island, PopupUrgency.low, "a small tab"), (.capsule, .normal, "a pill that opens"),
-                         (.hairline, .urgent, "a flat card")], id: \.0) { style, u, line in
+                ForEach([(AlertStyle.island, PopupUrgency.low, localized("Island · a small tab")), (.capsule, .normal, localized("Capsule · a pill that opens")),
+                         (.hairline, .urgent, localized("Hairline · a flat card"))], id: \.0) { style, u, line in
                     VStack(alignment: .leading, spacing: 4) {
-                        caption("\(PopupStyleSection.name(style)) · \(line)")
+                        caption(line)
                         Self.popup(u, style: style, scale: 0.42)
                     }
                 }
@@ -314,9 +322,9 @@ struct GuidePicture: View {
     private var styleCases: some View {
         HStack(alignment: .top, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
-                caption("High and urgent · Hairline, alone")
+                caption(localized("High and urgent · Hairline, alone"))
                 Self.popup(.urgent, scale: 0.3)
-                caption("Min, low and default · one Thread").padding(.top, 5)
+                caption(localized("Min, low and default · one Thread")).padding(.top, 5)
                 Self.popup(PopupFixtures.thread(), style: .thread, scale: 0.3)
             }
             PopupStyleSection(styles: .constant([:]))
@@ -345,12 +353,12 @@ struct GuidePicture: View {
     }
 
     private var popup: some View {
-        let m = Self.message(Self.home, "guide-popup", minutesAgo: 0, title: "Disk almost full",
-                             body: "Volume 1 is at **94%**. The nightly snapshot may fail.", priority: 5, tags: ["warning"], read: false,
-                             actions: [NtfyAction(action: "view", label: "Open dashboard", url: "https://example.com/storage")])
+        let m = Self.message(Self.home, "guide-popup", minutesAgo: 0, title: localized("Disk almost full"),
+                             body: localized("Volume 1 is at **94%**. The nightly snapshot may fail."), priority: 5, tags: ["warning"], read: false,
+                             actions: [NtfyAction(action: "view", label: localized("Open dashboard"), url: "https://example.com/storage")])
         var settings = PopupSettings()
         settings.showOpen = false
-        let content = PopupContent.forMessage(PopupRequest(message: m, label: "Home", settings: settings))
+        let content = PopupContent.forMessage(PopupRequest(message: m, label: localized("Home"), settings: settings))
         return PopupView(state: PopupState(content, style: .hairline))
             .scaleEffect(0.8)
             .frame(width: 420, height: 200)
@@ -367,12 +375,12 @@ struct GuidePicture: View {
             .frame(width: 440)
             .background(.background, in: RoundedRectangle(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
-            notification(title: "Copied: main deployed")
+            notification(title: localized("Copied: main deployed"))
         }
     }
 
     private func keys(_ text: String?) -> some View {
-        Text(text.flatMap { Hotkey($0)?.symbols } ?? "Record Shortcut")
+        Text(text.flatMap { Hotkey($0)?.symbols } ?? localized("Record Shortcut"))
             .padding(.horizontal, 8).padding(.vertical, 1)
             .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
     }
@@ -401,8 +409,8 @@ struct GuidePicture: View {
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
                 Spacer()
             }
-            plugin("Reply Buttons", "Popup with up to three buttons; each sends its own reply to a topic you choose.", "Asks for: ui, publish")
-            plugin("Repeat & Burst", "Conditions on a topic's recent history.", "Asks for: history.read", bundled: true)
+            plugin(localized("Reply Buttons"), localized("Popup with up to three buttons; each sends its own reply to a topic you choose."), localized("Asks for: \("ui, publish")"))
+            plugin(localizedPlugin("Repeat & Burst"), localized("Conditions on a topic's recent history."), localized("Asks for: \("history.read")"), bundled: true)
         }
         .frame(width: 460)
         .background(.background, in: RoundedRectangle(cornerRadius: 10))
@@ -413,7 +421,7 @@ struct GuidePicture: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .top, spacing: 6) {
                 Text(name).fontWeight(.medium)
-                Text("1.0.0").foregroundStyle(.secondary)
+                Text(verbatim: "1.0.0").foregroundStyle(.secondary)
                 Spacer()
                 if bundled {
                     Text("Bundled with NtfyBar").font(.caption).foregroundStyle(.secondary)
@@ -432,7 +440,7 @@ struct GuidePicture: View {
     private var history: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                popUp("All topics")
+                popUp(localized("All topics"))
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     Text("Search titles and messages").foregroundStyle(.tertiary)
@@ -445,13 +453,13 @@ struct GuidePicture: View {
             .padding(8)
             Divider()
             VStack(spacing: 2) {
-                HistoryRow(message: Self.message(Self.home, "h1", minutesAgo: 5, title: "Disk almost full",
-                                                 body: "Volume 1 is at 94%.", priority: 5, tags: ["warning"], read: false), label: "Home")
-                HistoryRow(message: Self.message(Self.builds, "h2", minutesAgo: 50, title: "main deployed",
-                                                 body: "Build #482 passed and went live.", priority: 3, tags: ["white_check_mark"],
-                                                 read: false), label: "Builds")
-                HistoryRow(message: Self.message(Self.alerts, "h3", minutesAgo: 95, title: "Backup finished",
-                                                 body: "1,204 files, no errors.", priority: 2, tags: ["floppy_disk"], read: true), label: "Alerts")
+                HistoryRow(message: Self.message(Self.home, "h1", minutesAgo: 5, title: localized("Disk almost full"),
+                                                 body: localized("Volume 1 is at 94%."), priority: 5, tags: ["warning"], read: false), label: localized("Home"))
+                HistoryRow(message: Self.message(Self.builds, "h2", minutesAgo: 50, title: localized("main deployed"),
+                                                 body: localized("Build #482 passed and went live."), priority: 3, tags: ["white_check_mark"],
+                                                 read: false), label: localized("Builds"))
+                HistoryRow(message: Self.message(Self.alerts, "h3", minutesAgo: 95, title: localized("Backup finished"),
+                                                 body: localized("1,204 files, no errors."), priority: 2, tags: ["floppy_disk"], read: true), label: localized("Alerts"))
             }
             .padding(8)
         }

@@ -1,0 +1,18 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSLocalNetworkUsageDescription" : {
+      "comment" : "macOS asks for permission to reach the local network",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NtfyBar connects to ntfy servers on your local network when you add one."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
