@@ -104,11 +104,13 @@ public final class PluginManager {
                 pkg.errors.append("another package with the id \(pkg.id) is already loaded")
             }
             if pkg.state != .invalid { seen.insert(pkg.id) }
-            if pkg.state == .active, let manifest = pkg.manifest {
-                pkg.errors += activate(manifest, folder: folder, source: source, config: config)
-                if runtimes[pkg.id] == nil { pkg.state = .invalid }
-            }
             found.append(pkg)
+        }
+        for i in found.indices where found[i].state == .active {
+            let pkg = found[i]
+            guard let manifest = pkg.manifest else { continue }
+            found[i].errors += activate(manifest, folder: pkg.folder, source: pkg.source, config: config, packageIds: seen)
+            if runtimes[pkg.id] == nil { found[i].state = .invalid }
         }
         packages = found
     }
@@ -170,9 +172,9 @@ public final class PluginManager {
             pkg.verified = config.plugins.installedFrom[manifest.id] == PluginSettings.officialMarketplace
         }
         // NtfyBar's own name and id space only from verified sources (no look-alike plugins).
-        if !pkg.verified, manifest.id.hasPrefix("com.ntfybar.") || (manifest.author?.name ?? "").localizedCaseInsensitiveContains("ntfybar")
+        if !pkg.verified, PluginManifest.isOfficialId(manifest.id) || (manifest.author?.name ?? "").localizedCaseInsensitiveContains("ntfybar")
             || manifest.name.localizedCaseInsensitiveContains("ntfybar") {
-            pkg.errors = ["the NtfyBar name and com.ntfybar.* ids are reserved for official plugins"]
+            pkg.errors = ["the NtfyBar name and com.ntfybar namespace are reserved for official plugins"]
             return pkg
         }
         if config.plugins.disabledIds.contains(manifest.id) {
@@ -186,7 +188,7 @@ public final class PluginManager {
     }
 
     /// Builds the JS context with exactly the granted permissions and registers valid providers.
-    private func activate(_ manifest: PluginManifest, folder: URL, source: Source, config: Config) -> [String] {
+    private func activate(_ manifest: PluginManifest, folder: URL, source: Source, config: Config, packageIds: Set<String>) -> [String] {
         guard let host else { return ["no plugin host"] }
         guard let script = try? String(contentsOf: folder.appendingPathComponent(manifest.entry), encoding: .utf8) else {
             return ["cannot read \(manifest.entry)"]
@@ -201,8 +203,12 @@ public final class PluginManager {
         }
         runtimes[manifest.id] = runtime
         var errors: [String] = []
+        let nestedPackages = packageIds.filter { $0.hasPrefix(manifest.id + ".") }.sorted()
         for p in manifest.providers {
             var problems = manifest.providerErrors(p)
+            if let owner = nestedPackages.first(where: { p.id == $0 || p.id.hasPrefix($0 + ".") }) {
+                problems.append("id belongs to package \(owner)")
+            }
             if problems.isEmpty, !runtime.hasFunction(p.function) { problems.append("function \(p.function) is not defined") }
             guard problems.isEmpty else {
                 errors.append("provider \(p.id) skipped: " + problems.joined(separator: "; "))
@@ -211,15 +217,16 @@ public final class PluginManager {
             let d = ProviderDescriptor(id: p.id, kind: p.kind == "condition" ? .condition : .action, name: p.name,
                                        description: p.description, params: p.params ?? [], packageId: manifest.id)
             let function = p.function, name = manifest.name, pluginId = manifest.id
+            let keys = Set(d.params.map(\.key))
             if d.kind == .condition {
                 registry.register(d) { [weak runtime] ctx, params in
                     guard let runtime else { throw PluginError.unavailable }
-                    return try runtime.condition(function, ctx: ctx, params: params)
+                    return try runtime.condition(function, ctx: ctx, params: params.filter { keys.contains($0.key) })
                 }
             } else {
                 registry.register(d) { [weak runtime] ctx, params in
                     guard let runtime else { throw PluginError.unavailable }
-                    guard let spec = try runtime.action(function, ctx: ctx, params: params) else { return ActionOutput() }
+                    guard let spec = try runtime.action(function, ctx: ctx, params: params.filter { keys.contains($0.key) }) else { return ActionOutput() }
                     return ActionOutput([.pluginPopup(PluginPopupRequest(pluginId: pluginId, pluginName: name, spec: spec,
                                                                          topicId: ctx.topic.id, messageId: ctx.message.ntfy.id,
                                                                          label: ctx.label, defaults: ctx.topic.popup.settings(timeoutSec: 0)))])

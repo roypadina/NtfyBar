@@ -125,6 +125,26 @@ struct CapabilityTests {
         #expect(try both.condition("other", ctx: host.ctx(), params: ["t": .string(host.otherTopic.id.uuidString)]))
     }
 
+    @Test func messageAndHistoryActionsUseTheSameAllowlist() throws {
+        var m = makeMessage(topicId: host.triggerTopic.id)
+        var action = NtfyAction(action: "http", label: "Ack", url: "https://links.example/ack", method: "POST",
+                                headers: ["X-Example": "value"], body: "request body", clear: true)
+        action.id = "action-id"
+        m.ntfy.actions = [action]
+        host.messages[m.topicId] = [m]
+        host.grants[id] = [.historyRead]
+        let script = """
+            function check(ctx) {
+              return [ctx.message.actions[0], ntfy.history({})[0].actions[0]].every(a =>
+                Object.keys(a).sort().join(',') === 'action,clear,label,method,url' &&
+                a.action === 'http' && a.label === 'Ack' && a.method === 'POST' &&
+                a.url === 'https://links.example/ack' && a.clear === true);
+            }
+            """
+        let runtime = try PluginRuntime(pluginId: id, script: script, granted: [.historyRead], host: host)
+        #expect(try runtime.condition("check", ctx: host.ctx(m), params: [:]))
+    }
+
     @Test func publishOnlyToConfiguredTopicsAndOpenOnlyHttp() throws {
         let script = """
             function badTopic(ctx) { return ntfy.publish({topicId: '00000000-0000-0000-0000-000000000000', message: 'x'}); }
@@ -416,6 +436,7 @@ struct PluginHardeningTests {
     @Test func reservedNamesNeedAVerifiedSource() throws {
         let local = tempDir()
         _ = try writePackage(local, id: "com.ntfybar.lookalike")
+        _ = try writePackage(local, id: "com.ntfybar")
         let folder = try writePackage(local, id: "com.example.impostor")
         var m = try JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent("plugin.json"))) as! [String: Any]
         m["author"] = ["name": "NtfyBar Team"]
@@ -423,7 +444,7 @@ struct PluginHardeningTests {
         host.config.plugins.localFolders = [local.path]
         let manager = PluginManager(bundledDirectory: nil, installedDirectory: tempDir(), appVersion: "1.0.0", registry: ProviderRegistry(), host: host)
         manager.reload(config: host.config)
-        #expect(manager.packages.count == 2 && manager.packages.allSatisfy { $0.state == .invalid })
+        #expect(manager.packages.count == 3 && manager.packages.allSatisfy { $0.state == .invalid })
     }
 }
 
@@ -436,15 +457,15 @@ final class InstallPolicyTests {
         try Engine(store: ConfigStore(directory: tempDir()), session: StubProtocol.session(), bundledPlugins: bundledPluginsDir)
     }
 
-    func prepared(id: String, from marketplace: String) async throws -> PreparedInstall {
-        let src = try writePackage(tempDir(), id: id, permissions: ["ui"])
+    func prepared(id: String, from marketplace: String, version: String = "1.0.0") async throws -> PreparedInstall {
+        let src = try writePackage(tempDir(), id: id, permissions: ["ui"], version: version)
         let files = ["plugin.json": try Data(contentsOf: src.appendingPathComponent("plugin.json")),
                      "main.js": try Data(contentsOf: src.appendingPathComponent("main.js"))]
         StubProtocol.register(host) { req, _ in
             guard let data = files[req.url!.lastPathComponent] else { return [.status(404), .end] }
             return [.status(200), .data(data), .end]
         }
-        let entry = MarketplaceEntry(id: id, name: "T", description: "d", version: "1.0.0", permissions: ["ui"],
+        let entry = MarketplaceEntry(id: id, name: "T", description: "d", version: version, permissions: ["ui"],
                                      source: .init(type: "github", repo: "someone/p", ref: "main", path: ""),
                                      files: files.mapValues(Marketplace.sha256Hex))
         return try await Marketplace.prepare(entry, marketplaceURL: marketplace, session: StubProtocol.session(),
@@ -458,8 +479,35 @@ final class InstallPolicyTests {
         try e.install(try await prepared(id: "com.example.mine", from: "https://one.example/m.json"))
         #expect(e.pluginPackages.first { $0.id == "com.example.mine" }?.state == .active)
         #expect(e.installConflict(id: "com.example.mine", marketplaceURL: "https://one.example/m.json") == nil, "update from the same marketplace")
+        #expect(e.installConflict(id: "com.ntfybar", marketplaceURL: "https://one.example/m.json") != nil)
         let rival = try await prepared(id: "com.example.mine", from: "https://two.example/m.json")
         #expect(throws: MarketplaceError.self) { try e.install(rival) }
+    }
+
+    @Test func sameMarketplaceCannotInstallAnOlderVersion() async throws {
+        let e = try engine()
+        let id = "com.example.updated"
+        let source = "https://one.example/m.json"
+        let old = try await prepared(id: id, from: source)
+        try e.install(try await prepared(id: id, from: source, version: "2.0.0"))
+        #expect(throws: MarketplaceError.self) { try e.install(old) }
+        #expect(e.plugins.package(id)?.manifest?.version == "2.0.0")
+    }
+
+    @Test func installingFromAnotherSourceStartsWithEmptyStorage() async throws {
+        let e = try engine()
+        let id = "com.example.stored"
+        let source = "https://one.example/m.json"
+        try e.install(try await prepared(id: id, from: source))
+        let storage = PluginStorage(directory: e.pluginDataDirectory, pluginId: id)
+        try storage.set("example", .string("old"))
+        try e.install(try await prepared(id: id, from: source, version: "2.0.0"))
+        #expect(PluginStorage(directory: e.pluginDataDirectory, pluginId: id).get("example") == .string("old"))
+        let pkg = try #require(e.plugins.package(id))
+        try FileManager.default.removeItem(at: pkg.folder)
+        e.reloadPlugins()
+        try e.install(try await prepared(id: id, from: "https://two.example/m.json"))
+        #expect(PluginStorage(directory: e.pluginDataDirectory, pluginId: id).get("example") == nil)
     }
 
     @Test func declinedConsentWritesNothing() async throws {

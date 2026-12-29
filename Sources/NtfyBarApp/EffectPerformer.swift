@@ -38,13 +38,13 @@ final class EffectPerformer {
                 copy(text)
             case let .attachment(m, copyAfterSec):
                 let started = Date()
-                Task { @MainActor in
+                model.engine.performPending { [self] in
                     do {
                         let file = try await attachmentFile(m)
                         guard let gap = copyAfterSec else { return }
                         let wait = gap - Date().timeIntervalSince(started)
                         if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
-                        copyFile(file, type: m.ntfy.attachment?.type)
+                        if model.engine.claimCopy(for: m) { copyFile(file, type: m.ntfy.attachment?.type) }
                     } catch { Log.app.error("attachment: \(error.localizedDescription, privacy: .public)") }
                 }
             case let .playSound(name):
@@ -54,10 +54,10 @@ final class EffectPerformer {
             case let .runCommand(settings, m, label, output):
                 model.engine.runCommand(settings, message: m, onFailure: { [weak model] reason in
                     model?.notifier.post(NotificationText(title: "Command failed · \(label)", subtitle: "", body: reason), category: nil)
-                }, onResult: output.map { output in { [weak self] r in
+                }, onResult: output.map { output in { @MainActor @Sendable [weak self] r in
                     guard let self else { return }
                     let res = output.result(of: r, message: m, label: label)
-                    if let text = res.copy { copy(text) }
+                    if let text = res.copy, model.engine.claimCopy(for: m) { copy(text) }
                     if let note = res.notification, model.engine.config.topic(m.topicId)?.isMuted(at: Date()) != true {
                         model.notifier.post(m, label: label, silent: false, text: note)
                     }
@@ -67,7 +67,7 @@ final class EffectPerformer {
                     model?.notifier.post(NotificationText(title: "Shortcut failed", subtitle: "", body: reason), category: nil)
                 }
             case let .publish(request):
-                Task { try? await model.engine.publish(request, rateKey: "rules") }
+                model.engine.enqueuePublish(request, rateKey: "rules")
             }
         }
     }
@@ -157,7 +157,7 @@ final class EffectPerformer {
         case let .attachment(copyIt):
             guard let topicId = content.topicId, let id = content.messageId,
                   let m = model.engine.history.message(topicId: topicId, id: id) else { state.failed = button.id; return }
-            Task { @MainActor in
+            model.engine.performPending { [self] in
                 do {
                     let file = try await attachmentFile(m)
                     if copyIt { copyFile(file, type: m.ntfy.attachment?.type) }
@@ -197,8 +197,7 @@ final class EffectPerformer {
                 }
             }
         case let .plugin(buttonId):
-            handled(true)
-            model.pluginPopupAction(buttonId, state: state)
+            model.pluginPopupAction(buttonId, markID: button.id, state: state, onHandled: { handled(true) })
         }
     }
 

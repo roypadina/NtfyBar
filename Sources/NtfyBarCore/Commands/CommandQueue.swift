@@ -37,6 +37,8 @@ public final class CommandQueue {
         drain(job.topicId)
     }
 
+    var hasPendingWork: Bool { !running.isEmpty }
+
     public func pending(_ topicId: UUID) -> Int { waiting[topicId]?.count ?? 0 }
 
     private func drain(_ topicId: UUID) {

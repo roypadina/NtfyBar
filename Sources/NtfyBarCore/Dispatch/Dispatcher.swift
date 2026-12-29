@@ -97,16 +97,16 @@ public final class Dispatcher {
         let band = topic.band(m.priority)
         if band.showsNotification { effects.append(.notify(m, label: topic.displayLabel)) }
         if band.showsPopup {
+            var cardEffects: [Effect]?
             if let card = topic.popup.card {
-                // Same path as a rule action (permissions, watchdog, redaction); its suppressDefaults is ignored.
                 do {
-                    effects += try rules.registry.run(card.providerId, ProviderContext(message: m, topic: topic, config: config), card.params).effects
+                    cardEffects = try rules.registry.run(card.providerId, ProviderContext(message: m, topic: topic, config: config), card.params).effects
                 } catch {
                     Log.dispatch.error("topic card \(card.providerId, privacy: .public): \(String(describing: error), privacy: .public)")
                 }
-            } else {
-                effects.append(.popup(PopupRequest(message: m, label: topic.displayLabel, settings: topic.popup.settings(timeoutSec: band.timeoutSec))))
             }
+            effects += cardEffects ?? [.popup(PopupRequest(message: m, label: topic.displayLabel,
+                                                           settings: topic.popup.settings(timeoutSec: band.timeoutSec)))]
         }
         if let sound = band.sound, !sound.isEmpty { effects.append(.playSound(sound)) }
         if topic.copyToClipboard { effects.append(.copy(m.body)) }

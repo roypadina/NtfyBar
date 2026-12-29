@@ -109,7 +109,7 @@ final class AppModel {
         guard let m = latest else { return finish(HotkeyAction.copyOutcome(nil, label: topic.displayLabel)) }  // "No messages yet"
         guard runningLatest.insert(topic.id).inserted else { return }  // still running from the last press
         let settings = CommandSettings(command: topic.runLatestCommand ?? "", timeoutSec: 60)
-        Task {
+        engine.performPending { [self] in
             let result = await CommandRunner.run(settings, message: m, topic: topic)
             runningLatest.remove(topic.id)
             finish(HotkeyAction.commandOutcome(result))
@@ -170,7 +170,7 @@ final class AppModel {
             notifier.post(NotificationText(title: "Couldn't send: the clipboard is empty", body: ""), category: nil)
             return
         }
-        Task {
+        engine.performPending { [self] in
             let result = await send(items, topicId: topic.id, title: engine.config.publish.title, tags: [], priority: 3)
             notifier.post(NotificationText(title: result.text, body: ""), category: nil)
         }
@@ -201,14 +201,21 @@ final class AppModel {
     }
 
     /// A plugin popup button: the plugin answers with close or a new popup (same panel).
-    func pluginPopupAction(_ buttonId: String, state: PopupState) {
+    func pluginPopupAction(_ buttonId: String, markID: String, state: PopupState, onHandled: () -> Void) {
         let c = state.content
         guard let ref = c.plugin else { PopupPanel.dismiss(state); return }
         switch engine.pluginPopupAction(ref, buttonId: buttonId, topicId: c.topicId, messageId: c.messageId) {
+        case .failed:
+            state.failed = markID
+        case .stale:
+            PopupPanel.dismiss(state)
         case .close:
+            onHandled()
             PopupPanel.dismiss(state)
         case let .replace(spec):
             guard let topicId = c.topicId, let messageId = c.messageId else { PopupPanel.dismiss(state); return }
+            onHandled()
+            state.failed = nil
             let req = PluginPopupRequest(pluginId: ref.pluginId, pluginName: engine.pluginName(ref.pluginId), spec: spec,
                                          topicId: topicId, messageId: messageId, label: label(for: topicId),
                                          defaults: engine.config.topic(topicId)?.popup.settings(timeoutSec: 0) ?? PopupSettings())
@@ -222,6 +229,27 @@ final class AppModel {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var activity: NSObjectProtocol?
+    private var waitingToTerminate = false
+
+    @MainActor
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if waitingToTerminate { return .terminateLater }
+        let engine = AppModel.shared.engine
+        guard engine.beginTermination() else { return .terminateNow }
+        waitingToTerminate = true
+        Task {
+            await engine.finishTermination()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        // A quit that starts inside a main-queue block keeps every main-actor task waiting; a run loop timer still fires.
+        RunLoop.main.add(Timer(timeInterval: 10, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                engine.endPendingDownloads()
+                sender.reply(toApplicationShouldTerminate: true)
+            }
+        }, forMode: .common)
+        return .terminateLater
+    }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Single instance: a second copy (e.g. launched again from /Applications) just leaves.

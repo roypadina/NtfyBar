@@ -58,7 +58,17 @@ public final class HistoryStore {
               catch_up INTEGER NOT NULL DEFAULT 0, read INTEGER NOT NULL DEFAULT 0,
               PRIMARY KEY (topic_id, id))
             """)
-        try exec("CREATE TABLE IF NOT EXISTS deleted (topic_id TEXT NOT NULL, id TEXT NOT NULL, time INTEGER NOT NULL, PRIMARY KEY (topic_id, id))")
+        try exec("""
+            CREATE TABLE IF NOT EXISTS deleted (
+                topic_id TEXT NOT NULL, id TEXT NOT NULL, time INTEGER NOT NULL,
+                replay INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (topic_id, id))
+            """)
+        var hasReplayColumn = false
+        each("PRAGMA table_info(deleted)", []) {
+            if let name = sqlite3_column_text($0, 1), String(cString: name) == "replay" { hasReplayColumn = true }
+        }
+        if !hasReplayColumn { try exec("ALTER TABLE deleted ADD COLUMN replay INTEGER NOT NULL DEFAULT 0") }
+        try exec("CREATE INDEX IF NOT EXISTS deleted_topic_time ON deleted(topic_id, time)")
         try exec("CREATE INDEX IF NOT EXISTS messages_topic_time ON messages(topic_id, time)")
         try exec("CREATE INDEX IF NOT EXISTS messages_time ON messages(time)")  // the bell's panel: every topic by time
     }
@@ -131,20 +141,51 @@ public final class HistoryStore {
     /// Keeps the newest `keep` messages of the topic and drops anything older than `days`.
     public func purge(topicId: UUID, keep: Int, days: Int, now: Date = Date()) {
         let cutoff = Int64(now.timeIntervalSince1970) - Int64(days) * 86_400
-        run("""
-            DELETE FROM messages WHERE topic_id = ?1 AND (time < ?2 OR rowid NOT IN (
+        discard(where: """
+            m.topic_id = ?1 AND (m.time < ?2 OR m.rowid NOT IN (
               SELECT rowid FROM messages WHERE topic_id = ?1 ORDER BY time DESC, rowid DESC LIMIT ?3))
-            """, [.text(topicId.uuidString), .int(cutoff), .int(Int64(max(keep, 0)))])
-        run("DELETE FROM deleted WHERE topic_id = ? AND time < ?", [.text(topicId.uuidString), .int(cutoff)])
+            """, args: [.text(topicId.uuidString), .int(cutoff), .int(Int64(max(keep, 0)))])
+        run("DELETE FROM deleted WHERE topic_id = ?1 AND time < ?2 AND replay = 0", [.text(topicId.uuidString), .int(cutoff)])
     }
 
     /// topicId nil = everything.
     public func clear(topicId: UUID? = nil) {
         if let topicId {
-            run("DELETE FROM messages WHERE topic_id = ?", [.text(topicId.uuidString)])
+            discard(where: "m.topic_id = ?1", args: [.text(topicId.uuidString)])
         } else {
-            run("DELETE FROM messages", [])
+            discard(where: "1", args: [])
         }
+    }
+
+    func removeTopic(_ topicId: UUID) {
+        let args: [SQLValue] = [.text(topicId.uuidString)]
+        transaction {
+            run("DELETE FROM messages WHERE topic_id = ?1", args)
+                && run("DELETE FROM deleted WHERE topic_id = ?1", args)
+        }
+    }
+
+    private func discard(where selection: String, args: [SQLValue]) {
+        let newest = """
+            MAX(COALESCE((SELECT MAX(time) FROM messages WHERE topic_id = m.topic_id), m.time),
+                COALESCE((SELECT MAX(time) FROM deleted WHERE topic_id = m.topic_id), m.time))
+            """
+        let topic = args.isEmpty ? "1" : "m.topic_id = ?1"
+        // Inclusive replay can still reach the most recent discarded rows.
+        transaction {
+            run("""
+                INSERT OR IGNORE INTO deleted (topic_id, id, time, replay)
+                SELECT m.topic_id, m.id, m.time, 1 FROM messages AS m
+                WHERE (\(selection)) AND m.time >= \(newest) - 60
+                """, args)
+                && run("DELETE FROM deleted AS m WHERE \(topic) AND m.replay = 1 AND m.time < \(newest) - 60", Array(args.prefix(1)))
+                && run("DELETE FROM messages AS m WHERE \(selection)", args)
+        }
+    }
+
+    private func transaction(_ changes: () -> Bool) {
+        guard run("BEGIN IMMEDIATE", []) else { return }
+        if !changes() || !run("COMMIT", []) { run("ROLLBACK", []) }
     }
 
     // MARK: reads (newest first)

@@ -75,6 +75,10 @@ public struct PluginManifest: Codable, Equatable, Sendable {
         s.count <= 100 && s.range(of: #"^[a-z0-9-]+(\.[a-z0-9-]+)+$"#, options: .regularExpression) != nil
     }
 
+    static func isOfficialId(_ id: String) -> Bool {
+        id == "com.ntfybar" || id.hasPrefix("com.ntfybar.")
+    }
+
     public static func isSafeFileName(_ s: String) -> Bool {
         s.count <= 100 && !s.hasPrefix(".") && s.range(of: #"^[A-Za-z0-9_.-]+$"#, options: .regularExpression) != nil
     }

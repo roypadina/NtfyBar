@@ -107,6 +107,7 @@ public enum Marketplace {
         }
         var errors = manifest.packageErrors(folderName: entry.id, fileSizes: files.mapValues(\.count), appVersion: appVersion)
         if manifest.id != entry.id { errors.append("manifest id differs from the marketplace entry") }
+        if manifest.version != entry.version { errors.append("manifest version differs from the marketplace entry") }
         if Set(manifest.permissions) != Set(entry.permissions) { errors.append("manifest permissions differ from the marketplace entry") }
         if Set(manifest.files) != Set(entry.files.keys) { errors.append("manifest files differ from the marketplace entry") }
         guard errors.isEmpty else { throw MarketplaceError.invalidPackage(errors) }

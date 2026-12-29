@@ -51,11 +51,16 @@ public final class Engine {
     @ObservationIgnored private var trailingReconnect: Task<Void, Never>?
     @ObservationIgnored public let commands = CommandQueue()
     @ObservationIgnored private let publisher: Publisher
-    /// Loop guard: ids ntfy returned for our own publishes, and signatures of publishes still in
-    /// flight (the echo can arrive on the stream before the POST returns its id).
+    /// The stream may echo a publish before the POST returns an id, or after a response without one.
     @ObservationIgnored private var ownIds: [String: Date] = [:]
-    @ObservationIgnored private var ownPending: [String: Date] = [:]
+    @ObservationIgnored private var ownPending: [UUID: (signature: String, date: Date)] = [:]
     @ObservationIgnored private var publishLimiter = RateLimiter(limit: 10, window: 60)
+
+    @ObservationIgnored private var isTerminating = false
+    @ObservationIgnored private var pendingWork = 0
+    @ObservationIgnored private var textDownloads: [UUID: (message: Message, task: Task<Void, Never>)] = [:]
+    @ObservationIgnored private var lastReceivedAt = Date.distantPast
+    @ObservationIgnored private var lastAutomaticCopy = Date.distantPast
 
     public init(store: ConfigStore = ConfigStore(), session: URLSession = Engine.makeSession(),
                 timing: NtfyStream.Timing = NtfyStream.Timing(), catchUpDebounce: Double = 2,
@@ -145,15 +150,61 @@ public final class Engine {
     }
 
     public func stop() {
+        streams.values.forEach { $0.stop() }
         saveState()
         watchTask?.cancel()
-        streams.values.forEach { $0.stop() }
         streams.removeAll()
         signatures.removeAll()
         dailyTask?.cancel()
         pathMonitor?.cancel()
         trailingReconnect?.cancel()
         trailingReconnect = nil
+    }
+
+    private var hasPendingWork: Bool {
+        pendingWork > 0 || !textDownloads.isEmpty || commands.hasPendingWork
+    }
+
+    public func beginTermination() -> Bool {
+        isTerminating = true
+        stop()
+        flushTask?.cancel()
+        if dispatcher.hasPendingCatchUp {
+            let effects = dispatcher.flushCatchUp(config: config, now: now())
+            if !effects.isEmpty { onEffects?(effects) }
+        }
+        return hasPendingWork
+    }
+
+    public func finishTermination() async {
+        await finishTermination(timeout: .seconds(8))
+    }
+
+    func finishTermination(timeout: Duration) async {
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while hasPendingWork, clock.now < deadline, !Task.isCancelled {
+            try? await clock.sleep(until: min(deadline, clock.now + .milliseconds(20)))
+        }
+        endPendingDownloads()
+    }
+
+    /// The last step before the app ends: a text still downloading is handled as the file it is.
+    public func endPendingDownloads() {
+        for (id, download) in textDownloads.sorted(by: { $0.value.message.receivedAt < $1.value.message.receivedAt }) {
+            download.task.cancel()
+            completeTextDownload(id, text: nil)
+        }
+        saveState()
+    }
+
+    /// Registers work before its task gets a chance to start.
+    public func performPending(_ work: @escaping @MainActor () async -> Void) {
+        pendingWork += 1
+        Task {
+            defer { pendingWork -= 1 }
+            await work()
+        }
     }
 
     /// Network change or wake: every stream reconnects now instead of waiting for its watchdog.
@@ -302,10 +353,18 @@ public final class Engine {
 
     /// The user agreed to everything the manifest declares, for this exact source.
     public func consent(to package: PluginManager.Package) throws {
-        guard let m = package.manifest else { return }
-        try update { c in
-            c.plugins.grants[m.id] = PluginGrant(permissions: m.permissions, consented: m.permissions, source: package.source.key)
-            c.plugins.disabledIds.removeAll { $0 == m.id }
+        guard let m = package.manifest, pluginPackages.contains(where: {
+            $0.manifest == m && $0.source == package.source && $0.folder == package.folder && $0.state != .invalid
+        }) else { return }
+        let previous = try archivePluginStorage(m.id, source: package.source)
+        do {
+            try update { c in
+                c.plugins.grants[m.id] = PluginGrant(permissions: m.permissions, consented: m.permissions, source: package.source.key)
+                c.plugins.disabledIds.removeAll { $0 == m.id }
+            }
+        } catch {
+            restorePluginStorage(m.id, from: previous)
+            throw error
         }
         reloadPlugins()
     }
@@ -333,7 +392,8 @@ public final class Engine {
     public func uninstallPlugin(_ id: String) throws {
         guard PluginManifest.isValidId(id) else { return }
         try? FileManager.default.removeItem(at: store.pluginsDirectory.appendingPathComponent(id, isDirectory: true))
-        try? FileManager.default.removeItem(at: store.pluginDataDirectory.appendingPathComponent(id + ".json"))
+        try? FileManager.default.removeItem(at: PluginStorage.file(in: pluginDataDirectory, pluginId: id))
+        try? FileManager.default.removeItem(at: PluginStorage.previousFile(in: pluginDataDirectory, pluginId: id))
         try update { c in
             c.plugins.grants[id] = nil
             c.plugins.installedFrom[id] = nil
@@ -357,8 +417,8 @@ public final class Engine {
                 }
             }
         }
-        if id.hasPrefix("com.ntfybar."), marketplaceURL != PluginSettings.officialMarketplace {
-            return "com.ntfybar.* plugins come only from the official marketplace"
+        if PluginManifest.isOfficialId(id), marketplaceURL != PluginSettings.officialMarketplace {
+            return "The com.ntfybar namespace is reserved for the official marketplace"
         }
         return nil
     }
@@ -368,8 +428,18 @@ public final class Engine {
         if let conflict = installConflict(id: prepared.manifest.id, marketplaceURL: prepared.marketplaceURL) {
             throw MarketplaceError.invalidEntry(conflict)
         }
-        try Marketplace.commit(prepared, into: store.pluginsDirectory)
         let m = prepared.manifest
+        if let installed = pluginPackages.first(where: { $0.id == m.id && $0.source == .installed })?.manifest,
+           PluginManifest.compareVersions(m.version, installed.version) == .orderedAscending {
+            throw MarketplaceError.invalidEntry("A newer version is already installed")
+        }
+        let previous = try archivePluginStorage(m.id, source: .installed, marketplaceURL: prepared.marketplaceURL)
+        do {
+            try Marketplace.commit(prepared, into: store.pluginsDirectory)
+        } catch {
+            restorePluginStorage(m.id, from: previous)
+            throw error
+        }
         try update { c in
             c.plugins.installedFrom[m.id] = prepared.marketplaceURL
             c.plugins.grants[m.id] = PluginGrant(permissions: m.permissions, consented: m.permissions,
@@ -379,16 +449,33 @@ public final class Engine {
         reloadPlugins()
     }
 
+    private func archivePluginStorage(_ id: String, source: PluginManager.Source, marketplaceURL: String? = nil) throws -> URL? {
+        let changedGrant = config.plugins.grants[id].map { $0.source != source.key } ?? false
+        let changedMarketplace = marketplaceURL.flatMap { url in config.plugins.installedFrom[id].map { $0 != url } } ?? false
+        guard changedGrant || changedMarketplace else { return nil }
+        return try PluginStorage.archive(in: pluginDataDirectory, pluginId: id)
+    }
+
+    private func restorePluginStorage(_ id: String, from previous: URL?) {
+        guard let previous else { return }
+        do {
+            try FileManager.default.moveItem(at: previous, to: PluginStorage.file(in: pluginDataDirectory, pluginId: id))
+        } catch {
+            Log.plugins.error("could not restore plugin storage: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     /// A plugin popup button was pressed: call the plugin's onPopupAction with the message that
     /// triggered the popup. Unknown plugin/message → close.
     public func pluginPopupAction(_ ref: PopupContent.PluginRef, buttonId: String, topicId: UUID?, messageId: String?) -> PopupActionResult {
         guard let runtime = plugins.runtime(ref.pluginId), let topicId, let messageId,
-              let topic = config.topic(topicId), let m = history.message(topicId: topicId, id: messageId) else { return .close }
+              let topic = config.topic(topicId), let m = history.message(topicId: topicId, id: messageId),
+              m.ntfy.topic == topic.topic else { return .stale }
         do {
             return try runtime.popupAction(ctx: ProviderContext(message: m, topic: topic, config: config), buttonId: buttonId, state: ref.state)
         } catch {
             Log.plugins.error("\(ref.pluginId, privacy: .public) onPopupAction: \(String(describing: error), privacy: .public)")
-            return .close
+            return .failed
         }
     }
 
@@ -440,7 +527,11 @@ public final class Engine {
     }
 
     public func clearHistory(topicId: UUID?) {
-        history.clear(topicId: topicId)
+        if let topicId, config.topic(topicId) == nil {
+            history.removeTopic(topicId)
+        } else {
+            history.clear(topicId: topicId)
+        }
         refreshCounters()
     }
 
@@ -456,6 +547,8 @@ public final class Engine {
     /// publishes for the 10-per-minute limit ("rules", a plugin id, …; nil = not limited).
     @discardableResult
     public func publish(_ req: PublishRequest, rateKey: String?) async throws -> String? {
+        pendingWork += 1
+        defer { pendingWork -= 1 }
         guard let topic = config.topic(req.topicId), let server = config.server(topic.serverId),
               TopicConfig.isValidTopicName(topic.topic) else { throw PublishError.unknownTopic }
         if let rateKey, !publishLimiter.allow(rateKey, at: now()) {
@@ -468,19 +561,20 @@ public final class Engine {
             // A scheduled message is meant to come back and run rules (e.g. a snooze): no loop guard.
             return try await publisher.publish(req, server: server, topic: topic.topic, priority: priority)
         }
+        let attempt = UUID()
         let signature = Self.signature(topicId: req.topicId, title: req.title, message: req.message)
         pruneOwn()
-        ownPending[signature] = now()
+        ownPending[attempt] = (signature, now())
         do {
             let id = try await publisher.publish(req, server: server, topic: topic.topic, priority: priority)
-            // The POST returned: from now on only the exact id counts as our echo. An echo that
-            // raced ahead already consumed the signature.
-            ownPending[signature] = nil
-            if let id { ownIds["\(req.topicId.uuidString)/\(id)"] = now() }
+            if let id {
+                ownPending[attempt] = nil
+                ownIds["\(req.topicId.uuidString)/\(id)"] = now()
+            }
             pruneOwn()
             return id
         } catch {
-            ownPending[signature] = nil
+            ownPending[attempt] = nil
             Log.publish.error("publish failed: \(String(describing: error), privacy: .public)")
             throw error
         }
@@ -491,6 +585,8 @@ public final class Engine {
     /// Every item is checked before the first upload. Returns how many messages went out.
     @discardableResult
     public func send(_ items: [Outgoing], topicId: UUID, title: String?, tags: [String], priority: Int) async throws -> Int {
+        pendingWork += 1
+        defer { pendingWork -= 1 }
         let tags = ([config.publish.deviceTag] + tags).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         let base = PublishRequest(topicId: topicId, title: title?.isEmpty == false ? title : nil, message: "",
                                   priority: min(5, max(1, priority)), tags: tags)
@@ -504,6 +600,10 @@ public final class Engine {
         return requests.count
     }
 
+    public func enqueuePublish(_ request: PublishRequest, rateKey: String) {
+        performPending { [self] in _ = try? await publish(request, rateKey: rateKey) }
+    }
+
     private static func signature(topicId: UUID, title: String?, message: String) -> String {
         // ntfy trims the message, so a clipboard text ending in "\n" must still match its echo.
         "\(topicId.uuidString)\u{1F}\(title ?? "")\u{1F}\(message.trimmingCharacters(in: .whitespacesAndNewlines))"
@@ -513,7 +613,7 @@ public final class Engine {
     private func pruneOwn() {
         let cutoff = now().addingTimeInterval(-120)
         ownIds = ownIds.filter { $0.value > cutoff }
-        ownPending = ownPending.filter { $0.value > cutoff }
+        ownPending = ownPending.filter { $0.value.date > cutoff }
         if ownIds.count > 1000 {
             ownIds = Dictionary(uniqueKeysWithValues: ownIds.sorted { $0.value > $1.value }.prefix(1000).map { ($0.key, $0.value) })
         }
@@ -525,7 +625,10 @@ public final class Engine {
         pruneOwn()
         if ownIds.removeValue(forKey: "\(m.topicId.uuidString)/\(m.ntfy.id)") != nil { return true }
         let sig = Self.signature(topicId: m.topicId, title: m.title, message: m.body)
-        return ownPending.removeValue(forKey: sig) != nil
+        guard let match = ownPending.lazy.filter({ $0.value.signature == sig })
+            .min(by: { $0.value.date < $1.value.date }) else { return false }
+        ownPending[match.key] = nil
+        return true
     }
 
     // MARK: commands
@@ -556,6 +659,7 @@ public final class Engine {
     // MARK: streams
 
     private func applyStreams(liveWindow: Bool = false) {
+        guard !isTerminating else { return }
         var wanted: [UUID: (server: ServerConfig, topics: [String: UUID])] = [:]
         for topic in config.topics where topic.enabled && TopicConfig.isValidTopicName(topic.topic) {
             guard let server = config.server(topic.serverId), server.baseURL != nil else { continue }
@@ -586,7 +690,11 @@ public final class Engine {
     }
 
     private func receive(_ r: NtfyStream.Received, serverId: UUID) {
-        let m = Message(topicId: r.topicId, ntfy: r.message, receivedAt: now(), isCatchUp: r.isCatchUp, raw: r.raw)
+        guard !isTerminating else { return }
+        // Batch delivery and clock changes must still preserve arrival order.
+        let receivedAt = max(now(), Date(timeIntervalSinceReferenceDate: lastReceivedAt.timeIntervalSinceReferenceDate.nextUp))
+        lastReceivedAt = receivedAt
+        let m = Message(topicId: r.topicId, ntfy: r.message, receivedAt: receivedAt, isCatchUp: r.isCatchUp, raw: r.raw)
         let result = history.insert(m)
         // The cursor moves only once the message is safely stored (or already was): a failed
         // insert must be replayed by the next `since=`.
@@ -612,23 +720,39 @@ public final class Engine {
             // Long text sent as a file: fetch it and handle the message as that text (copied as
             // text, shown as text). On failure it is handled as the file it is.
             let server = config.server(topic.serverId)
-            Task { [weak self, session] in
-                var t = m
-                if let text = try? await AttachmentFile.downloadText(a, server: server, session: session) {
-                    t.ntfy.message = text
-                    t.ntfy.attachment = nil
-                } else {
-                    Log.dispatch.error("text attachment download failed; handled as a file")
-                }
-                self?.dispatch(t)
+            let id = UUID()
+            let task = Task { [weak self, session] in
+                let text = try? await AttachmentFile.downloadText(a, server: server, session: session)
+                self?.completeTextDownload(id, text: text)
             }
+            textDownloads[id] = (m, task)
             return
         }
         dispatch(m)
     }
 
+    private func completeTextDownload(_ id: UUID, text: String?) {
+        guard var m = textDownloads.removeValue(forKey: id)?.message else { return }
+        if let text {
+            m.ntfy.message = text
+            m.ntfy.attachment = nil
+        } else {
+            Log.dispatch.error("text attachment download failed; handled as a file")
+        }
+        dispatch(m)
+    }
+
+    public func claimCopy(for message: Message) -> Bool {
+        guard message.receivedAt >= lastAutomaticCopy else { return false }
+        lastAutomaticCopy = message.receivedAt
+        return true
+    }
+
     private func dispatch(_ m: Message) {
-        let effects = dispatcher.handle(m, config: config, now: now())
+        let effects = dispatcher.handle(m, config: config, now: now()).filter {
+            if case .copy = $0 { return claimCopy(for: m) }
+            return true
+        }
         if effects.contains(where: Dispatcher.isAlert) {  // shown as a banner or popup: the Ko-fi card's count
             state.supportPrompt.delivered += 1
             saveStateSoon()
@@ -708,7 +832,7 @@ extension Engine: PluginHost {
 
     /// Fire-and-forget; the 10-per-minute limit is per plugin, quiet hours and the loop guard apply.
     public func publish(pluginId: String, _ request: PublishRequest) {
-        Task { try? await self.publish(request, rateKey: pluginId) }
+        enqueuePublish(request, rateKey: pluginId)
     }
 
     public func copy(_ text: String) { onCopy?(text) }

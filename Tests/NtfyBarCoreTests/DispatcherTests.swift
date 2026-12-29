@@ -71,8 +71,21 @@ struct DispatcherTests {
         c.topics[0].alerts["5"] = AlertBand(show: .both, timeoutSec: 0, sound: "Basso")
         let m = makeMessage(topicId: topicId, priority: 5)
         #expect(kinds(Dispatcher(rules: RuleEngine(registry: cardRegistry())).handle(m, config: c, now: now)) == ["notify", "pluginPopup", "sound"])
-        #expect(kinds(Dispatcher(rules: RuleEngine(registry: cardRegistry(throwing: true))).handle(m, config: c, now: now)) == ["notify", "sound"],
-                "a broken card shows no popup and changes nothing else")
+        #expect(kinds(Dispatcher(rules: RuleEngine(registry: cardRegistry(throwing: true))).handle(m, config: c, now: now)) == ["notify", "popup", "sound"])
+    }
+
+    @Test func cardsFallBackOnlyWhenTheProviderFails() {
+        var c = config
+        let id = "com.example.card.show"
+        c.topics[0].popup.card = PluginCard(providerId: id)
+        let message = makeMessage(topicId: topicId)
+        #expect(kinds(Dispatcher().handle(message, config: c, now: now)) == ["notify", "popup"])
+        let registry = ProviderRegistry()
+        registry.register(ProviderDescriptor(id: id, kind: .action, name: "Card", description: "")) { _, _ -> ActionOutput in
+            ActionOutput()
+        }
+        let dispatcher = Dispatcher(rules: RuleEngine(registry: registry))
+        #expect(kinds(dispatcher.handle(message, config: c, now: now)) == ["notify"])
     }
 
     @Test func ruleInsteadSkipsThePlanAndAlsoAddsToIt() {
@@ -83,6 +96,18 @@ struct DispatcherTests {
         #expect(kinds(instead.handle(m, config: config, now: now)) == ["copy"])
         let also = Dispatcher(rules: RuleEngine(rules: [Rule(name: "a", conditions: hit, actions: copy)]))
         #expect(kinds(also.handle(m, config: config, now: now)) == ["notify", "popup", "copy"])
+    }
+
+    @Test func insteadKeepsThePlanOnlyWhenAllActionsFail() {
+        let hit = [RuleStep("builtin.titleContains", ["needle": .string("x")])]
+        let failed = RuleStep("com.example.missing")
+        let copy = RuleStep("builtin.copy", ["what": .string("title")])
+        let m = makeMessage(topicId: topicId, title: "x")
+        let cases: [([RuleStep], [String])] = [([failed], ["notify", "popup"]), ([], []), ([failed, copy], ["copy"])]
+        for (actions, expected) in cases {
+            let rule = Rule(name: "Instead", conditions: hit, actions: actions, skipTopicDefaults: true)
+            #expect(kinds(Dispatcher(rules: RuleEngine(rules: [rule])).handle(m, config: config, now: now)) == expected)
+        }
     }
 
     @Test func catchUpSummaryUnlessEveryBandShowsNothing() {

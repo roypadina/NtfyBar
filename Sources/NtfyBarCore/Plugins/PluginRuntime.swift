@@ -49,6 +49,8 @@ public enum PluginError: Error, Equatable, CustomStringConvertible {
 
 public enum PopupActionResult: Equatable, Sendable {
     case close
+    case stale
+    case failed
     case replace(PopupSpec)
 }
 
@@ -354,8 +356,30 @@ final class PluginStorage {
     private var values: [String: JSONValue]
 
     init(directory: URL, pluginId: String) {
-        url = directory.appendingPathComponent(pluginId + ".json")
+        url = Self.file(in: directory, pluginId: pluginId)
         values = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode([String: JSONValue].self, from: $0) } ?? [:]
+    }
+
+    static func file(in directory: URL, pluginId: String) -> URL {
+        directory.appendingPathComponent(pluginId + ".json")
+    }
+
+    static func previousFile(in directory: URL, pluginId: String) -> URL {
+        directory.appendingPathComponent(".previous", isDirectory: true).appendingPathComponent(pluginId + ".previous.json")
+    }
+
+    static func archive(in directory: URL, pluginId: String) throws -> URL? {
+        let fm = FileManager.default
+        let original = file(in: directory, pluginId: pluginId)
+        guard fm.fileExists(atPath: original.path) else { return nil }
+        let previous = previousFile(in: directory, pluginId: pluginId)
+        try fm.createDirectory(at: previous.deletingLastPathComponent(), withIntermediateDirectories: true,
+                               attributes: [.posixPermissions: 0o700])
+        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: original.path)
+        guard rename(original.path, previous.path) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        return previous
     }
 
     func get(_ key: String) -> JSONValue? { values[key] }

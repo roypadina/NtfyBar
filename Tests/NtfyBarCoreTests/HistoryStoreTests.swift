@@ -103,6 +103,22 @@ struct HistoryStoreTests {
         #expect(h.count() == 0)
     }
 
+    @Test func discardedIDsExpireOutsideTheReplayWindow() throws {
+        let h = try store()
+        let oldest = makeMessage(topicId: a, id: "oldest", time: 40)
+        let edge = makeMessage(topicId: a, id: "edge", time: 41)
+        let newest = makeMessage(topicId: a, id: "newest", time: 101)
+        for m in [oldest, edge, newest] { h.insert(m) }
+        h.clear(topicId: a)
+        #expect(h.insert(oldest) == .inserted)
+        #expect(h.insert(edge) == .duplicate)
+        #expect(h.insert(newest) == .duplicate)
+        h.removeTopic(a)
+        #expect(h.count() == 0)
+        #expect(h.insert(edge) == .inserted)
+        #expect(h.insert(newest) == .inserted)
+    }
+
     @Test func closedStoreFailsCleanly() throws {
         let h = try store()
         h.close()
@@ -159,7 +175,7 @@ struct HistoryStoreTests {
         for t in Int64(1)...5 { h.insert(makeMessage(topicId: a, id: "m\(t)", time: t)) }
         let last = try #require(h.page(HistoryFilter(), limit: 2).last)
         h.purge(topicId: a, keep: 1, days: 36_500)
-        for t in Int64(1)...3 { h.insert(makeMessage(topicId: a, id: "m\(t)", time: t)) }
+        for t in Int64(1)...3 { h.insert(makeMessage(topicId: a, id: "new\(t)", time: t)) }
         #expect(h.page(HistoryFilter(), before: last, limit: 9).map(\.ntfy.time) == [3, 2, 1])
     }
 

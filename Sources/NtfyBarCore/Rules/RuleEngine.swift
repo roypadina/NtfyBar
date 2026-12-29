@@ -28,12 +28,12 @@ public struct RuleEngine {
         var outcome = RuleOutcome()
         for rule in rules where rule.enabled && (rule.topicIds.isEmpty || rule.topicIds.contains(topic.id)) {
             guard matches(rule, ctx) else { continue }
-            if rule.skipTopicDefaults { outcome.skipTopicDefaults = true }
+            if rule.skipTopicDefaults, rule.actions.isEmpty { outcome.skipTopicDefaults = true }
             for step in rule.actions {
                 do {
                     let out = try registry.run(step.providerId, ctx, step.params)
                     outcome.effects += out.effects
-                    if out.suppressDefaults { outcome.skipTopicDefaults = true }
+                    if rule.skipTopicDefaults || out.suppressDefaults { outcome.skipTopicDefaults = true }
                 } catch {
                     Log.dispatch.error("rule \"\(rule.name, privacy: .public)\" action \(step.providerId, privacy: .public): \(String(describing: error), privacy: .public)")
                 }

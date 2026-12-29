@@ -49,7 +49,7 @@ Timing words:
 **Transitions that matter**
 - live message → stored → cursor = max(cursor, time) → effects.
 - failed insert → cursor held at or below the failed message until the next connect → refetched by that `since=`.
-- reconnect → `since=<cursor>` → server replays time ≥ cursor → `.duplicate` for what history still has; anything history no longer has (cleared, purged) is `.inserted` again (suspect, D-04).
+- reconnect → `since=<cursor>` → server replays time ≥ cursor → `.duplicate` for stored messages and recent messages removed from History (D-04).
 - network change / wake → `reconnectAll` → each stream reconnects at once; one stopped by 401/403/3xx tries once, at most 5 times per 10 min (PD-2); a second call inside 1 s collapses into one trailing reconnect at the end of that second (F-2, R-02).
 
 **Invariants (what the scenarios defend)**
@@ -143,14 +143,12 @@ Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 
 - Then: request 2 is for the rebuilt stream (path has the second topic) and carries `since` ≤ t0+1.
 - Evidence: covers `applyStreams` reading `streams[serverId]?.lastEventTime`; fails with that hunk reverted.
 
-#### D-04 | P2 | it | XFAIL-S | A message the user cleared from History comes back (and counts as missed) on the next reconnect
+#### D-04 | P2 | it | GUARD | A cleared message stays out of History and missed counts on reconnect
 - Given: default topic (notifies); attempt 0 = `open(t0)`, `qa-m` (t0), then an `.until` gate; the test waits for `qa-m`'s notify, calls `clearHistory(topicId: nil)`, releases the gate, and the connection ends.
 - When: the stream reconnects with `since=t0`; attempt 1 = `open(t0+20)`, `qa-m` (t0, replayed: time ≥ since), live sentinel `qa-z` (t0+20).
-- HARNESS (outside knownBug): `history.count() == 0` right after the clear.
-- Then: after `qa-z` is stored and the catch-up flush (0.3 s) passes: `qa-m` is not in history and no `.summaryNotification` was emitted.
-- Then (amendment 1, B4), OUTSIDE the knownBug: `XCTAssertEqual(log.notified.filter { $0 == "qa-m" }.count, 1)`. The replayed `qa-m` sits on `since` (time == cursor), so it must never run live again. Passes today and after F-4 (the live window applies only to messages strictly newer than the connection's `since`); red only under a window without the since rule.
-- Today: dedupe lives only in history (`HistoryStore.swift:13-15`), so the cleared `qa-m` inserts as new → back in History plus a false "1 message while away" notice. It never runs live again: a message at or before the reconnect's `since` is always catch-up (F-4); with `processMissed` on it would re-run copy/command. The same path re-delivers a message removed by the retention purge when several share the cursor's second.
-- Evidence: `Engine.receive` (insert, then `isCatchUp`), `Dispatcher.swift:53-56`. knownBug wraps the two Then asserts; `qa-m`'s first notify stays outside.
+- Harness: `history.count() == 0` right after the clear.
+- Then: after `qa-z` is stored and the catch-up flush passes, `qa-m` is absent from History, its live notification count stays one, and no `.summaryNotification` is emitted.
+- Evidence: `HistoryStore` retains the IDs of recent cleared rows for inclusive replay. A separate retention test covers two messages in the bookmark second with Process missed on and a retention count of one.
 
 ### R — Reconnect on network change and wake
 
@@ -422,4 +420,4 @@ Each batch = one local commit. `qa.sh` runs the plan↔test coverage check on ev
 | B4 | R-07, R-08, M-03, M-04; D-04 gets one plain assert (no new ID, stays XFAIL-S) | `ReconnectQATests.swift`, `MissedQATests.swift`, `DeliveryQATests.swift` | none: `QAClock`, `makeQAEngine(now:configure:)`, `replay`, `Flag` and `Engine.update` suffice; no Sources change | M-03, R-08 PASS (header GUARD); R-07, M-04 XFAIL (header XFAIL-S); D-04 stays XFAIL, its new assert passes. Built before the fixers: F-5 (R-04, R-07), then F-4 (M-01, M-02, M-04). |
 | B5 | Q-01, Q-02, Q-03, K-01, K-02, K-03, K-04 (manual, no test), U-01, U-02, V-01, V-02, T-02 | `Tests/NtfyBarAppTests/` `QACase.swift`, `QAPanelSupport.swift`, `MuteQATests.swift`, `PanelKeysQATests.swift`, `UndoQATests.swift`, `PanelHistoryQATests.swift`; `Tests/NtfyBarCoreTests/QuietQATests.swift` (Q-02); `EffectPerformer.swift` (H8), `Notifier.swift` (H9) | H7–H11 | Q-02, Q-03, K-02, U-02, V-01, V-02, T-02 PASS; Q-01, K-01, K-03, U-01 XFAIL. |
 
-Totals: 35 scenarios — GUARD 32 (D-01, D-02, D-03, D-05, D-06, D-07, R-01, R-02, R-03, R-04, R-05, R-06, R-07, R-07b, R-08, R-09, M-01, M-02, M-03, M-04, T-01, Q-01, Q-02, Q-03, K-01, K-02, K-03, U-01, U-02, V-01, V-02, T-02), XFAIL-S 1 (D-04), DECISION 0, DEFERRED 2 (P-01; K-04, manual), XFAIL-C 0. P0: D-01, D-02, D-06, M-01, Q-01, Q-02, K-01, K-02, K-04, U-02, V-01, V-02; P1: D-05, R-01–R-07, R-07b, R-09, M-02, M-03, M-04, T-01, P-01, Q-03, K-03, U-01; P2: D-03, D-04, D-07, R-08, T-02.
+Totals: 35 scenarios — GUARD 33 (D-01, D-02, D-03, D-04, D-05, D-06, D-07, R-01, R-02, R-03, R-04, R-05, R-06, R-07, R-07b, R-08, R-09, M-01, M-02, M-03, M-04, T-01, Q-01, Q-02, Q-03, K-01, K-02, K-03, U-01, U-02, V-01, V-02, T-02), XFAIL-S 0, DECISION 0, DEFERRED 2 (P-01; K-04, manual), XFAIL-C 0. P0: D-01, D-02, D-06, M-01, Q-01, Q-02, K-01, K-02, K-04, U-02, V-01, V-02; P1: D-05, R-01–R-07, R-07b, R-09, M-02, M-03, M-04, T-01, P-01, Q-03, K-03, U-01; P2: D-03, D-04, D-07, R-08, T-02.

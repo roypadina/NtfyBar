@@ -44,8 +44,14 @@ public struct Redactor: Sendable {
         if let c = n.click { o["click"] = .string(c) }
         if let i = n.icon { o["icon"] = .string(i) }
         if let ct = n.contentType { o["contentType"] = .string(ct) }
-        if let actions = n.actions, let data = try? JSONEncoder().encode(actions), let v = try? JSONDecoder().decode(JSONValue.self, from: data) {
-            o["actions"] = v
+        if let actions = n.actions {
+            o["actions"] = .array(actions.map { action in
+                var fields: [String: JSONValue] = ["label": .string(action.label), "action": .string(action.action)]
+                fields["url"] = action.url.map(JSONValue.string)
+                fields["method"] = action.method.map(JSONValue.string)
+                fields["clear"] = action.clear.map(JSONValue.bool)
+                return .object(fields)
+            })
         }
         if let a = n.attachment, let data = try? JSONEncoder().encode(a), let v = try? JSONDecoder().decode(JSONValue.self, from: data) {
             o["attachment"] = v

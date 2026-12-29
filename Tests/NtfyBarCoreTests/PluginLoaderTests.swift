@@ -7,12 +7,12 @@ let bundledPluginsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponen
     .deletingLastPathComponent().appendingPathComponent("Resources/BundledPlugins")
 
 func writePackage(_ dir: URL, id: String, permissions: [String] = [], script: String = "function act(ctx) { return undefined; }",
-                  providers: String? = nil, folderName: String? = nil) throws -> URL {
+                  providers: String? = nil, folderName: String? = nil, version: String = "1.0.0") throws -> URL {
     let folder = dir.appendingPathComponent(folderName ?? id)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let reasons = Dictionary(uniqueKeysWithValues: permissions.map { ($0, "Needed for the test.") })
     let manifest: [String: Any] = [
-        "id": id, "name": "Test", "version": "1.0.0", "description": "Test plugin.", "apiVersion": 1, "entry": "main.js",
+        "id": id, "name": "Test", "version": version, "description": "Test plugin.", "apiVersion": 1, "entry": "main.js",
         "files": ["plugin.json", "main.js"], "permissions": permissions, "permissionReasons": reasons,
         "providers": try JSONSerialization.jsonObject(with: Data((providers ?? """
             [{"id":"\(id).act","kind":"action","name":"Act","description":"Acts.","function":"act"},
@@ -235,6 +235,15 @@ final class MarketplaceTests {
         wrongPerms.permissions = []
         await #expect(throws: MarketplaceError.invalidPackage(["manifest permissions differ from the marketplace entry"])) {
             _ = try await self.prepare(wrongPerms)
+        }
+    }
+
+    @Test func entryAndManifestVersionsMustAgree() async throws {
+        serve(files)
+        var wrong = entry!
+        wrong.version = "2.0.0"
+        await #expect(throws: MarketplaceError.invalidPackage(["manifest version differs from the marketplace entry"])) {
+            _ = try await self.prepare(wrong)
         }
     }
 
