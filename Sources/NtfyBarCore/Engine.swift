@@ -26,6 +26,7 @@ public final class Engine {
     public private(set) var pluginPackages: [PluginManager.Package] = []
     /// What the 1.4 migration changed at this launch (empty = nothing, or no migration).
     public private(set) var migrationNotes: [String] = []
+    public var damagedHistory: URL? { history.damagedCopy }
 
     @ObservationIgnored public let store: ConfigStore
     @ObservationIgnored public let history: HistoryStore
@@ -39,6 +40,7 @@ public final class Engine {
     @ObservationIgnored private var streams: [UUID: NtfyStream] = [:]
     @ObservationIgnored private var signatures: [UUID: String] = [:]
     @ObservationIgnored private var state: StreamState
+    @ObservationIgnored private let historyRecoveryCursors: [String: Int64]
     @ObservationIgnored private let session: URLSession
     @ObservationIgnored private let timing: NtfyStream.Timing
     @ObservationIgnored private let now: @Sendable () -> Date
@@ -58,7 +60,7 @@ public final class Engine {
 
     @ObservationIgnored private var isTerminating = false
     @ObservationIgnored private var pendingWork = 0
-    @ObservationIgnored private var textDownloads: [UUID: (message: Message, task: Task<Void, Never>)] = [:]
+    @ObservationIgnored private var textDownloads: [String: (message: Message, task: Task<Void, Never>)] = [:]
     @ObservationIgnored private var lastReceivedAt = Date.distantPast
     @ObservationIgnored private var lastAutomaticCopy = Date.distantPast
 
@@ -77,7 +79,9 @@ public final class Engine {
         }
         self.config = loadedConfig ?? Config()
         self.state = state
-        self.history = try HistoryStore(url: store.historyURL)
+        let history = try HistoryStore(url: store.historyURL)
+        self.history = history
+        self.historyRecoveryCursors = history.damagedCopy == nil ? [:] : state.lastEventTime
         self.rules = rulesData.flatMap { store.load(RulesFile.self, from: store.rulesURL, data: $0) } ?? RulesFile()
         self.dispatcher = dispatcher
         self.publisher = Publisher(session: session)
@@ -94,6 +98,7 @@ public final class Engine {
         if config.schemaVersion < 2 { migrateToV2() }
         if loadedConfig != nil { rememberLogins() }  // an unreadable file says nothing about them
         refreshCounters()
+        lastReceivedAt = recent.first?.receivedAt ?? .distantPast
     }
 
     /// One-time fold of priority-band rules into topic plans; backups only when something moved.
@@ -140,6 +145,7 @@ public final class Engine {
     // MARK: lifecycle
 
     public func start() {
+        resumeWaitingWork()
         applyStreams(liveWindow: true)
         purgeAll()
         dailyTask = Task { [weak self] in
@@ -185,6 +191,11 @@ public final class Engine {
         await waitForPendingWork(timeout * 0.75)
         endPendingDownloads()
         await waitForPendingWork(timeout * 0.25)  // what they started as files
+        saveWaitingCommands()
+    }
+
+    public func saveWaitingCommands() {
+        state.waitingCommands += commands.takeWaiting()
         saveState()
     }
 
@@ -303,7 +314,8 @@ public final class Engine {
                 applyStreams()
             }
         }
-        if let (data, c) = try readFile(Config.self, at: store.configURL, lastData: lastConfigData, beforeSaving: beforeSaving, force: force) {
+        if let (data, c) = try readFile(Config.self, at: store.configURL, lastData: lastConfigData, beforeSaving: beforeSaving, force: force,
+                                       validate: { try store.keepsRunningConfig(config, decoded: $0, data: $1) }) {
             lastConfigData = data
             if let data, var c {
                 lastConfigData = (try? store.recordLoginOrigins(in: data, config: &c, known: state.logins)) ?? data
@@ -324,7 +336,8 @@ public final class Engine {
         }
     }
 
-    private func readFile<T: Decodable>(_ type: T.Type, at url: URL, lastData: Data?, beforeSaving: URL?, force: Bool) throws -> (Data?, T?)? {
+    private func readFile<T: Decodable>(_ type: T.Type, at url: URL, lastData: Data?, beforeSaving: URL?, force: Bool,
+                                        validate: (T, Data) throws -> Bool = { _, _ in true }) throws -> (Data?, T?)? {
         let saving = beforeSaving == url
         let data: Data
         do {
@@ -339,6 +352,7 @@ public final class Engine {
         guard changed || saving else { return nil }
         do {
             let value = try ConfigStore.decoder.decode(type, from: data)
+            guard try validate(value, data) else { throw CocoaError(.fileReadCorruptFile) }
             return (data, changed ? value : nil)
         } catch {
             if saving { try store.copyCorruptFile(at: url, data: data) }
@@ -370,6 +384,20 @@ public final class Engine {
     }
 
     // MARK: plugins
+
+    public func removePluginFolder(_ path: String) throws {
+        let root = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL.path
+        let prefix = root.hasSuffix("/") ? root : root + "/"
+        try update { c in
+            c.plugins.localFolders.removeAll { $0 == path }
+            c.plugins.grants = c.plugins.grants.filter { _, grant in
+                guard grant.source.hasPrefix("local:") else { return true }
+                let source = URL(fileURLWithPath: String(grant.source.dropFirst("local:".count))).standardizedFileURL.path
+                return source != root && !source.hasPrefix(prefix)
+            }
+        }
+        reloadPlugins()
+    }
 
     public func reloadPlugins() {
         plugins.reload(config: config)
@@ -462,16 +490,18 @@ public final class Engine {
         }
         let previous = try archivePluginStorage(m.id, source: .installed, marketplaceURL: prepared.marketplaceURL)
         do {
-            try Marketplace.commit(prepared, into: store.pluginsDirectory)
+            try Marketplace.commit(prepared, into: store.pluginsDirectory) {
+                try update { c in
+                    c.plugins.installedFrom[m.id] = prepared.marketplaceURL
+                    c.plugins.grants[m.id] = PluginGrant(permissions: m.permissions, consented: m.permissions,
+                                                         source: PluginManager.Source.installed.key)
+                    c.plugins.disabledIds.removeAll { $0 == m.id }
+                }
+            }
         } catch {
             restorePluginStorage(m.id, from: previous)
+            reloadPlugins()
             throw error
-        }
-        try update { c in
-            c.plugins.installedFrom[m.id] = prepared.marketplaceURL
-            c.plugins.grants[m.id] = PluginGrant(permissions: m.permissions, consented: m.permissions,
-                                                 source: PluginManager.Source.installed.key)
-            c.plugins.disabledIds.removeAll { $0 == m.id }
         }
         reloadPlugins()
     }
@@ -497,7 +527,8 @@ public final class Engine {
     public func pluginPopupAction(_ ref: PopupContent.PluginRef, buttonId: String, topicId: UUID?, messageId: String?) -> PopupActionResult {
         guard let runtime = plugins.runtime(ref.pluginId), plugins.package(ref.pluginId)?.source.key == ref.source, let topicId, let messageId,
               let topic = config.topic(topicId), let m = history.message(topicId: topicId, id: messageId),
-              m.ntfy.topic == topic.topic else { return .stale }
+              m.ntfy.topic == topic.topic,
+              m.server == nil || m.server == config.server(topic.serverId)?.baseURL?.absoluteString else { return .stale }
         do {
             return try runtime.popupAction(ctx: ProviderContext(message: m, topic: topic, config: config), buttonId: buttonId, state: ref.state)
         } catch {
@@ -578,10 +609,17 @@ public final class Engine {
         defer { pendingWork -= 1 }
         guard let topic = config.topic(req.topicId), let server = config.server(topic.serverId),
               TopicConfig.isValidTopicName(topic.topic) else { throw PublishError.unknownTopic }
-        if let rateKey, !publishLimiter.allow(rateKey, at: now()) {
-            Log.publish.error("publish rate limit hit (\(rateKey, privacy: .public))")
-            throw PublishError.rateLimited
-        }
+        if let rateKey, !allowPublish(rateKey) { throw PublishError.rateLimited }
+        return try await publish(req, topic: topic, server: server)
+    }
+
+    private func allowPublish(_ rateKey: String) -> Bool {
+        guard !publishLimiter.allow(rateKey, at: now()) else { return true }
+        Log.publish.error("publish rate limit hit (\(rateKey, privacy: .public))")
+        return false
+    }
+
+    private func publish(_ req: PublishRequest, topic: TopicConfig, server: ServerConfig) async throws -> String? {
         // Quiet hours apply to when the message will arrive.
         let priority = config.quietHours.cap(req.priority, at: now().addingTimeInterval(Double(req.delay ?? 0)))
         if req.delay != nil {
@@ -648,23 +686,26 @@ public final class Engine {
 
     var ownEchoCount: Int { ownIds.count + ownPending.count }
 
-    private func isOwnEcho(_ m: Message) -> Bool {
+    private enum OwnEcho { case id(String), pending(UUID) }
+
+    private func findOwnEcho(_ m: Message) -> OwnEcho? {
+        guard !ownIds.isEmpty || !ownPending.isEmpty else { return nil }
         pruneOwn()
-        if ownIds.removeValue(forKey: "\(m.topicId.uuidString)/\(m.ntfy.id)") != nil { return true }
+        if ownIds[m.id] != nil { return .id(m.id) }
         let sig = Self.signature(topicId: m.topicId, title: m.title, message: m.body)
-        guard let match = ownPending.lazy.filter({ $0.value.signature == sig })
-            .min(by: { $0.value.date < $1.value.date }) else { return false }
-        ownPending[match.key] = nil
-        return true
+        return ownPending.lazy.filter { $0.value.signature == sig }
+            .min { $0.value.date < $1.value.date }.map { .pending($0.key) }
     }
 
     // MARK: commands
 
     /// Queues a user-authored command (serial per topic). `onFailure` gets a one-line reason, `onResult` the whole result.
-    public func runCommand(_ settings: CommandSettings, message m: Message, onFailure: @escaping @MainActor (String) -> Void,
-                           onResult: (@MainActor (CommandResult) -> Void)? = nil) {
+    public func runCommand(_ settings: CommandSettings, message m: Message, label: String? = nil, output: CommandOutput? = nil,
+                           onFailure: @escaping @MainActor (String) -> Void, onResult: (@MainActor (CommandResult) -> Void)? = nil) {
         guard let topic = config.topic(m.topicId) else { return }
-        commands.enqueue(CommandQueue.Job(topicId: m.topicId, run: {
+        let saved = WaitingCommand(topicId: m.topicId, messageId: m.ntfy.id, label: label ?? topic.displayLabel,
+                                   settings: settings, output: output)
+        var job = CommandQueue.Job(topicId: m.topicId, isWanted: { [weak self] in self?.wantsCommand(saved) == true }, run: {
             await CommandRunner.run(settings, message: m, topic: topic)
         }, onDone: { result in
             Log.command.info("command exit \(result.exitCode, privacy: .public)\(result.timedOut ? " (timed out)" : "", privacy: .public) stdout: \(result.stdout, privacy: .private) stderr: \(result.stderr, privacy: .private)")
@@ -672,15 +713,74 @@ public final class Engine {
             if !result.succeeded && settings.notifyOnFailure {
                 onFailure(result.timedOut ? "timed out after \(settings.timeoutSec) s" : "exit code \(result.exitCode)")
             }
-        }))
+        })
+        job.saved = saved
+        commands.enqueue(job)
     }
 
     public func runShortcut(name: String, message m: Message, onFailure: @escaping @MainActor (String) -> Void) {
-        commands.enqueue(CommandQueue.Job(topicId: m.topicId, run: {
+        let saved = WaitingCommand(topicId: m.topicId, messageId: m.ntfy.id, label: config.topic(m.topicId)?.displayLabel ?? "", shortcut: name)
+        var job = CommandQueue.Job(topicId: m.topicId, isWanted: { [weak self] in self?.wantsCommand(saved) == true }, run: {
             await CommandRunner.runShortcut(name: name, message: m)
         }, onDone: { result in
             if !result.succeeded { onFailure("Shortcut \"\(name)\" failed (exit \(result.exitCode))") }
-        }))
+        })
+        job.saved = saved
+        commands.enqueue(job)
+    }
+
+    private func wantsCommand(_ command: WaitingCommand) -> Bool {
+        guard let topic = config.topic(command.topicId), topic.enabled else { return false }
+        if let settings = command.settings, topic.command == settings { return true }
+        return rules.rules.contains { rule in
+            rule.applies(to: topic.id) && rule.actions.contains { step in
+                if let settings = command.settings {
+                    return step.providerId == "builtin.runCommand" && step.params.string("command") == settings.command
+                }
+                return step.providerId == "builtin.runShortcut" && step.params.string("name") == command.shortcut
+            }
+        }
+    }
+
+    private func resumeWaitingWork() {
+        var missed: Set<String> = []
+        func canResume(_ message: Message, topic: TopicConfig) -> Bool {
+            guard topic.enabled else { return false }
+            if topic.processMissed || now().timeIntervalSince(message.receivedAt) <= Double(StreamURL.liveGraceSec) { return true }
+            if missed.insert(message.id).inserted {
+                dispatcher.recordMissed(topicId: topic.id)
+            }
+            return false
+        }
+        let pending = state.waitingCommands
+        var canRun = false
+        if !pending.isEmpty {
+            var cleared = state
+            cleared.waitingCommands = []
+            do {
+                try store.saveState(cleared)
+                state = cleared
+                canRun = true
+            } catch {
+                Log.config.error("could not clear saved commands: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        for message in history.waitingMessages() where textDownloads[message.id] == nil {
+            if let topic = config.topic(message.topicId), canResume(message, topic: topic), let attachment = message.ntfy.attachment {
+                downloadText(message, attachment: attachment, topic: topic)
+            } else {
+                history.setWaiting(message, false)
+            }
+        }
+        if canRun {
+            let effects = pending.compactMap { command -> Effect? in
+                guard let message = history.message(topicId: command.topicId, id: command.messageId),
+                      let topic = config.topic(command.topicId), canResume(message, topic: topic) else { return nil }
+                return command.effect(for: message)
+            }
+            if !effects.isEmpty { onEffects?(effects) }
+        }
+        if dispatcher.hasPendingCatchUp { scheduleCatchUpFlush() }
     }
 
     // MARK: streams
@@ -707,8 +807,9 @@ public final class Engine {
             guard let base = w.server.baseURL else { continue }
             let stream = NtfyStream(
                 serverId: serverId, baseURL: base, authHeader: header, topics: w.topics,
-                lastEventTime: streams[serverId]?.lastEventTime ?? state.lastEventTime[serverId.uuidString], liveWindow: liveWindow, session: session, timing: timing, now: now,
-                onMessage: { [weak self] in self?.receive($0, serverId: serverId) },
+                lastEventTime: streams[serverId]?.lastEventTime ?? state.lastEventTime[serverId.uuidString], liveWindow: liveWindow,
+                historyRecoveryCursor: historyRecoveryCursors[serverId.uuidString], session: session, timing: timing, now: now,
+                onMessage: { [weak self] in self?.receive($0, serverId: serverId, address: base.absoluteString) },
                 onState: { [weak self] in self?.streamStates[serverId] = $0 })
             streams[serverId] = stream
             signatures[serverId] = signature
@@ -716,13 +817,20 @@ public final class Engine {
         }
     }
 
-    private func receive(_ r: NtfyStream.Received, serverId: UUID) {
+    private func receive(_ r: NtfyStream.Received, serverId: UUID, address: String) {
         guard !isTerminating else { return }
         // Batch delivery and clock changes must still preserve arrival order.
-        let receivedAt = max(now(), Date(timeIntervalSinceReferenceDate: lastReceivedAt.timeIntervalSinceReferenceDate.nextUp))
+        let receivedAt = max(now(), Date(timeIntervalSince1970: lastReceivedAt.timeIntervalSince1970.nextUp))
         lastReceivedAt = receivedAt
-        let m = Message(topicId: r.topicId, ntfy: r.message, receivedAt: receivedAt, isCatchUp: r.isCatchUp, raw: r.raw)
-        let result = history.insert(m)
+        let m = Message(topicId: r.topicId, ntfy: r.message, receivedAt: receivedAt, isCatchUp: r.isCatchUp, raw: r.raw,
+                        server: address)
+        let topic = config.topic(m.topicId)
+        let echo = findOwnEcho(m)
+        let clip: NtfyAttachment? = if echo == nil, let topic, AttachmentFile.isTextClip(m.ntfy.attachment),
+                                       topic.copyToClipboard || topic.downloadAttachments, !m.isCatchUp || topic.processMissed {
+            m.ntfy.attachment
+        } else { nil }
+        let result = history.insert(m, waiting: clip != nil)
         // The cursor moves only once the message is safely stored (or already was): a failed
         // insert must be replayed by the next `since=`.
         guard result != .failed else {
@@ -732,41 +840,48 @@ public final class Engine {
         }
         advanceCursor(serverId: serverId, time: r.message.time)
         guard result == .inserted else { return }  // replay of a message we already have
-        if let topic = config.topic(m.topicId) {
-            history.purge(topicId: topic.id, keep: topic.retention.count, days: topic.retention.days, now: now())
-        }
-        if isOwnEcho(m) {
+        if let echo {
+            switch echo {
+            case let .id(id): ownIds[id] = nil
+            case let .pending(id): ownPending[id] = nil
+            }
             // Our own publish coming back: keep it in history, read, but run nothing (no loops).
             history.markRead(topicId: m.topicId, id: m.ntfy.id)
-            refreshCounters()
-            return
+        }
+        if let topic {
+            if let clip { downloadText(m, attachment: clip, topic: topic) }
+            history.purge(topicId: topic.id, keep: topic.retention.count, days: topic.retention.days, now: now())
         }
         refreshCounters()
-        if let topic = config.topic(m.topicId), AttachmentFile.isTextClip(m.ntfy.attachment), let a = m.ntfy.attachment,
-           topic.copyToClipboard || topic.downloadAttachments, !m.isCatchUp || topic.processMissed {
-            // Long text sent as a file: fetch it and handle the message as that text (copied as
-            // text, shown as text). On failure it is handled as the file it is.
-            let server = config.server(topic.serverId)
-            let id = UUID()
-            let task = Task { [weak self, session] in
-                let text = try? await AttachmentFile.downloadText(a, server: server, session: session)
-                self?.completeTextDownload(id, text: text)
-            }
-            textDownloads[id] = (m, task)
-            return
-        }
-        dispatch(m)
+        if echo == nil && clip == nil { dispatch(m) }
     }
 
-    private func completeTextDownload(_ id: UUID, text: String?) {
+    private func downloadText(_ m: Message, attachment: NtfyAttachment, topic: TopicConfig) {
+        commands.reserve(for: m)
+        let server = config.server(topic.serverId)
+        let id = m.id
+        let task = Task { [weak self, session] in
+            let text = try? await AttachmentFile.downloadText(attachment, server: server, session: session)
+            self?.completeTextDownload(id, text: text)
+        }
+        textDownloads[id] = (m, task)
+    }
+
+    private func completeTextDownload(_ id: String, text: String?) {
         guard var m = textDownloads.removeValue(forKey: id)?.message else { return }
+        defer { commands.release(for: m) }
         if let text {
             m.ntfy.message = text
             m.ntfy.attachment = nil
         } else {
             Log.dispatch.error("text attachment download failed; handled as a file")
         }
+        history.setWaiting(m, false)  // before the dispatch: a command must not run twice
         dispatch(m)
+        if let topic = config.topic(m.topicId) {
+            history.purge(topicId: topic.id, keep: topic.retention.count, days: topic.retention.days, now: now())
+            refreshCounters()
+        }
     }
 
     public func claimCopy(for message: Message) -> Bool {
@@ -857,12 +972,24 @@ extension Engine: PluginHost {
         return history.recent(topicId: topicId, limit: limit)
     }
 
-    /// Fire-and-forget; the 10-per-minute limit is per plugin, quiet hours and the loop guard apply.
-    public func publish(pluginId: String, _ request: PublishRequest) {
-        enqueuePublish(request, rateKey: pluginId)
+    public func history(topicId: UUID, before: Int64?, after: Int64?, limit: Int, trigger: Message?) -> [Message] {
+        guard let topic = config.topic(topicId) else { return [] }
+        return history.pluginHistory(topic: topic, server: config.server(topic.serverId)?.baseURL?.absoluteString,
+                                     before: before, after: after, trigger: trigger, limit: limit)
     }
 
-    public func copy(_ text: String) { onCopy?(text) }
+    /// Fire-and-forget; the 10-per-minute limit is per plugin, quiet hours and the loop guard apply.
+    @discardableResult
+    public func publish(pluginId: String, _ request: PublishRequest) -> Bool {
+        guard let (topic, server) = config.publishTarget(request.topicId), allowPublish(pluginId) else { return false }
+        performPending { [self] in _ = try? await publish(request, topic: topic, server: server) }
+        return true
+    }
+
+    public func copy(_ text: String, during message: Message?) {
+        if let message, !claimCopy(for: message) { return }
+        onCopy?(text)
+    }
     /// Paused = no browser windows popping up, same as the openURL rule action.
     public func open(_ url: URL) {
         guard SafeOpen.isAllowed(url), !config.isPaused(at: now()) else { return }

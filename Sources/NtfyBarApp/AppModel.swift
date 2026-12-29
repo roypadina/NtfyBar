@@ -45,6 +45,7 @@ final class AppModel {
             notifier.post(NotificationText(title: "NtfyBar 1.4: \(n) rule\(n == 1 ? "" : "s") became topic plans",
                                            body: "Backups: config.pre-1.4.json, rules.pre-1.4.json"), category: nil)
         }
+        if let note = newHistoryNote { notifier.post(note, category: nil) }
         engine.onEffects = { [weak self] in self?.performer.perform($0) }
         engine.onCopy = { [weak self] in self?.performer.copy($0) }
         engine.onOpen = { [weak self] in self?.performer.open($0.absoluteString) }
@@ -60,6 +61,14 @@ final class AppModel {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil,
                                                           queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.engine.reconnectAll() }
+        }
+    }
+
+    /// This run started a new history. The History window says it too: notifications may be off.
+    var newHistoryNote: NotificationText? {
+        engine.damagedHistory.map {
+            NotificationText(title: "NtfyBar started a new message history",
+                             body: "The old file is damaged. It is kept as \($0.lastPathComponent) in NtfyBar's folder.")
         }
     }
 
@@ -247,6 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let fallback = Timer(timeInterval: 10, repeats: false) { _ in
             MainActor.assumeIsolated {
                 engine.endPendingDownloads()
+                engine.saveWaitingCommands()
                 self.reply(sender)
             }
         }

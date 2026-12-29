@@ -40,17 +40,60 @@ public final class HistoryStore {
     nonisolated(unsafe) private var db: OpaquePointer?
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
+    public private(set) var damagedCopy: URL?
+
     public init(url: URL) throws {
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
-                                                attributes: [.posixPermissions: 0o700])
-        guard sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil) == SQLITE_OK else {
+        let fm = FileManager.default
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+                               attributes: [.posixPermissions: 0o700])
+        let wal = Self.sidecar(url, "-wal")
+        do {
+            if try Self.fileSize(url) == 0, try Self.fileSize(wal) ?? 0 > 0 {
+                throw DamagedFile(error: .open("empty history beside a non-empty WAL"))
+            }
+            try open(url)
+        } catch let damage as DamagedFile {
+            do {
+                damagedCopy = try Self.archive(url)
+            } catch {
+                if let db {
+                    var persist: Int32 = 1
+                    sqlite3_file_control(db, "main", SQLITE_FCNTL_PERSIST_WAL, &persist)
+                }
+                close()
+                Log.history.error("could not copy damaged history: \(error.localizedDescription, privacy: .public)")
+                throw damage.error
+            }
+            close()
+            for file in [wal, Self.sidecar(url, "-shm"), url] {
+                try Self.removeIfPresent(file)
+            }
+            do { try open(url) }
+            catch let damage as DamagedFile { close(); throw damage.error }
+            catch { close(); throw error }
+        } catch {
+            close()
+            throw error
+        }
+    }
+
+    private struct DamagedFile: Error {
+        let error: HistoryError
+    }
+
+    private func open(_ url: URL) throws {
+        let code = sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil)
+        if code != SQLITE_OK {
             let msg = db.map { String(cString: sqlite3_errmsg($0)) } ?? "open failed"
-            sqlite3_close(db)
-            db = nil
-            throw HistoryError.open(msg)
+            let error = HistoryError.open(msg)
+            if code == SQLITE_CORRUPT || code == SQLITE_NOTADB { throw DamagedFile(error: error) }
+            throw error
         }
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-        try exec("PRAGMA journal_mode=WAL")
+        guard try inspect("PRAGMA quick_check(1)", column: 0) == ["ok"] else {
+            throw DamagedFile(error: .sql("history did not pass SQLite quick_check"))
+        }
+        try exec("PRAGMA journal_mode=WAL", schema: false)
         try exec("""
             CREATE TABLE IF NOT EXISTS messages (
               topic_id TEXT NOT NULL, id TEXT NOT NULL, time INTEGER NOT NULL, received_at REAL NOT NULL,
@@ -63,14 +106,60 @@ public final class HistoryStore {
                 topic_id TEXT NOT NULL, id TEXT NOT NULL, time INTEGER NOT NULL,
                 replay INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (topic_id, id))
             """)
-        var hasReplayColumn = false
-        each("PRAGMA table_info(deleted)", []) {
-            if let name = sqlite3_column_text($0, 1), String(cString: name) == "replay" { hasReplayColumn = true }
-        }
-        if !hasReplayColumn { try exec("ALTER TABLE deleted ADD COLUMN replay INTEGER NOT NULL DEFAULT 0") }
+        let deletedColumns = try inspect("PRAGMA table_info(deleted)", column: 1, schema: true)
+        if !deletedColumns.contains("replay") { try exec("ALTER TABLE deleted ADD COLUMN replay INTEGER NOT NULL DEFAULT 0") }
+        let messageColumns = try inspect("PRAGMA table_info(messages)", column: 1, schema: true)
+        if !messageColumns.contains("server") { try exec("ALTER TABLE messages ADD COLUMN server TEXT") }
+        if !messageColumns.contains("waiting") { try exec("ALTER TABLE messages ADD COLUMN waiting INTEGER NOT NULL DEFAULT 0") }
         try exec("CREATE INDEX IF NOT EXISTS deleted_topic_time ON deleted(topic_id, time)")
         try exec("CREATE INDEX IF NOT EXISTS messages_topic_time ON messages(topic_id, time)")
         try exec("CREATE INDEX IF NOT EXISTS messages_time ON messages(time)")  // the bell's panel: every topic by time
+    }
+
+    private static func sidecar(_ url: URL, _ suffix: String) -> URL {
+        URL(fileURLWithPath: url.path + suffix)
+    }
+
+    private static func fileSize(_ url: URL) throws -> Int64? {
+        do {
+            return (try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
+        } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
+            return nil
+        }
+    }
+
+    private static func removeIfPresent(_ url: URL) throws {
+        do { try FileManager.default.removeItem(at: url) }
+        catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {}
+    }
+
+    private static func archive(_ url: URL) throws -> URL {
+        let fm = FileManager.default
+        let stamp = Int(Date().timeIntervalSince1970)
+        let folder = url.deletingLastPathComponent()
+        let suffixes = ["", "-wal", "-shm"]
+        var number = 0
+        var dest: URL
+        repeat {
+            let extra = number == 0 ? "" : "-\(number)"
+            dest = folder.appendingPathComponent("history.corrupt-\(stamp)\(extra).sqlite")
+            number += 1
+        } while suffixes.contains(where: { fm.fileExists(atPath: sidecar(dest, $0).path) })
+        var copies: [URL] = []
+        do {
+            for suffix in suffixes {
+                let source = sidecar(url, suffix)
+                if !suffix.isEmpty, try fileSize(source) == nil { continue }
+                let copy = sidecar(dest, suffix)
+                try fm.copyItem(at: source, to: copy)
+                copies.append(copy)
+                try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: copy.path)
+            }
+            return dest
+        } catch {
+            for copy in copies { try? fm.removeItem(at: copy) }
+            throw error
+        }
     }
 
     deinit { sqlite3_close(db) }
@@ -79,16 +168,28 @@ public final class HistoryStore {
 
     /// `.duplicate` when (topicId, id) is already stored; `.failed` on a database error.
     @discardableResult
-    public func insert(_ m: Message) -> InsertResult {
+    public func insert(_ m: Message) -> InsertResult { insert(m, waiting: false) }
+
+    func insert(_ m: Message, waiting: Bool) -> InsertResult {
         let sql = """
-            INSERT OR IGNORE INTO messages (topic_id, id, time, received_at, priority, title, message, json, catch_up, read)
-            SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10 WHERE NOT EXISTS (SELECT 1 FROM deleted WHERE topic_id = ?1 AND id = ?2)
+            INSERT OR IGNORE INTO messages (topic_id, id, time, received_at, priority, title, message, json, catch_up, read, server, waiting)
+            SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12 WHERE NOT EXISTS (SELECT 1 FROM deleted WHERE topic_id = ?1 AND id = ?2)
             """
         let ok = run(sql, [.text(m.topicId.uuidString), .text(m.ntfy.id), .int(m.ntfy.time),
                            .real(m.receivedAt.timeIntervalSince1970), .int(Int64(m.priority)), .textOrNull(m.title),
-                           .text(m.body), .text(m.raw), .int(m.isCatchUp ? 1 : 0), .int(m.read ? 1 : 0)])
+                           .text(m.body), .text(m.raw), .int(m.isCatchUp ? 1 : 0), .int(m.read ? 1 : 0), .textOrNull(m.server), .int(waiting ? 1 : 0)])
         guard ok else { return .failed }
         return sqlite3_changes(db) == 1 ? .inserted : .duplicate
+    }
+
+    @discardableResult
+    func setWaiting(_ m: Message, _ waiting: Bool) -> Bool {
+        run("UPDATE messages SET waiting = ? WHERE topic_id = ? AND id = ?",
+            [.int(waiting ? 1 : 0), .text(m.topicId.uuidString), .text(m.ntfy.id)])
+    }
+
+    func waitingMessages() -> [Message] {
+        query("SELECT \(Self.columns) FROM messages WHERE waiting = 1 ORDER BY received_at, rowid", [])
     }
 
     /// Closes the database; every later call fails cleanly (tests use this to simulate a broken store).
@@ -142,7 +243,7 @@ public final class HistoryStore {
     public func purge(topicId: UUID, keep: Int, days: Int, now: Date = Date()) {
         let cutoff = Int64(now.timeIntervalSince1970) - Int64(days) * 86_400
         discard(where: """
-            m.topic_id = ?1 AND (m.time < ?2 OR m.rowid NOT IN (
+            m.topic_id = ?1 AND m.waiting = 0 AND (m.time < ?2 OR m.rowid NOT IN (
               SELECT rowid FROM messages WHERE topic_id = ?1 ORDER BY time DESC, rowid DESC LIMIT ?3))
             """, args: [.text(topicId.uuidString), .int(cutoff), .int(Int64(max(keep, 0)))])
         run("DELETE FROM deleted WHERE topic_id = ?1 AND time < ?2 AND replay = 0", [.text(topicId.uuidString), .int(cutoff)])
@@ -214,6 +315,31 @@ public final class HistoryStore {
             SELECT * FROM (SELECT \(Self.columns), time AS t, rowid AS r FROM messages WHERE topic_id = ? AND time > ?
             ORDER BY time ASC, rowid ASC LIMIT ?) ORDER BY t DESC, r DESC
             """, [.text(topicId.uuidString), .int(after), .int(Int64(limit))])
+    }
+
+    func pluginHistory(topic: TopicConfig, server: String?, before: Int64?, after: Int64?, trigger: Message?, limit: Int) -> [Message] {
+        var clause = """
+            topic_id = ? AND CASE WHEN json_valid(json) THEN json_extract(json, '$.topic') END = ?
+            AND (server IS NULL OR server = ?)
+            """
+        var args: [SQLValue] = [.text(topic.id.uuidString), .text(topic.topic), .textOrNull(server)]
+        if let trigger {
+            clause += " AND received_at <= ?"  // the trigger itself is in the answer, as plugins expect
+            args.append(.real(trigger.receivedAt.timeIntervalSince1970))
+        }
+        if let before {
+            clause += " AND time < ?"
+            args.append(.int(before))
+        } else if let after {
+            clause += " AND time > ?"
+            args.append(.int(after))
+            return query("""
+                SELECT * FROM (SELECT \(Self.columns), time AS t, rowid AS r FROM messages WHERE \(clause)
+                ORDER BY time ASC, rowid ASC LIMIT ?) ORDER BY t DESC, r DESC
+                """, args + [.int(Int64(limit))])
+        }
+        return query("SELECT \(Self.columns) FROM messages WHERE \(clause) ORDER BY time DESC, rowid DESC LIMIT ?",
+                     args + [.int(Int64(limit))])
     }
 
     /// Case-insensitive substring match on title and body.
@@ -288,11 +414,33 @@ public final class HistoryStore {
         case text(String), textOrNull(String?), int(Int64), real(Double)
     }
 
-    private static let columns = "topic_id, json, received_at, catch_up, read"
+    private static let columns = "topic_id, json, received_at, catch_up, read, server"
 
-    private func exec(_ sql: String) throws {
-        guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
-            throw HistoryError.sql(String(cString: sqlite3_errmsg(db)))
+    private func check(_ code: Int32, expected: Int32 = SQLITE_OK, schema: Bool) throws {
+        guard code != expected else { return }
+        let error = HistoryError.sql(String(cString: sqlite3_errmsg(db)))
+        if code == SQLITE_CORRUPT || code == SQLITE_NOTADB || (schema && code == SQLITE_ERROR) {
+            throw DamagedFile(error: error)
+        }
+        throw error
+    }
+
+    private func exec(_ sql: String, schema: Bool = true) throws {
+        try check(sqlite3_exec(db, sql, nil, nil, nil), schema: schema)
+    }
+
+    private func inspect(_ sql: String, column: Int32, schema: Bool = false) throws -> [String] {
+        var stmt: OpaquePointer?
+        defer { sqlite3_finalize(stmt) }
+        try check(sqlite3_prepare_v2(db, sql, -1, &stmt, nil), schema: schema)
+        var rows: [String] = []
+        while true {
+            let code = sqlite3_step(stmt)
+            if code != SQLITE_ROW {
+                try check(code, expected: SQLITE_DONE, schema: schema)
+                return rows
+            }
+            if let value = sqlite3_column_text(stmt, column) { rows.append(String(cString: value)) }
         }
     }
 
@@ -313,7 +461,7 @@ public final class HistoryStore {
             out.append(Message(topicId: topicId, ntfy: ntfy,
                                receivedAt: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 2)),
                                isCatchUp: sqlite3_column_int(stmt, 3) != 0, read: sqlite3_column_int(stmt, 4) != 0,
-                               raw: raw))
+                               raw: raw, server: sqlite3_column_text(stmt, 5).map { String(cString: $0) }))
         }
         return out
     }

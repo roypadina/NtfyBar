@@ -5,6 +5,13 @@ import Foundation
 public struct StreamState: Codable, Equatable, Sendable {
     public var lastEventTime: [String: Int64] = [:]  // server id (uuidString) → unix seconds
     public var supportPrompt = SupportPromptState()
+    /// Commands a quit left unstarted; the next start takes them.
+    var waitingCommands: [WaitingCommand] = []
+
+    private struct CommandEntry: Decodable {
+        let command: WaitingCommand?
+        init(from decoder: Decoder) throws { command = try? WaitingCommand(from: decoder) }
+    }
     /// Server id (uuidString) → the address its login belongs to. Kept outside config.json: a script that writes back only
     /// the fields it knows must not move a login to another address.
     var logins: [String: SavedLogin] = [:]
@@ -22,6 +29,7 @@ public struct StreamState: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         lastEventTime = try c.decodeIfPresent([String: Int64].self, forKey: .lastEventTime) ?? [:]
         supportPrompt = try c.decodeIfPresent(SupportPromptState.self, forKey: .supportPrompt) ?? SupportPromptState()
+        waitingCommands = c.value(.waitingCommands, [CommandEntry]()).compactMap(\.command)
         logins = (try? c.decodeIfPresent([String: SavedLogin].self, forKey: .logins)) ?? [:]
     }
 }
@@ -121,6 +129,30 @@ public struct ConfigStore: Sendable {
             try FileManager.default.copyItem(at: url, to: aside)
         }
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: aside.path)
+    }
+
+    /// False for a config.json caught half-edited: it would silently drop servers or topics that work now.
+    func keepsRunningConfig(_ running: Config, decoded: Config, data: Data) throws -> Bool {
+        let raw = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let servers = raw?["servers"] as? [[String: Any]]
+        let topics = raw?["topics"] as? [[String: Any]]
+        func uuid(_ value: Any?) -> UUID? { (value as? String).flatMap(UUID.init(uuidString:)) }
+        func retainsIDs(_ entries: [[String: Any]]?, _ runningIDs: [UUID]) -> Bool {
+            guard !runningIDs.isEmpty else { return true }
+            guard let entries else { return false }
+            let ids = entries.compactMap { uuid($0["id"]) }
+            return ids.count == entries.count || Set(runningIDs).isSubset(of: Set(ids))
+        }
+        guard retainsIDs(servers, running.servers.map(\.id)), retainsIDs(topics, running.topics.map(\.id)) else { return false }
+        for server in running.servers where server.baseURL != nil {
+            if let edited = decoded.server(server.id), edited.baseURL == nil { return false }
+        }
+        for (rawTopic, edited) in zip(topics ?? [], decoded.topics) {
+            guard let old = running.topic(edited.id) else { continue }
+            if uuid(rawTopic["serverId"]) == nil, running.server(old.serverId) != nil { return false }
+            if TopicConfig.isValidTopicName(old.topic), !TopicConfig.isValidTopicName(edited.topic) { return false }
+        }
+        return true
     }
 
     /// Fills in a missing `loginFor`: the address on record while the login is the same, else the present one.

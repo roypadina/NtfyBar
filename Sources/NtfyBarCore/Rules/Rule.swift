@@ -25,6 +25,9 @@ public struct RuleStep: Codable, Equatable, Sendable, Identifiable {
 public struct Rule: Codable, Equatable, Sendable, Identifiable {
     public enum MatchMode: String, Codable, Sendable, CaseIterable { case all, any }
 
+    /// Stands in for a scope that could not be read: an empty list would mean every topic.
+    public static let noTopic = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+
     public var id: UUID
     public var name: String
     public var enabled = true
@@ -47,6 +50,10 @@ public struct Rule: Codable, Equatable, Sendable, Identifiable {
         self.enabled = enabled
     }
 
+    func applies(to topicId: UUID) -> Bool {
+        enabled && (topicIds.isEmpty || (topicId != Self.noTopic && topicIds.contains(topicId)))
+    }
+
     private enum CodingKeys: String, CodingKey { case id, name, enabled, topicIds, matchMode, conditions, actions, skipTopicDefaults }
 
     public init(from decoder: Decoder) throws {
@@ -60,8 +67,12 @@ public struct Rule: Codable, Equatable, Sendable, Identifiable {
                     guard case let .string(text) = $0 else { return nil }
                     return UUID(uuidString: text)
                 }
-                if !values.isEmpty && topicIds.isEmpty { enabled = false }
+                if !values.isEmpty && topicIds.isEmpty {
+                    topicIds = [Self.noTopic]
+                    enabled = false
+                }
             } else {
+                topicIds = [Self.noTopic]
                 enabled = false
             }
         }
@@ -83,10 +94,11 @@ public struct RulesFile: Codable, Equatable, Sendable {
 
     /// A topic was removed: drop it from every rule.
     public static func detachTopic(_ id: UUID, from rules: inout [Rule]) {
-        // A rule left with no topics would apply to every topic: switch it off instead.
+        // A rule left with no topics would apply to every topic: switch it off and keep the old id, so that turning it on again can't do that either.
         for i in rules.indices where rules[i].topicIds.contains(id) {
-            rules[i].topicIds.removeAll { $0 == id }
-            if rules[i].topicIds.isEmpty { rules[i].enabled = false }
+            let remaining = rules[i].topicIds.filter { $0 != id }
+            if remaining.isEmpty { rules[i].enabled = false }
+            else { rules[i].topicIds = remaining }
         }
     }
 

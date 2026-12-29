@@ -113,7 +113,9 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
 func uniqueHost() -> String { "t\(UUID().uuidString.prefix(8).lowercased()).example" }
 
 func tempDir() -> URL {
-    let url = FileManager.default.temporaryDirectory.appendingPathComponent("ntfybar-tests-\(UUID().uuidString)", isDirectory: true)
+    let root = ProcessInfo.processInfo.environment["QA_SANDBOX"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+        ?? FileManager.default.temporaryDirectory
+    let url = root.appendingPathComponent("ntfybar-tests-\(UUID().uuidString)", isDirectory: true)
     try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url
 }

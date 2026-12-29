@@ -572,6 +572,12 @@ public struct Config: Codable, Equatable, Sendable {
     public func server(_ id: UUID) -> ServerConfig? { servers.first { $0.id == id } }
     public func topic(_ id: UUID) -> TopicConfig? { topics.first { $0.id == id } }
 
+    func publishTarget(_ id: UUID) -> (TopicConfig, ServerConfig)? {
+        guard let topic = topic(id), TopicConfig.isValidTopicName(topic.topic),
+              let server = server(topic.serverId), server.baseURL != nil, !server.needsSignIn else { return nil }
+        return (topic, server)
+    }
+
     public func alertStyle(for urgency: PopupUrgency) -> AlertStyle { alertStyles[urgency] ?? urgency.defaultStyle }
 
     public func isPaused(at now: Date) -> Bool { pausedUntil.map { $0 > now } ?? false }

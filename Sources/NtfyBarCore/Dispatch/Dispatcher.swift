@@ -51,7 +51,7 @@ public final class Dispatcher {
     public func handle(_ m: Message, config: Config, now: Date) -> [Effect] {
         guard let topic = config.topic(m.topicId) else { return [] }
         if m.isCatchUp && !topic.processMissed {
-            catchUpCounts[m.topicId, default: 0] += 1
+            recordMissed(topicId: m.topicId)
             return []
         }
         let outcome = rules.evaluate(m, topic: topic, config: config)
@@ -87,6 +87,8 @@ public final class Dispatcher {
         t.notifiesSomewhere || t.popsUpSomewhere || t.copyToClipboard || t.downloadAttachments
             || !(t.command?.command.trimmingCharacters(in: .whitespaces).isEmpty ?? true)
     }
+
+    func recordMissed(topicId: UUID) { catchUpCounts[topicId, default: 0] += 1 }
 
     public var hasPendingCatchUp: Bool { !catchUpCounts.isEmpty }
 

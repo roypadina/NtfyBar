@@ -12,7 +12,7 @@ final class TopicsQATests: QACase {
         var rules = [r1, r2, r3, r4]
         RulesFile.detachTopic(x, from: &rules)
         XCTAssertFalse(rules[0].enabled, "r1 must be off")
-        XCTAssertTrue(rules[0].topicIds.isEmpty)
+        XCTAssertEqual(rules[0].topicIds, [x])
         XCTAssertTrue(rules[1].enabled)
         XCTAssertEqual(rules[1].topicIds, [y])
         XCTAssertEqual(rules[2], r3)

@@ -17,9 +17,10 @@ public protocol PluginHost: AnyObject {
     var config: Config { get }
     var pluginDataDirectory: URL { get }
     func isGranted(_ pluginId: String, _ permission: Permission) -> Bool
-    func history(topicId: UUID, before: Int64?, after: Int64?, limit: Int) -> [Message]
-    func publish(pluginId: String, _ request: PublishRequest)
-    func copy(_ text: String)
+    func history(topicId: UUID, before: Int64?, after: Int64?, limit: Int, trigger: Message?) -> [Message]
+    @discardableResult
+    func publish(pluginId: String, _ request: PublishRequest) -> Bool
+    func copy(_ text: String, during message: Message?)
     func open(_ url: URL)
 }
 
@@ -125,6 +126,8 @@ public final class PluginRuntime {
 
     public func popupAction(ctx: ProviderContext, buttonId: String, state: JSONValue) throws -> PopupActionResult {
         guard hasFunction("onPopupAction") else { return .close }
+        inPopupAction = true
+        defer { inPopupAction = false }
         let r = try call("onPopupAction", ctx, [.string(buttonId), state])
         if r.isUndefined || r.isNull { return .close }
         guard case let .object(o)? = toJSON(r) else { throw PluginError.wrongReturnType("onPopupAction must return undefined, {popup} or {close: true}") }
@@ -135,6 +138,8 @@ public final class PluginRuntime {
         if o["close"]?.bool == true { return .close }
         throw PluginError.wrongReturnType("onPopupAction must return undefined, {popup} or {close: true}")
     }
+
+    private var inPopupAction = false
 
     private func call(_ name: String, _ ctx: ProviderContext, _ args: [JSONValue]) throws -> JSValue {
         guard !isDisabled else { throw PluginError.disabled }
@@ -256,7 +261,8 @@ public final class PluginRuntime {
         let before = o?["before"]?.int.map(Int64.init)
         let after = o?["after"]?.int.map(Int64.init)
         let redactor = Redactor(config: host.config)
-        let rows = host.history(topicId: topicId, before: before, after: after, limit: limit)
+        let rows = host.history(topicId: topicId, before: before, after: after, limit: limit,
+                                trigger: trigger?.message)
         return ok(.array(rows.map { redactor.pluginMessage($0) }))
     }
 
@@ -288,8 +294,7 @@ public final class PluginRuntime {
             guard let n = d.int, (10...259_200).contains(n) else { fail("delay must be 10…259200 seconds"); return nil }
             req.delay = n
         }
-        host.publish(pluginId: pluginId, req)
-        return ok(.bool(true))
+        return ok(.bool(host.publish(pluginId: pluginId, req)))
     }
 
     private func copy(_ arg: JSValue?) -> JSValue? {
@@ -298,7 +303,7 @@ public final class PluginRuntime {
             fail("copy needs a string up to 1 MB")
             return nil
         }
-        host.copy(text)
+        host.copy(text, during: inPopupAction ? nil : trigger?.message)
         return ok(.bool(true))
     }
 

@@ -83,7 +83,14 @@ struct HistoryView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let offer = model.undo.offer { UndoBar(undo: model.undo, offer: offer).background(Theme.look.window) }
+            VStack(spacing: 0) {
+                if let note = model.newHistoryNote {
+                    Text("\(note.title). \(note.body)").font(PDType.meta).foregroundStyle(Theme.look.secondaryInk)
+                        .textSelection(.enabled).padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if let offer = model.undo.offer { UndoBar(undo: model.undo, offer: offer) }
+            }
+            .background(Theme.look.window)
         }
         .windowLook()
         .frame(minWidth: 560, minHeight: 400)

@@ -42,7 +42,7 @@ extension Effect {
 
 /// What a rule's Run command does once the command finishes. "Found" = exit 0 with non-empty
 /// trimmed stdout; then `{output}` is that text in the templates.
-public struct CommandOutput: Equatable, Sendable {
+public struct CommandOutput: Codable, Equatable, Sendable {
     public var copy: Bool
     public var title: String
     public var body: String

@@ -46,7 +46,7 @@ struct SettingsFileTests {
     @Test(arguments: ["null", "{}", #""any""#, #"["wrong",null,42]"#])
     func ruleWithUnreadableTopicScopeIsOff(_ scope: String) throws {
         let rule = try ConfigStore.decoder.decode(Rule.self, from: Data(#"{"topicIds":\#(scope)}"#.utf8))
-        #expect(rule.topicIds.isEmpty)
+        #expect(rule.topicIds == [Rule.noTopic])
         #expect(!rule.enabled)
     }
 

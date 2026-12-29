@@ -52,7 +52,7 @@ final class EffectPerformer {
             case let .openURL(url):
                 open(url.absoluteString)
             case let .runCommand(settings, m, label, output):
-                model.engine.runCommand(settings, message: m, onFailure: { [weak model] reason in
+                model.engine.runCommand(settings, message: m, label: label, output: output, onFailure: { [weak model] reason in
                     model?.notifier.post(NotificationText(title: "Command failed · \(label)", subtitle: "", body: reason), category: nil)
                 }, onResult: output.map { output in { @MainActor @Sendable [weak self] r in
                     guard let self else { return }

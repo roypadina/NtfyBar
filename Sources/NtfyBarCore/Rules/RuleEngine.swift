@@ -26,7 +26,7 @@ public struct RuleEngine {
     public func evaluate(_ m: Message, topic: TopicConfig, config: Config) -> RuleOutcome {
         let ctx = ProviderContext(message: m, topic: topic, config: config)
         var outcome = RuleOutcome()
-        for rule in rules where rule.enabled && (rule.topicIds.isEmpty || rule.topicIds.contains(topic.id)) {
+        for rule in rules where rule.applies(to: topic.id) {
             guard matches(rule, ctx) else { continue }
             if rule.skipTopicDefaults, rule.actions.isEmpty { outcome.skipTopicDefaults = true }
             for step in rule.actions {

@@ -6,6 +6,17 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **A damaged message history no longer keeps NtfyBar from starting.** It starts a new history, keeps the damaged file in its folder and tells you its name.
+- **Publish sends nothing twice.** When only a part went out, just the rest stays in the window for Send again. What you type or add while a send runs stays too.
+- **Unsaved work survives a quit or an update.** A message in Publish, unsaved edits in Settings and a report you were writing are back at the next start. A password or token you had not saved yet has to be typed again.
+- **A rule whose topics can't be read, or whose only topic was removed, never acts on every topic.** Turned on again, it waits until you choose its topics.
+- **Commands that are still waiting follow your settings.** Turn off a command, its rule or its topic, and the ones waiting in line no longer run. Commands that a quit left waiting run after the next start.
+- Commands and copies keep the order of the messages, also behind a long text that is slow to arrive. A long text cut short by a crash is fetched again.
+- A rule that forwards to a topic whose server isn't set up no longer silences the message it came from.
+- A settings file caught half-edited no longer stops your topics: NtfyBar keeps its running settings until the file is complete.
+- Plugins: a button on an old pop-up does nothing after its topic moved to another server. A plugin reads only earlier messages from the topic's present server, and is told when a message can't be sent. Removing a local plugin folder also takes back its permissions, a failed update leaves the installed version as it was, and one bad entry no longer hides a whole marketplace.
+
 ## [1.16.2] - 2026-12-29
 
 ### Changed

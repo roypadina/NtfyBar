@@ -55,11 +55,29 @@ public struct PreparedInstall: Sendable {
 public enum Marketplace {
     public static let rawBase = "https://raw.githubusercontent.com"
 
+    private struct IndexRow: Decodable {
+        let entry: MarketplaceEntry?
+        init(from decoder: Decoder) throws {
+            let decoded = try? MarketplaceEntry(from: decoder)
+            entry = decoded.flatMap { row in (try? validate(row)) == nil ? nil : row }
+        }
+    }
+
+    private struct Index: Decodable {
+        let id: String?
+        let name: String?
+        let plugins: [IndexRow]
+    }
+
     public static func fetchIndex(_ url: URL, session: URLSession) async throws -> MarketplaceIndex {
         guard url.scheme?.lowercased() == "https" else { throw MarketplaceError.download("marketplaces must use https") }
         let data = try await get(url, session: session, cap: 1024 * 1024)
         do {
-            return try JSONDecoder().decode(MarketplaceIndex.self, from: data)
+            let index = try JSONDecoder().decode(Index.self, from: data)
+            let rows = index.plugins.compactMap(\.entry)
+            let skipped = index.plugins.count - rows.count
+            if skipped > 0 { Log.plugins.error("marketplace skipped \(skipped, privacy: .public) invalid entries") }
+            return MarketplaceIndex(id: index.id, name: index.name, plugins: rows)
         } catch {
             throw MarketplaceError.download("not a marketplace index")
         }
@@ -116,18 +134,21 @@ public enum Marketplace {
 
     /// Writes into `<dir>/.tmp-<uuid>` and swaps it in for `<dir>/<id>` in one step.
     @discardableResult
-    public static func commit(_ p: PreparedInstall, into dir: URL) throws -> URL {
+    public static func commit(_ p: PreparedInstall, into dir: URL, confirming: () throws -> Void = {}) throws -> URL {
         let fm = FileManager.default
         try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let tmp = dir.appendingPathComponent(".tmp-\(UUID().uuidString)", isDirectory: true)
         let dest = dir.appendingPathComponent(p.manifest.id, isDirectory: true)
+        let backupName = ".previous-\(UUID().uuidString)"
+        let backup = dir.appendingPathComponent(backupName)
+        let replacing = fm.fileExists(atPath: dest.path)
         do {
             try fm.createDirectory(at: tmp, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
             for (name, data) in p.files {
                 try data.write(to: tmp.appendingPathComponent(name), options: .atomic)
             }
-            if fm.fileExists(atPath: dest.path) {
-                _ = try fm.replaceItemAt(dest, withItemAt: tmp)
+            if replacing {
+                _ = try fm.replaceItemAt(dest, withItemAt: tmp, backupItemName: backupName, options: .withoutDeletingBackupItem)
             } else {
                 try fm.moveItem(at: tmp, to: dest)
             }
@@ -135,6 +156,14 @@ public enum Marketplace {
             try? fm.removeItem(at: tmp)
             throw error
         }
+        do {
+            try confirming()
+        } catch {
+            if replacing { _ = try fm.replaceItemAt(dest, withItemAt: backup) }
+            else { try fm.removeItem(at: dest) }
+            throw error
+        }
+        if replacing { try? fm.removeItem(at: backup) }
         return dest
     }
 

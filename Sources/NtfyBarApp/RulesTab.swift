@@ -56,7 +56,8 @@ struct RulesTab: View {
 
     /// "Instead · NAS · Monitoring +2": which topics the rule touches, so the top-to-bottom order reads.
     private func scope(_ r: Rule) -> String {
-        let labels = r.topicIds.compactMap { engine.config.topic($0)?.displayLabel }
+        let labels = r.topicIds.filter { $0 != Rule.noTopic }.compactMap { engine.config.topic($0)?.displayLabel }
+        if !r.topicIds.isEmpty && labels.isEmpty { return "Choose its topics" }
         let topics = r.topicIds.isEmpty ? "Any topic"
             : labels.prefix(2).joined(separator: " · ") + (labels.count > 2 ? " +\(labels.count - 2)" : "")
         return (r.skipTopicDefaults ? "Instead · " : "") + topics
@@ -108,7 +109,10 @@ struct RuleEditor: View {
                                 Toggle(t.displayLabel, isOn: Binding(
                                     get: { edit.draft.topicIds.contains(t.id) },
                                     set: { on in
-                                        if on { edit.draft.topicIds.append(t.id) } else { edit.draft.topicIds.removeAll { $0 == t.id } }
+                                        if on {
+                                            edit.draft.topicIds.removeAll { engine.config.topic($0) == nil }
+                                            if !edit.draft.topicIds.contains(t.id) { edit.draft.topicIds.append(t.id) }
+                                        } else { edit.draft.topicIds.removeAll { $0 == t.id } }
                                     }))
                             }
                         }

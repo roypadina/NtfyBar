@@ -125,8 +125,8 @@ enum BuiltinProviders {
                [ParamSpec("topicId", "Topic", .topic), ParamSpec("title", "Title template"),
                 ParamSpec("message", "Message template", placeholder: "Seen: {title}"),
                 ParamSpec("priority", "Priority", .number, placeholder: "3"), ParamSpec("tags", "Tags (comma-separated)")]) { ctx, p in
-            guard let id = p.string("topicId").flatMap(UUID.init(uuidString:)), ctx.config.topic(id) != nil else {
-                throw ProviderError.badParams("topicId must be one of your topics")
+            guard let id = p.string("topicId").flatMap(UUID.init(uuidString:)), ctx.config.publishTarget(id) != nil else {
+                throw ProviderError.badParams("topicId must be one of your topics, on a server with a valid address and sign-in")
             }
             let title = p.string("title").map { Template.render($0, message: ctx.message, topicLabel: ctx.label) }
             let req = PublishRequest(topicId: id, title: title?.isEmpty == true ? nil : title,

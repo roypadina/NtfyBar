@@ -270,7 +270,7 @@ struct PluginsTab: View {
                             Image(systemName: "folder").foregroundStyle(Theme.look.secondaryInk)
                             Text((path as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.middle)
                             Spacer()
-                            removeButton { updateFolders { $0.removeAll { $0 == path } } }
+                            removeButton { try? engine.removePluginFolder(path) }
                         }
                     }
                 }
