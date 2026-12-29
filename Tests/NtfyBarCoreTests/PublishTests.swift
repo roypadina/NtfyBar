@@ -117,6 +117,28 @@ final class PublishTests {
         try await e.publish(PublishRequest(topicId: topicId, message: "other key"), rateKey: "com.example.plugin")
     }
 
+    /// The same words from another device during our send are not ours: its tag says so.
+    @Test func sameWordsWithAnotherDeviceTagAreNotOurs() async throws {
+        let t0 = Int64(Date().timeIntervalSince1970), publishHost = host
+        StubProtocol.register(host) { [topic] req, _ in
+            if req.httpMethod == "POST" { return [.delay(0.6), .status(200), .line(#"{"id":"ours"}"#), .end] }
+            func line(_ id: String, _ tag: String) -> StubProtocol.Step {
+                .line(#"{"id":"\#(id)","time":\#(t0),"event":"message","topic":"\#(topic)","message":"clip.png","tags":["\#(tag)"]}"#)
+            }
+            return [.status(200), .line(openLine(time: t0, topic: topic)),
+                    .until { StubProtocol.requests(publishHost).contains { $0.httpMethod == "POST" } },
+                    line("theirs", "other-mac"), line("ours", "ntfybar-mac")]
+        }
+        let e = try engine()
+        e.start()
+        defer { e.stop() }
+        #expect(await eventually { e.streamStates.values.first == .connected })
+        try await e.publish(PublishRequest(topicId: topicId, message: "clip.png", tags: ["ntfybar-mac"]), rateKey: nil)
+        #expect(await eventually { e.history.count() == 2 })
+        #expect(e.history.message(topicId: topicId, id: "theirs")?.sent == false)
+        #expect(e.history.message(topicId: topicId, id: "ours")?.sent == true)
+    }
+
     /// Loop guard: our own publish echoing back on the stream is stored but triggers nothing —
     /// both when the POST returns first (id match) and when the echo wins the race (signature match).
     @Test(arguments: [false, true])
@@ -145,6 +167,12 @@ final class PublishTests {
         let notified = effects.compactMap { if case let .notify(m, _) = $0 { m.ntfy.id } else { nil } }
         #expect(notified == ["other"])
         #expect(e.history.message(topicId: topicId, id: "echo1")?.read == true)
+        #expect(e.history.message(topicId: topicId, id: "echo1")?.sent == true)
+        #expect(e.history.message(topicId: topicId, id: "other")?.sent == false)
+        if let echo = e.history.message(topicId: topicId, id: "echo1") {
+            e.markUnread(echo)
+            #expect(e.history.message(topicId: topicId, id: "echo1")?.read == true)
+        }
     }
 }
 

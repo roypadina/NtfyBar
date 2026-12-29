@@ -39,6 +39,8 @@ struct HistoryView: View {
     @State private var confirmClear = false
     @State private var revealed: Message.ID?
 
+    private var scope: HistoryFilter { HistoryFilter(topicId: topicFilter, text: search).resolvingTopics(in: engine.config) }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
@@ -47,7 +49,7 @@ struct HistoryView: View {
                     ForEach(engine.config.topics) { t in Text(t.localizedLabel).tag(Optional(t.id)) }
                 }
                 .frame(width: 220)
-                TextField("Search titles and messages", text: $search, prompt: example(localized("Search titles and messages"))).textFieldStyle(.roundedBorder)
+                TextField("Search", text: $search, prompt: example(localized("Search"))).textFieldStyle(.roundedBorder)
                 Button("Mark All Read") { model.markRead(HistoryFilter()) }.pdButton(tip: localized("Nothing counts as unread any more")).disabled(engine.unreadCount == 0)
                 Button("Clear…") { confirmClear = true }.pdButton(tip: localized("Delete these messages from this Mac")).disabled(messages.isEmpty)
             }
@@ -60,13 +62,16 @@ struct HistoryView: View {
                 ScrollViewReader { proxy in
                 List {
                     ForEach(messages) { m in
-                        HistoryRow(message: m, label: model.label(for: m.topicId))
+                        let row = HistoryRow(message: m, label: model.label(for: m.topicId), senderName: engine.config.publish.title)
+                        row
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(row.spoken)
                             .contentShape(Rectangle())
                             .listRowBackground(revealed == m.id ? Theme.look.accentPale : Theme.look.window).listRowSeparatorTint(Theme.look.stroke)
                             .onTapGesture(count: 2) { model.showRecent(m) }
                             .overlay {
                                 RightClickMenu {
-                                    MessageMenu.make(m, model: model, list: HistoryFilter(topicId: topicFilter, text: search), inPanel: false,
+                                    MessageMenu.make(m, model: model, list: scope, inPanel: false,
                                                      copy: { model.performer.copy(AppModel.copyText(m)) }, delete: { model.delete(m) })
                                 }
                             }
@@ -98,6 +103,7 @@ struct HistoryView: View {
         .onChange(of: HistoryWindow.target.message) { reveal() }
         .onChange(of: topicFilter) { _, _ in reload() }
         .onChange(of: search) { _, _ in reload() }
+        .onChange(of: engine.config.topics.map(\.localizedLabel)) { if !search.isEmpty { reload() } }
         .onChange(of: engine.historyChanges) { _, _ in reload() }
         .alert(topicFilter == nil ? "Clear all history?" : "Clear this topic's history?", isPresented: $confirmClear) {
             Button("Clear", role: .destructive) {
@@ -122,7 +128,7 @@ struct HistoryView: View {
 
     private func reload() {
         if !search.isEmpty {
-            messages = engine.history.search(search, topicId: topicFilter, limit: limit)
+            messages = engine.history.page(scope, limit: limit)
         } else if let topicFilter {
             messages = engine.history.recent(topicId: topicFilter, limit: limit)
         } else {
@@ -134,6 +140,7 @@ struct HistoryView: View {
 struct HistoryRow: View {
     let message: Message
     let label: String
+    var senderName = ""
     /// In the bell's panel, under a day's heading: the time alone, and a title of two lines.
     var inPanel = false
     /// Opened there: the whole title, and the body is below.
@@ -141,42 +148,48 @@ struct HistoryRow: View {
     /// Its topic's alerts are off.
     var muted = false
 
-    private var title: String { Emoji.prefix(for: message.tags) + (message.title?.isEmpty == false ? message.title! : label) }
+    var rowTitle: String { Emoji.prefix(for: message.tags) + (message.displayTitle(senderName: senderName) ?? label) }
     private var when: String { message.date.formatted(date: inPanel ? .omitted : .abbreviated, time: .shortened) }
+    private var bodyText: String {
+        guard message.sent, message.title == senderName else { return message.body }
+        return message.body.split(whereSeparator: \.isNewline).dropFirst().joined(separator: "\n")
+    }
 
     private var words: Text {
-        if message.ntfy.isMarkdown, let md = try? AttributedString(markdown: message.body, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) { return Text(md) }
-        return Text(verbatim: message.body)
+        if message.ntfy.isMarkdown, let md = try? AttributedString(markdown: bodyText, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) { return Text(md) }
+        return Text(verbatim: bodyText)
     }
 
     /// The row in one sentence, for VoiceOver.
     var spoken: String {
-        [message.read ? "" : localized("Unread"), localized("\(PopupContent.priorityInfo(message.priority).word) priority"), label, title, message.body, when, message.isCatchUp ? localized("while away") : "", muted ? localized("topic muted") : ""]
+        [message.read ? "" : localized("Unread"), message.sent ? "" : localized("\(PopupContent.priorityInfo(message.priority).word) priority"),
+         label, message.sent ? localized("sent from here") : "", rowTitle, bodyText, when, message.isCatchUp ? localized("while away") : "", muted ? localized("topic muted") : ""]
             .filter { !$0.isEmpty }.joined(separator: localized(", "))
     }
 
     var body: some View {
         let info = PopupContent.priorityInfo(message.priority)
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: info.icon).font(.system(size: 13, weight: .bold))
-                .foregroundStyle(Theme.onSignal)
-                .frame(width: 28, height: 28).background(Circle().fill(info.accent.level.signal))
-                .accessibilityLabel("\(info.word) priority")
+            Image(systemName: message.sent ? "paperplane.fill" : info.icon).font(.system(size: 13, weight: .bold))
+                .foregroundStyle(message.sent ? Theme.look.secondaryInk : Theme.onSignal)
+                .frame(width: 28, height: 28).background(Circle().fill(message.sent ? Theme.look.stroke : info.accent.level.signal))
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
                     Text(label).font(PDType.meta).foregroundStyle(Theme.look.secondaryInk)
+                    if message.sent { Text("· sent from here").font(PDType.meta).foregroundStyle(Theme.look.secondaryInk) }
                     if muted { Image(systemName: "bell.slash.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.look.secondaryInk).accessibilityHidden(true) }
                     if message.isCatchUp { Text("· while away").font(PDType.meta).foregroundStyle(Theme.look.secondaryInk) }
                     Spacer()
                     Text(when).font(PDType.meta).foregroundStyle(Theme.look.secondaryInk)
                 }
-                let title = Text(title).font(PDType.font(14, message.read ? .regular : .bold)).foregroundStyle(Theme.look.ink)
+                let title = Text(rowTitle).font(PDType.font(14, message.read ? .regular : .bold)).foregroundStyle(Theme.look.ink)
                 let words = words.font(PDType.font(13, .regular)).foregroundStyle(Theme.look.secondaryInk)
-                if inPanel, !isOpen, !message.body.isEmpty {
+                if inPanel, !isOpen, !bodyText.isEmpty {
                     (title + Text(verbatim: "\n") + words).lineLimit(3)  // together, so a card stays as low with a long title
                 } else {
                     title
-                    if !message.body.isEmpty, !isOpen { words.lineLimit(2) }
+                    if !bodyText.isEmpty, !isOpen { words.lineLimit(2) }
                 }
             }
             if !message.read {

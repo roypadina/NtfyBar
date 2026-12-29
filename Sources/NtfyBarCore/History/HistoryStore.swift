@@ -17,6 +17,7 @@ public struct HistoryFilter: Codable, Equatable, Sendable {
     public var text = ""
     /// Topics left out while no single one is chosen. Not saved: the config says which (`TopicConfig.inPanel`).
     public var hidden: Set<UUID> = []
+    public var matchingTopicIds: Set<UUID> = []
 
     public init(topicId: UUID? = nil, unreadOnly: Bool = false, text: String = "") {
         (self.topicId, self.unreadOnly, self.text) = (topicId, unreadOnly, text)
@@ -111,6 +112,7 @@ public final class HistoryStore {
         let messageColumns = try inspect("PRAGMA table_info(messages)", column: 1, schema: true)
         if !messageColumns.contains("server") { try exec("ALTER TABLE messages ADD COLUMN server TEXT") }
         if !messageColumns.contains("waiting") { try exec("ALTER TABLE messages ADD COLUMN waiting INTEGER NOT NULL DEFAULT 0") }
+        if !messageColumns.contains("sent") { try exec("ALTER TABLE messages ADD COLUMN sent INTEGER NOT NULL DEFAULT 0") }
         try exec("CREATE INDEX IF NOT EXISTS deleted_topic_time ON deleted(topic_id, time)")
         try exec("CREATE INDEX IF NOT EXISTS messages_topic_time ON messages(topic_id, time)")
         try exec("CREATE INDEX IF NOT EXISTS messages_time ON messages(time)")  // the bell's panel: every topic by time
@@ -172,12 +174,13 @@ public final class HistoryStore {
 
     func insert(_ m: Message, waiting: Bool) -> InsertResult {
         let sql = """
-            INSERT OR IGNORE INTO messages (topic_id, id, time, received_at, priority, title, message, json, catch_up, read, server, waiting)
-            SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12 WHERE NOT EXISTS (SELECT 1 FROM deleted WHERE topic_id = ?1 AND id = ?2)
+            INSERT OR IGNORE INTO messages (topic_id, id, time, received_at, priority, title, message, json, catch_up, read, server, waiting, sent)
+            SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13 WHERE NOT EXISTS (SELECT 1 FROM deleted WHERE topic_id = ?1 AND id = ?2)
             """
         let ok = run(sql, [.text(m.topicId.uuidString), .text(m.ntfy.id), .int(m.ntfy.time),
                            .real(m.receivedAt.timeIntervalSince1970), .int(Int64(m.priority)), .textOrNull(m.title),
-                           .text(m.body), .text(m.raw), .int(m.isCatchUp ? 1 : 0), .int(m.read ? 1 : 0), .textOrNull(m.server), .int(waiting ? 1 : 0)])
+                           .text(m.body), .text(m.raw), .int(m.isCatchUp ? 1 : 0), .int(m.read || m.sent ? 1 : 0),
+                           .textOrNull(m.server), .int(waiting ? 1 : 0), .int(m.sent ? 1 : 0)])
         guard ok else { return .failed }
         return sqlite3_changes(db) == 1 ? .inserted : .duplicate
     }
@@ -200,7 +203,7 @@ public final class HistoryStore {
 
     /// topicId nil = every topic; id nil = every message of the topic(s).
     public func markRead(topicId: UUID? = nil, id: String? = nil) {
-        var sql = "UPDATE messages SET read = 1 WHERE read = 0"
+        var sql = "UPDATE messages SET read = 1 WHERE read = 0 AND sent = 0"
         var args: [SQLValue] = []
         if let topicId { sql += " AND topic_id = ?"; args.append(.text(topicId.uuidString)) }
         if let id { sql += " AND id = ?"; args.append(.text(id)) }
@@ -213,18 +216,18 @@ public final class HistoryStore {
     public func markRead(matching filter: HistoryFilter, times: Range<Int64>? = nil, olderThan: Message? = nil) -> [Int64] {
         let (clause, args) = Self.clause(filter, times: times, before: olderThan)
         var rows: [Int64] = []
-        each("UPDATE messages SET read = 1 WHERE read = 0 AND \(clause) RETURNING rowid", args) { rows.append(sqlite3_column_int64($0, 0)) }
+        each("UPDATE messages SET read = 1 WHERE read = 0 AND sent = 0 AND \(clause) RETURNING rowid", args) { rows.append(sqlite3_column_int64($0, 0)) }
         return rows
     }
 
     public func markUnread(rows: [Int64]) {
         for start in stride(from: 0, to: rows.count, by: 5000) {  // far below SQLite's limit for one statement
-            run("UPDATE messages SET read = 0 WHERE rowid IN (\(rows[start..<min(start + 5000, rows.count)].map(String.init).joined(separator: ",")))", [])
+            run("UPDATE messages SET read = 0 WHERE sent = 0 AND rowid IN (\(rows[start..<min(start + 5000, rows.count)].map(String.init).joined(separator: ",")))", [])
         }
     }
 
     public func markUnread(_ m: Message) {
-        run("UPDATE messages SET read = 0 WHERE topic_id = ? AND id = ?", [.text(m.topicId.uuidString), .text(m.ntfy.id)])
+        run("UPDATE messages SET read = 0 WHERE sent = 0 AND topic_id = ? AND id = ?", [.text(m.topicId.uuidString), .text(m.ntfy.id)])
     }
 
     /// Its id is kept until the topic's retention is over: a reconnect asks for the newest message again, and it must not come back.
@@ -342,7 +345,7 @@ public final class HistoryStore {
                      args + [.int(Int64(limit))])
     }
 
-    /// Case-insensitive substring match on title and body.
+    /// Case-insensitive substring match on title, body and attachment name.
     public func search(_ text: String, topicId: UUID? = nil, limit: Int) -> [Message] {
         page(HistoryFilter(topicId: topicId, text: text), limit: limit)
     }
@@ -355,7 +358,7 @@ public final class HistoryStore {
 
     public func unread() -> [UnreadCount] {
         var out: [UnreadCount] = []
-        each("SELECT topic_id, priority, COUNT(*) FROM messages WHERE read = 0 GROUP BY topic_id, priority", []) { stmt in
+        each("SELECT topic_id, priority, COUNT(*) FROM messages WHERE read = 0 AND sent = 0 GROUP BY topic_id, priority", []) { stmt in
             guard let text = sqlite3_column_text(stmt, 0), let topicId = UUID(uuidString: String(cString: text)) else { return }
             out.append(UnreadCount(topicId: topicId, priority: Int(sqlite3_column_int64(stmt, 1)), count: Int(sqlite3_column_int64(stmt, 2))))
         }
@@ -365,7 +368,7 @@ public final class HistoryStore {
     public func unreadCount(matching filter: HistoryFilter, olderThan: Message? = nil) -> Int {
         let (clause, args) = Self.clause(filter, before: olderThan)
         var count = 0
-        each("SELECT COUNT(*) FROM messages WHERE read = 0 AND \(clause)", args) { count = Int(sqlite3_column_int64($0, 0)) }
+        each("SELECT COUNT(*) FROM messages WHERE read = 0 AND sent = 0 AND \(clause)", args) { count = Int(sqlite3_column_int64($0, 0)) }
         return count
     }
 
@@ -374,12 +377,20 @@ public final class HistoryStore {
         if let topicId = filter.topicId { parts.append("topic_id = ?"); args.append(.text(topicId.uuidString)) } else if !filter.hidden.isEmpty {
             parts.append("topic_id NOT IN (\(filter.hidden.map { "'\($0.uuidString)'" }.joined(separator: ",")))")
         }
-        if filter.unreadOnly { parts.append("read = 0") }
+        if filter.unreadOnly { parts.append("read = 0 AND sent = 0") }
         if !filter.text.isEmpty {
             let pattern = "%" + filter.text.replacingOccurrences(of: "\\", with: "\\\\")
                 .replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_") + "%"
-            parts.append("(title LIKE ? ESCAPE '\\' OR message LIKE ? ESCAPE '\\')")
-            args += [.text(pattern), .text(pattern)]
+            var matches = [
+                "title LIKE ? ESCAPE '\\'",
+                "message LIKE ? ESCAPE '\\'",
+                "(CASE WHEN json_valid(json) THEN json_extract(json, '$.attachment.name') END) LIKE ? ESCAPE '\\'"
+            ]
+            if !filter.matchingTopicIds.isEmpty {
+                matches.append("topic_id IN (\(filter.matchingTopicIds.map { "'\($0.uuidString)'" }.joined(separator: ",")))")
+            }
+            parts.append("(\(matches.joined(separator: " OR ")))")
+            args += [.text(pattern), .text(pattern), .text(pattern)]
         }
         if let times { parts.append("time >= ? AND time < ?"); args += [.int(times.lowerBound), .int(times.upperBound)] }
         if let before {
@@ -390,7 +401,7 @@ public final class HistoryStore {
     }
 
     public func unreadCount(topicId: UUID? = nil) -> Int {
-        var sql = "SELECT COUNT(*) FROM messages WHERE read = 0"
+        var sql = "SELECT COUNT(*) FROM messages WHERE read = 0 AND sent = 0"
         var args: [SQLValue] = []
         if let topicId { sql += " AND topic_id = ?"; args.append(.text(topicId.uuidString)) }
         var count = 0
@@ -414,7 +425,7 @@ public final class HistoryStore {
         case text(String), textOrNull(String?), int(Int64), real(Double)
     }
 
-    private static let columns = "topic_id, json, received_at, catch_up, read, server"
+    private static let columns = "topic_id, json, received_at, catch_up, read, server, sent"
 
     private func check(_ code: Int32, expected: Int32 = SQLITE_OK, schema: Bool) throws {
         guard code != expected else { return }
@@ -461,7 +472,8 @@ public final class HistoryStore {
             out.append(Message(topicId: topicId, ntfy: ntfy,
                                receivedAt: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 2)),
                                isCatchUp: sqlite3_column_int(stmt, 3) != 0, read: sqlite3_column_int(stmt, 4) != 0,
-                               raw: raw, server: sqlite3_column_text(stmt, 5).map { String(cString: $0) }))
+                               sent: sqlite3_column_int(stmt, 6) != 0, raw: raw,
+                               server: sqlite3_column_text(stmt, 5).map { String(cString: $0) }))
         }
         return out
     }

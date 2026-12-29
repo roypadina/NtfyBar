@@ -176,11 +176,11 @@ final class StatusItem: NSObject, NSPopoverDelegate {
             menu.addItem(item)
             menu.addItem(alternate)
         }
-        func submenu(_ title: String, _ fill: (NSMenu) -> Void) {
+        func submenu(_ title: String, in target: NSMenu? = nil, _ fill: (NSMenu) -> Void) {
             let item = NSMenuItem(title: title, action: nil, keyEquivalent: ""), sub = NSMenu()
             fill(sub)
             item.submenu = sub
-            menu.addItem(item)
+            (target ?? menu).addItem(item)
         }
 
         if model.support.feedbackShowing {  // the feedback card is mouse-only; same four answers here
@@ -206,7 +206,27 @@ final class StatusItem: NSObject, NSPopoverDelegate {
                     sub.addItem(ClosureMenuItem(title: localized("Open Latest Link")) { model.performer.open(latest.ntfy.click) })
                 }
                 sub.addItem(.separator())
-                for m in engine.recent { sub.addItem(ClosureMenuItem(title: model.recentTitle(m)) { model.showRecent(m) }) }
+                for m in engine.recent {
+                    let hasFile = model.performer.savedFile(id: m.id) != nil || SafeOpen.url(m.ntfy.attachment?.url) != nil
+                    let link = SafeOpen.url(m.ntfy.click)
+                    submenu(model.recentTitle(m), in: sub) { message in
+                        message.addItem(ClosureMenuItem(title: localized("Copy")) {
+                            if hasFile { model.performer.useRecentFile(m, copy: true) }
+                            else { model.performer.copy(AppModel.copyText(m)) }
+                        })
+                        message.addItem(ClosureMenuItem(title: localized("Open")) {
+                            if hasFile {
+                                model.performer.useRecentFile(m, copy: false)
+                            } else if let link {
+                                model.performer.open(link.absoluteString)
+                                engine.markRead(m)
+                            } else { model.showRecent(m) }
+                        })
+                        if hasFile || link != nil {
+                            message.addItem(ClosureMenuItem(title: localized("Show Its Popup Again")) { model.showRecent(m) })
+                        }
+                    }
+                }
             }
         }
         add(localized("Publish…")) { PublishWindow.show(model: model) }
@@ -222,6 +242,7 @@ final class StatusItem: NSObject, NSPopoverDelegate {
             sub.addItem(ClosureMenuItem(title: localized("Until Resumed")) { model.pause(until: .distantFuture) })
         }
         add(localized("History…")) { HistoryWindow.show(model: model) }
+        add(localized("Open Downloads")) { model.performer.openFolder(engine.config.downloadFolder) }
         menu.addItem(.separator())
         add(Updates.menuTitle) { Updates.check() }
         add(localized("Settings…"), key: ",") { SettingsWindow.show() }

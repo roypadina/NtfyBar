@@ -32,6 +32,7 @@ public final class Engine {
     @ObservationIgnored public let history: HistoryStore
     @ObservationIgnored public let dispatcher: Dispatcher
     @ObservationIgnored public var onEffects: (([Effect]) -> Void)?
+    @ObservationIgnored public var onServerRefusal: ((NotificationText) -> Void)?
     /// AppKit side effects for plugins (clipboard, browser), set by the app.
     @ObservationIgnored public var onCopy: ((String) -> Void)?
     @ObservationIgnored public var onOpen: ((URL) -> Void)?
@@ -39,6 +40,7 @@ public final class Engine {
 
     @ObservationIgnored private var streams: [UUID: NtfyStream] = [:]
     @ObservationIgnored private var signatures: [UUID: String] = [:]
+    @ObservationIgnored private var warnedServers: [UUID: ServerConfig] = [:]
     @ObservationIgnored private var state: StreamState
     @ObservationIgnored private let session: URLSession
     @ObservationIgnored private let timing: NtfyStream.Timing
@@ -54,7 +56,7 @@ public final class Engine {
     @ObservationIgnored private let publisher: Publisher
     /// The stream may echo a publish before the POST returns an id, or after a response without one.
     @ObservationIgnored private var ownIds: [String: Date] = [:]
-    @ObservationIgnored private var ownPending: [UUID: (signature: String, date: Date)] = [:]
+    @ObservationIgnored private var ownPending: [UUID: (signature: String, tags: Set<String>, date: Date)] = [:]
     @ObservationIgnored private var publishLimiter = RateLimiter(limit: 10, window: 60)
 
     @ObservationIgnored private var isTerminating = false
@@ -131,7 +133,7 @@ public final class Engine {
         lastConfigData = try? Data(contentsOf: store.configURL)
         lastRulesData = try? Data(contentsOf: store.rulesURL)
         migrationNotes = out.notes
-        for note in out.notes { Log.config.info("1.4 migration: \(note, privacy: .public)") }
+        for note in out.notes { Log.config.info("1.4 migration: \(note, privacy: .private)") }
     }
 
     public static func makeSession() -> URLSession {
@@ -541,7 +543,7 @@ public final class Engine {
         do {
             return try runtime.popupAction(ctx: ProviderContext(message: m, topic: topic, config: config), buttonId: buttonId, state: ref.state)
         } catch {
-            Log.plugins.error("\(ref.pluginId, privacy: .public) onPopupAction: \(String(describing: error), privacy: .public)")
+            Log.plugins.error("\(ref.pluginId, privacy: .public) onPopupAction: \(String(describing: error), privacy: .private)")
             return .failed
         }
     }
@@ -643,7 +645,7 @@ public final class Engine {
         let attempt = UUID()
         let signature = Self.signature(topicId: req.topicId, title: req.title, message: req.message)
         pruneOwn()
-        ownPending[attempt] = (signature, now())
+        ownPending[attempt] = (signature, Set(req.tags.map { $0.trimmingCharacters(in: .whitespaces) }), now())
         do {
             let id = try await publisher.publish(req, server: server, topic: topic.topic, priority: priority)
             if let id {
@@ -709,7 +711,7 @@ public final class Engine {
         pruneOwn()
         if ownIds[m.id] != nil { return .id(m.id) }
         let sig = Self.signature(topicId: m.topicId, title: m.title, message: m.body)
-        return ownPending.lazy.filter { $0.value.signature == sig }
+        return ownPending.lazy.filter { $0.value.signature == sig && (m.tags.isEmpty || $0.value.tags.isSubset(of: m.tags)) }
             .min { $0.value.date < $1.value.date }.map { .pending($0.key) }
     }
 
@@ -814,8 +816,69 @@ public final class Engine {
 
     // MARK: streams
 
+    public func testConnection(_ server: ServerConfig, topics: [String]) async -> ConnectionResult {
+        guard let base = server.baseURL else { return .invalidURL }
+        let sameOrigin = config.server(server.id)?.origin == server.origin
+        var seen: Set<String> = []
+        let names = sameOrigin ? topics.filter { TopicConfig.isValidTopicName($0) && seen.insert($0).inserted } : []
+        let url: URL
+        if let stream = StreamURL.make(server: base, topics: names, since: Int64(now().timeIntervalSince1970)),
+           var parts = URLComponents(url: stream, resolvingAgainstBaseURL: false) {
+            parts.queryItems = [URLQueryItem(name: "poll", value: "1")] + (parts.queryItems ?? [])
+            guard let poll = parts.url else { return .invalidURL }
+            url = poll
+        } else {
+            url = base.appendingPathComponent("v1/account")
+        }
+        let timeout: TimeInterval = 10
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+        request.setValue(server.authorizationHeader(for: url), forHTTPHeaderField: "Authorization")
+        return await withTaskGroup(of: ConnectionResult.self) { group in
+            group.addTask { [session, request] in
+                do {
+                    let (bytes, response) = try await session.bytes(for: request, delegate: NoRedirect.shared)
+                    bytes.task.cancel()
+                    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    return switch status {
+                    case 200..<300: .ok
+                    case 401: .refused
+                    case 403: .forbidden
+                    case 300..<400: .redirected
+                    default: .httpError(status)
+                    }
+                } catch {
+                    return .unreachable
+                }
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(timeout))
+                return .unreachable
+            }
+            let result = await group.next() ?? .unreachable
+            group.cancelAll()
+            return result
+        }
+    }
+
+    func streamChanged(_ state: NtfyStream.State, serverId: UUID) {
+        streamStates[serverId] = state
+        switch state {
+        case .connected:
+            warnedServers[serverId] = nil
+        case .authFailed, .redirected:
+            guard warnedServers[serverId] == nil, let server = config.server(serverId) else { return }
+            warnedServers[serverId] = server
+            let body = if case .redirected = state { localized("Server redirects — enter its final URL in Settings › Servers") }
+                else { localized("The server refused the sign-in. Check Settings.") }
+            onServerRefusal?(NotificationText(title: localized("NtfyBar can't receive"), body: body))
+        default:
+            break
+        }
+    }
+
     private func applyStreams(liveWindow: Bool = false) {
         guard !isTerminating else { return }
+        warnedServers = warnedServers.filter { config.server($0.key) == $0.value }
         var wanted: [UUID: (server: ServerConfig, topics: [String: UUID])] = [:]
         for topic in config.topics where topic.enabled && TopicConfig.isValidTopicName(topic.topic) {
             guard let server = config.server(topic.serverId), server.baseURL != nil else { continue }
@@ -838,7 +901,7 @@ public final class Engine {
                 serverId: serverId, baseURL: base, authHeader: header, topics: w.topics,
                 lastEventTime: streams[serverId]?.lastEventTime ?? state.lastEventTime[serverId.uuidString], liveWindow: liveWindow, session: session, timing: timing, now: now,
                 onMessage: { [weak self] in self?.receive($0, serverId: serverId, address: base.absoluteString) },
-                onState: { [weak self] in self?.streamStates[serverId] = $0 })
+                onState: { [weak self] in self?.streamChanged($0, serverId: serverId) })
             streams[serverId] = stream
             signatures[serverId] = signature
             stream.start()
@@ -850,10 +913,12 @@ public final class Engine {
         // Batch delivery and clock changes must still preserve arrival order.
         let receivedAt = max(now(), Date(timeIntervalSince1970: lastReceivedAt.timeIntervalSince1970.nextUp))
         lastReceivedAt = receivedAt
-        let m = Message(topicId: r.topicId, ntfy: r.message, receivedAt: receivedAt, isCatchUp: r.isCatchUp, raw: r.raw,
+        var m = Message(topicId: r.topicId, ntfy: r.message, receivedAt: receivedAt, isCatchUp: r.isCatchUp, raw: r.raw,
                         server: address)
         let topic = config.topic(m.topicId)
         let echo = findOwnEcho(m)
+        m.sent = echo != nil
+        m.read = m.sent
         let clip: NtfyAttachment? = if echo == nil, let topic, AttachmentFile.isTextClip(m.ntfy.attachment),
                                        topic.copyToClipboard || topic.downloadAttachments, !m.isCatchUp || topic.processMissed {
             m.ntfy.attachment
@@ -873,8 +938,6 @@ public final class Engine {
             case let .id(id): ownIds[id] = nil
             case let .pending(id): ownPending[id] = nil
             }
-            // Our own publish coming back: keep it in history, read, but run nothing (no loops).
-            history.markRead(topicId: m.topicId, id: m.ntfy.id)
         }
         if let topic {
             if let clip { downloadText(m, attachment: clip, topic: topic) }

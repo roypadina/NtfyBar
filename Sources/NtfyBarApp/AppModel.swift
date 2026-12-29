@@ -45,6 +45,7 @@ final class AppModel {
         if let note = Self.migrationNotice(engine.migrationNotes) { notifier.post(note, category: nil) }
         if let note = newHistoryNote { notifier.post(note, category: nil) }
         engine.onEffects = { [weak self] in self?.performer.perform($0) }
+        engine.onServerRefusal = { [weak self] in self?.notifier.post($0, category: Notifier.settingsCategory) }
         engine.onCopy = { [weak self] in self?.performer.copy($0) }
         engine.onOpen = { [weak self] in self?.performer.open($0.absoluteString) }
         hotkeys.onPress = { [weak self] in self?.hotkeyPressed($0) }
@@ -141,9 +142,11 @@ final class AppModel {
 
     /// "label · title" for menus; never the raw topic.
     func recentTitle(_ m: Message) -> String {
-        let text = (m.title?.isEmpty == false ? m.title! : m.body).replacingOccurrences(of: "\n", with: " ")
+        let text = (m.displayTitle(senderName: engine.config.publish.title)
+                    ?? (m.body.isEmpty ? m.ntfy.attachment?.name ?? "" : m.body)).replacingOccurrences(of: "\n", with: " ")
         let short = text.count > 60 ? String(text.prefix(57)) + "…" : text
-        return "\(label(for: m.topicId)) · \(short)"
+        let label = label(for: m.topicId)
+        return m.sent ? localized("Sent · \(label) · \(short)") : "\(label) · \(short)"
     }
 
     func showRecent(_ m: Message) {
@@ -184,6 +187,40 @@ final class AppModel {
     /// The topic of the last send, while it exists and is enabled.
     var lastPublishTopic: TopicConfig? {
         engine.config.publish.lastTopicId.flatMap { engine.config.topic($0) }.flatMap { $0.enabled ? $0 : nil }
+    }
+
+    func receiveSend(_ command: SendCommand,
+                     show: @MainActor (AppModel, [URL], Bool) -> Void = { PublishWindow.show(model: $0, files: $1, skippedFolders: $2) }) async -> SendResult {
+        let files = command.files.map { URL(fileURLWithPath: $0) }
+        let attachments = files.filter { url in
+            var directory = ObjCBool(false)
+            return !FileManager.default.fileExists(atPath: url.path, isDirectory: &directory) || !directory.boolValue
+        }
+        let skippedFolders = attachments.count != files.count
+        guard !attachments.isEmpty else {
+            let text = skippedFolders ? PublishDraft.folderNotice : localized("No files to send.")
+            if skippedFolders { notifier.post(NotificationText(title: text, body: ""), category: nil) }
+            return SendResult(ok: false, text: text)
+        }
+        if let name = command.topic {
+            let topics = engine.config.topicsCalled(name)
+            if let topic = topics.first, topics.count == 1 {
+                let result = await send(attachments.map(Outgoing.file), topicId: topic.id, title: engine.config.publish.title,
+                                        tags: [], priority: 3)
+                let text = skippedFolders ? result.text + "\n" + PublishDraft.folderNotice : result.text
+                return SendResult(ok: result.ok, text: text)
+            }
+            // Without the name: on a public server it is all that protects a topic.
+            let notice = NotificationText(title: localized("Nothing was sent"),
+                body: !engine.config.topics.contains(where: \.enabled) ? localized("No topic is on. Add one or turn one on in Settings.")
+                    : topics.isEmpty ? localized("No topic with that name is on. Choose one in Publish.")
+                    : localized("More than one topic has that name. Choose one in Publish."))
+            show(self, attachments, skippedFolders)
+            notifier.post(notice, category: nil)
+            return SendResult(ok: false, text: notice.title + "\n" + notice.body)
+        }
+        show(self, attachments, skippedFolders)
+        return SendResult(ok: true, text: localized("Opened Publish."))
     }
 
     /// Files on the pasteboard (one message each), else a picture as PNG, else text.
@@ -276,11 +313,13 @@ final class AppModel {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var activity: NSObjectProtocol?
+    private var sendPort: SendPort?
     private var waitingToTerminate = false
 
     private func reply(_ app: NSApplication) {
         guard waitingToTerminate else { return }
         waitingToTerminate = false
+        AppModel.shared.performer.flushFileNotices()
         AppModel.shared.saveDrafts()
         app.reply(toApplicationShouldTerminate: true)
     }
@@ -291,6 +330,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let engine = model.engine
         model.saveDrafts()
         guard engine.beginTermination() else {
+            model.performer.flushFileNotices()
             model.saveDrafts()
             return .terminateNow
         }
@@ -314,11 +354,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Single instance: a second copy (e.g. launched again from /Applications) just leaves.
-        if let id = Bundle.main.bundleIdentifier,
+        guard let id = Bundle.main.bundleIdentifier else { return }
+        let environment = ProcessInfo.processInfo.environment
+        if (environment["NTFYBAR_CONFIG_DIR"] ?? "").isEmpty,
            NSRunningApplication.runningApplications(withBundleIdentifier: id)
             .contains(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }) {
             exit(0)
         }
+        let name = SendPort.name(bundleIdentifier: id, environment: environment)
+        sendPort = SendPort(name: name) { await AppModel.shared.receiveSend($0) }
+        if sendPort == nil, SendPort.isRegistered(name) { exit(0) }
     }
 
     /// Opening the app again (Finder, Raycast) while its icon is hidden by the notch or a full menu bar.
@@ -341,10 +386,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
                                                          reason: "Live ntfy subscriptions")
         MainActor.assumeIsolated {
-            AppModel.shared.restoreDrafts()
-            AppModel.shared.start()
-            StatusItem.shared.install(model: .shared)
-            if !AppModel.shared.isTestMode {
+            let model = AppModel.shared
+            model.restoreDrafts()
+            model.start()
+            sendPort?.start()
+            if Bundle.main.bundleIdentifier != nil {
+                NSApp.servicesProvider = FinderSendService { files in
+                    Task { await model.receiveSend(SendCommand(topic: nil, files: files.map(\.path))) }
+                }
+            }
+            StatusItem.shared.install(model: model)
+            if !model.isTestMode, ProcessInfo.processInfo.environment["NTFYBAR_SEND_LAUNCH"] != "1" {
                 WelcomeWindow.showOnce()
                 GuideLauncher.start(existingInstall: existingInstall, quietLaunch: quietLaunch)  // waits for Welcome
             }

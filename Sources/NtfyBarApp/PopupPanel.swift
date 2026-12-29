@@ -19,6 +19,7 @@ private final class KeyablePanel: NSPanel {
 @MainActor
 final class PopupState: ObservableObject {
     @Published var content: PopupContent
+    @Published var picture: CGImage?
     /// Resolved once at show time; in-place updates (flood count, plugin reply) keep it.
     // shortcut: a Settings change applies to the next popup, not to open ones.
     let style: AlertStyle
@@ -160,16 +161,19 @@ enum PopupPanel {
         show(content, style: styles[urgency] ?? urgency.defaultStyle, announce: false) { _, state in dismiss(state) }
     }
 
-    static func show(_ content: PopupContent, style: AlertStyle, announce: Bool = true, perform: @escaping Perform) {
+    static func show(_ content: PopupContent, style: AlertStyle, announce: Bool = true, prepare: ((PopupState) -> Void)? = nil,
+                     perform: @escaping Perform) {
         SupportPanel.interrupt()  // a Ko-fi card still open counts as "Ask me in 2 weeks"
         if let (i, state) = find(key: content.key) {
             state.content = content  // e.g. flood counter, plugin reply; the style stays
+            prepare?(state)
             restartTimer(state, in: active[i].feed)
             active[i].panel.orderFrontRegardless()
             DispatchQueue.main.async { update(active.firstIndex { $0.feed.items.contains { $0 === state } }) }
             return
         }
         let state = PopupState(content, style: style)
+        prepare?(state)
         let isPreview = content.key == previewKey
         // One panel for every topic (as the Thread always was): two popups never sit side by side or overlap.
         if !isPreview, let i = active.firstIndex(where: { !$0.isPreview }) {
@@ -187,7 +191,7 @@ enum PopupPanel {
         guard let screen = screenUnderMouse() else {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(30))
-                show(content, style: style, announce: announce, perform: perform)
+                show(content, style: style, announce: announce, prepare: prepare, perform: perform)
             }
             return
         }
@@ -556,6 +560,10 @@ struct PopupView: View {
                 }
             }
             if let attachment = c.attachment {
+                if let picture = state.picture {
+                    Image(decorative: picture, scale: 1).resizable().scaledToFit()
+                        .frame(maxWidth: .infinity, maxHeight: 180, alignment: .leading)
+                }
                 if let url = attachment.url {
                     Link(destination: url) { Label(attachment.label, systemImage: "paperclip").foregroundStyle(theme.accent) }.font(PDType.meta)
                 } else {

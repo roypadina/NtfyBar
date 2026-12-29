@@ -68,7 +68,14 @@ public final class Dispatcher {
             if hadPopup { effects.append(.summaryPopup(topicId: m.topicId, label: topic.localizedLabel, count: collapsed)) }
         }
         if topic.isMuted(at: now) { effects.removeAll(where: \.isMutable) }
-        return config.isPaused(at: now) ? effects.filter { !$0.interrupts } : effects
+        if config.isPaused(at: now) { effects.removeAll(where: \.interrupts) }
+        if !effects.contains(where: { if case .notify = $0 { true } else { false } }) {
+            effects.removeAll {
+                if case let .attachment(message, _) = $0 { return !AttachmentFile.autoDownloadAllowed(size: message.ntfy.attachment?.size) }
+                return false
+            }
+        }
+        return effects
     }
 
     /// One "N messages while away" notification per topic, for catch-up messages collected since
@@ -104,7 +111,7 @@ public final class Dispatcher {
                 do {
                     cardEffects = try rules.registry.run(card.providerId, ProviderContext(message: m, topic: topic, config: config), card.params).effects
                 } catch {
-                    Log.dispatch.error("topic card \(card.providerId, privacy: .public): \(String(describing: error), privacy: .public)")
+                    Log.dispatch.error("topic card \(card.providerId, privacy: .public): \(String(describing: error), privacy: .private)")
                 }
             }
             effects += cardEffects ?? [.popup(PopupRequest(message: m, label: topic.localizedLabel,
@@ -121,11 +128,7 @@ public final class Dispatcher {
 
     /// Text goes first (above); the file is copied `copyGapSec` later when both are on.
     static func attachmentEffect(_ m: Message, topic: TopicConfig) -> Effect? {
-        guard topic.downloadAttachments, let a = m.ntfy.attachment else { return nil }
-        guard AttachmentFile.autoDownloadAllowed(size: a.size) else {
-            Log.dispatch.info("attachment over 100 MB: not downloaded automatically")
-            return nil
-        }
+        guard topic.downloadAttachments, m.ntfy.attachment != nil else { return nil }
         return .attachment(m, copyAfterSec: topic.copyAttachment ? (topic.copyToClipboard ? AttachmentFile.copyGapSec : 0) : nil)
     }
 

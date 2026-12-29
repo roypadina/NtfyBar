@@ -4,6 +4,7 @@ import Network
 final class LoopbackHTTP: @unchecked Sendable {
     struct Request {
         let method: String
+        let target: String
         let authorization: String?
     }
 
@@ -12,10 +13,12 @@ final class LoopbackHTTP: @unchecked Sendable {
     private let lock = NSLock()
     private var log: [Request] = []
     private var connections: [ObjectIdentifier: NWConnection] = [:]
-    private let response: String
+    private let response: String?
 
-    init(response: String = "200 OK\r\nContent-Length: 11\r\n\r\n{\"id\":\"ok\"}") throws {
-        self.response = "HTTP/1.1 " + response.replacingOccurrences(of: "\r\n", with: "\r\nConnection: close\r\n", range: response.range(of: "\r\n"))
+    init(response: String? = "200 OK\r\nContent-Length: 11\r\n\r\n{\"id\":\"ok\"}") throws {
+        self.response = response.map {
+            "HTTP/1.1 " + $0.replacingOccurrences(of: "\r\n", with: "\r\nConnection: close\r\n", range: $0.range(of: "\r\n"))
+        }
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         listener = try NWListener(using: parameters)
@@ -71,10 +74,14 @@ final class LoopbackHTTP: @unchecked Sendable {
                 if ended || bytes.count >= 65_536 { connection.cancel() } else { receive(connection, buffered: bytes) }
                 return
             }
-            let method = lines[0].split(separator: " ").first.map(String.init) ?? ""
+            let requestLine = lines[0].split(separator: " ")
             let authorization = lines.dropFirst().first { $0.lowercased().hasPrefix("authorization:") }
                 .map { $0.dropFirst("authorization:".count).trimmingCharacters(in: .whitespaces) }
-            lock.withLock { log.append(Request(method: method, authorization: authorization)) }
+            lock.withLock {
+                log.append(Request(method: requestLine.first.map(String.init) ?? "",
+                                   target: requestLine.dropFirst().first.map(String.init) ?? "", authorization: authorization))
+            }
+            guard let response else { return }
             connection.send(content: Data(response.utf8), contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { error in
                 if error != nil { connection.cancel() }
                 else { connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { _, _, _, _ in connection.cancel() } }

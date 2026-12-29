@@ -202,6 +202,195 @@ final class SettingsWindowTests: XCTestCase {
         XCTAssertTrue(edit.isClean)
     }
 
+    func testCustomPriorityRowsUseThePresentPlan() {
+        let ordinary = AlertBand(show: .notification, timeoutSec: 7, sound: "Pop")
+        let important = AlertBand(show: .both, timeoutSec: 15, sound: "Ping")
+        for threshold in [4, 5, 6] {
+            var topic = TopicConfig(serverId: UUID(), topic: "notes", label: "Notes")
+            topic.alerts = Dictionary(uniqueKeysWithValues: (1...5).map { (String($0), $0 >= threshold ? important : ordinary) })
+            let edit = TopicEdit(topic)
+            edit.useCustomPlan()
+            XCTAssertEqual(edit.mode, .custom)
+            XCTAssertEqual((1...5).map(edit.draft.band), (1...5).map { $0 >= threshold ? important : ordinary })
+            XCTAssertTrue(edit.isClean)
+            edit.useImportantPlan(4)
+            XCTAssertEqual(edit.mode, .important(minPriority: 4))
+            XCTAssertEqual(edit.draft.band(4), topic.band(5))
+            XCTAssertEqual(edit.draft.band(3), ordinary)
+        }
+    }
+
+    func testTopicMuteAndPanelChoiceSurviveSaveDiscardAndKeepingTheEditInEitherOrder() throws {
+        for changeFirst in [false, true] {
+            for action in ["Save", "Discard Edit", "Keep"] {
+                let (engine, dir) = try makeEngine { config in
+                    let server = ServerConfig(url: "http://127.0.0.1:1")
+                    config.servers = [server]
+                    config.topics = [TopicConfig(serverId: server.id, topic: "notes", label: "Notes")]
+                }
+                defer { engine.stop(); try? FileManager.default.removeItem(at: dir) }
+                let model = AppModel(engine: engine), edits = model.settingsEdits
+                model.restoreDrafts()
+                let topic = engine.config.topics[0]
+                edits.topicId = topic.id
+                let edit = edits.topic(topic.id) { TopicEdit(topic) }
+                let window = offscreen(TopicsTab(model: model, engine: engine, edits: edits))
+                let assistive = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+                NSApp.accessibilitySetValue(true, forAttribute: assistive)
+                defer {
+                    NSApp.accessibilitySetValue(false, forAttribute: assistive)
+                    window.contentView = nil
+                }
+
+                if !changeFirst { edit.draft.label = "Edited" }
+                engine.mute(topic.id, until: .distantFuture)
+                try engine.update { $0.topics[0].inPanel = false }
+                waitForEditor()
+                if changeFirst {
+                    XCTAssertTrue(edit.isClean)
+                    XCTAssertNil(button("Discard Edit", in: window.contentView!))
+                    edit.draft.label = "Edited"
+                }
+                waitForEditor()
+                if action == "Keep" {
+                    model.saveDrafts()
+                    let reopened = AppModel(engine: try Engine(store: engine.store))
+                    reopened.restoreDrafts()
+                    let restored = reopened.settingsEdits.topic(topic.id) { TopicEdit(reopened.engine.config.topics[0]) }
+                    XCTAssertEqual(restored.draft.label, "Edited")
+                    XCTAssertEqual(reopened.engine.config.topics[0].mutedUntil, .distantFuture)
+                    XCTAssertFalse(reopened.engine.config.topics[0].inPanel)
+                    let reopenedWindow = offscreen(TopicsTab(model: reopened, engine: reopened.engine, edits: reopened.settingsEdits))
+                    defer { reopenedWindow.contentView = nil; reopened.engine.stop() }
+                    try pressSave(reopenedWindow)
+                    XCTAssertEqual(reopened.engine.config.topics[0].label, "Edited")
+                    XCTAssertEqual(reopened.engine.config.topics[0].mutedUntil, .distantFuture)
+                    XCTAssertFalse(reopened.engine.config.topics[0].inPanel)
+                } else {
+                    _ = try XCTUnwrap(button(action, in: window.contentView!)).perform(#selector(NSAccessibilityProtocol.accessibilityPerformPress))
+                    XCTAssertEqual(engine.config.topics[0].label, action == "Save" ? "Edited" : "Notes")
+                }
+                XCTAssertEqual(engine.config.topics[0].mutedUntil, .distantFuture)
+                XCTAssertFalse(engine.config.topics[0].inPanel)
+                waitForEditor()
+                _ = try XCTUnwrap(button("Unmute", in: window.contentView!)).perform(#selector(NSAccessibilityProtocol.accessibilityPerformPress))
+                XCTAssertNil(engine.config.topics[0].mutedUntil)
+                XCTAssertFalse(engine.config.topics[0].inPanel)
+            }
+        }
+    }
+
+    func testServerConnectionValidationMatchesSave() async throws {
+        let (engine, dir) = try makeEngine { $0.servers = [ServerConfig(url: "https://old.example")] }
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let edit = ServerEdit(engine.config.servers[0])
+        let editor = ServerEditor(engine: engine, edit: edit) { _ in }
+        let window = offscreen(editor)
+        defer { window.contentView = nil }
+        edit.draft.url = "https://new.example"
+        for (type, message) in [("basic", "Enter the password for this address."), ("token", "Enter the access token for this address.")] {
+            edit.authType = type
+            await edit.testConnection { _ in XCTFail("Incomplete sign-in was sent"); return .ok }
+            XCTAssertEqual(edit.error, message)
+            try pressSave(window)
+            XCTAssertEqual(edit.error, message)
+            XCTAssertEqual(engine.config.servers[0].url, "https://old.example")
+        }
+        edit.draft.url = "not a URL"
+        await edit.testConnection { _ in XCTFail("Invalid address was sent"); return .ok }
+        XCTAssertEqual(edit.error, "That is not a server address. Example: https://ntfy.example")
+    }
+
+    func testAKeptSignInWithAnEmptyPasswordStillSaves() throws {
+        let edit = ServerEdit(ServerConfig(url: "https://home.example", auth: .basic(user: "me", pass: "")))
+        edit.draft.url += "/ntfy"
+        XCTAssertEqual(edit.validatedServer(invalidURL: "")?.auth, .basic(user: "me", pass: ""))
+        XCTAssertNil(edit.error)
+    }
+
+    func testServerConnectionDropsAnOlderAnswerEvenAfterRevertingTheEdit() async {
+        let edit = ServerEdit(ServerConfig(url: "https://home.example", auth: .token("tk_example")))
+        await edit.testConnection { request in
+            XCTAssertTrue(edit.isTesting)
+            XCTAssertEqual(request.authorizationHeader(), "Bearer tk_example")
+            await edit.testConnection { _ in XCTFail("Second request started"); return .ok }
+            edit.token = "tk_other"
+            edit.token = "tk_example"
+            return .forbidden
+        }
+        XCTAssertFalse(edit.isTesting)
+        XCTAssertNil(edit.connectionResult)
+        await edit.testConnection { _ in .ok }
+        XCTAssertEqual(edit.connectionResult, .ok)
+        edit.draft.url += "/ntfy"
+        XCTAssertNil(edit.connectionResult)
+        await edit.testConnection { _ in
+            edit.clearConnectionResult()
+            return .ok
+        }
+        XCTAssertNil(edit.connectionResult)
+        XCTAssertFalse(edit.isTesting)
+    }
+
+    func testTestConnectionButtonUsesEnabledTopicsAndClearsWhenAnotherServerIsChosen() async throws {
+        let origin = try LoopbackHTTP()
+        defer { origin.stop() }
+        let url = try await origin.start()
+        let server = ServerConfig(url: url.absoluteString, auth: .token("tk_saved"))
+        let other = ServerConfig(url: "http://127.0.0.1:1")
+        let (engine, dir) = try makeEngine { config in
+            config.servers = [server, other]
+            let notes = TopicConfig(serverId: server.id, topic: "notes", label: "Notes")
+            var home = TopicConfig(serverId: server.id, topic: "home", label: "Home")
+            home.enabled = false
+            config.topics = [notes, home, TopicConfig(serverId: other.id, topic: "other", label: "Other")]
+        }
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let edits = SettingsEdits()
+        edits.serverId = server.id
+        let edit = edits.server(server.id) { ServerEdit(server) }
+        edit.token = "tk_draft"
+        let window = offscreen(ServersTab(engine: engine, edits: edits))
+        let assistive = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        NSApp.accessibilitySetValue(true, forAttribute: assistive)
+        defer {
+            NSApp.accessibilitySetValue(false, forAttribute: assistive)
+            window.contentView = nil
+        }
+        waitForEditor()
+        _ = try XCTUnwrap(button("Test Connection", in: window.contentView!)).perform(#selector(NSAccessibilityProtocol.accessibilityPerformPress))
+        let deadline = ContinuousClock.now + .seconds(2)
+        while edit.connectionResult == nil, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(edit.connectionResult, .ok)
+        XCTAssertEqual(origin.requests.map(\.authorization), ["Bearer tk_draft"])
+        XCTAssertEqual(origin.requests.first?.target.split(separator: "?").first, "/notes/json")
+        XCTAssertEqual(engine.config.server(server.id)?.auth, .token("tk_saved"))
+        edits.serverId = other.id
+        waitForEditor()
+        XCTAssertNil(edit.connectionResult)
+    }
+
+    func testServerBarFitsEnglishAndChineseWithRoomForLongerButtons() throws {
+        let (engine, dir) = try makeEngine { _ in }
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let edit = ServerEdit(engine.config.servers[0])
+        edit.draft.url += "/ntfy"
+        let editor = ServerEditor(engine: engine, edit: edit, onRemove: {}) { _ in }
+        _ = NSApplication.shared
+        func checkWidth() {
+            let width = NSHostingView(rootView: editor.saveBar.fixedSize()).fittingSize.width
+            XCTAssertLessThanOrEqual(width * 1.3, SettingsWindow.size.width - 220)
+        }
+        checkWidth()
+        try withLanguage(["Test Connection": "测试连接", "Remove Server…": "移除服务器…", "Save": "保存"]) { checkWidth() }
+    }
+
+    func testSettingsNoticeRoutesToServersWithoutAMessage() {
+        XCTAssertEqual(Notifier.settingsPane(for: "ntfybar.settings"), .servers)
+        XCTAssertNil(Notifier.settingsPane(for: Notifier.messageCategory))
+        XCTAssertNil(Notifier.settingsPane(for: Notifier.summaryCategory))
+    }
+
     func testOpenRuleSavesOnlyEditedFields() throws {
         let (engine, dir) = try makeEngine { _ in }
         defer { engine.stop(); try? FileManager.default.removeItem(at: dir) }

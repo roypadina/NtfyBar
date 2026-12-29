@@ -60,9 +60,9 @@ enum GuideApp {
                   title: "Rules and plugins do more",
                   text: "Settings › Rules holds exceptions: when a message matches, also or instead copy, open a link or run a command. Settings › Plugins › Available lists plugins from the marketplace after you click Refresh.",
                   picture: "Settings, Plugins, Available: one plugin to install and one bundled with NtfyBar.", art: .plugins),
-        GuidePage(tour: "history", introduced: "1.10.0", updated: "1.16.0", changed: "The bell's panel shows the newest messages too.",
+        GuidePage(tour: "history", introduced: "1.10.0", updated: "NEXT", changed: "Search also finds the topic's label and the file name.",
                   title: "Your messages are in History",
-                  text: "The bell's panel shows the newest messages, and its History button opens the window with all of them. Pick a topic or search titles and messages, and double-click a message to see its popup again.",
+                  text: "The bell's panel shows the newest messages, and its History button opens the window with all of them. Pick a topic or search titles, messages, topics and file names, and double-click a message to see its popup again.",
                   picture: "The History window with three messages from the Home, Builds and Alerts topics.", art: .history)
     ]
 
@@ -93,6 +93,14 @@ enum GuideApp {
                   title: "NtfyBar in Simplified Chinese",
                   text: "The app, this guide and the bundled plugins are now also in Simplified Chinese. NtfyBar follows your Mac's language. To choose one only for NtfyBar, open System Settings › General › Language & Region › Applications.",
                   picture: "The language list for apps, with NtfyBar set to Simplified Chinese.", art: .language),
+        GuidePage(news: "send-files", introduced: "NEXT",
+                  title: "Send files from Finder",
+                  text: "Right-click files in Finder and choose Send with NtfyBar, under Services. Publish opens with them filled in, and nothing goes out before you click Send. Settings › General › Sending says where to switch it on or off.",
+                  picture: "Finder's menu for two files, with Send with NtfyBar chosen.", art: .sendFiles),
+        GuidePage(news: "saved-files", introduced: "NEXT",
+                  title: "One notification for several files",
+                  text: "Files that arrive together now show one notification, with Open folder. A downloaded picture appears in its popup. Settings › General › Received files chooses the folder, and the bell's menu opens it.",
+                  picture: "A notification that says 3 files saved, above the setting for the download folder.", art: .savedFiles),
         GuidePage(news: "fixes", introduced: "1.15.1", updated: "1.17.0", changed: "Lists the fixes in this update",
                   title: "Fixes in this update",
                   text: "A report you have not sent keeps its choices: once you untick Include app and Mac details, it stays unticked after a quit. The text and the choices are kept at every edit, so a crash loses nothing either.",
@@ -101,7 +109,7 @@ enum GuideApp {
 }
 
 /// One picture per page; a What's New page adds its case here and its view in `GuidePicture`.
-enum GuideArt: CaseIterable { case menuBar, recentPanel, topics, plan, popup, shortcuts, plugins, history, styles, styleCases, groupBlock, language }
+enum GuideArt: CaseIterable { case menuBar, recentPanel, topics, plan, popup, shortcuts, plugins, history, styles, styleCases, groupBlock, language, sendFiles, savedFiles }
 
 /// One page's picture: NtfyBar's own views (popup, History row, sidebar row, pill) with made-up, fixed data, or a
 /// drawn copy of a menu or form with the app's real labels. Never the user's config, inert, fits 512 × 250.
@@ -122,6 +130,8 @@ struct GuidePicture: View {
         case .styleCases: styleCases
         case .groupBlock: groupBlock
         case .language: language
+        case .sendFiles: sendFiles
+        case .savedFiles: savedFiles
         }
     }
 
@@ -289,6 +299,49 @@ struct GuidePicture: View {
         .frame(width: 440)
         .background(.background, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+    }
+
+    private var sendFiles: some View {
+        HStack(alignment: .top, spacing: 14) {
+            VStack(spacing: 10) {
+                ForEach(["notes.txt", "photo.jpg"], id: \.self) { name in
+                    VStack(spacing: 3) {
+                        Image(systemName: name.hasSuffix("txt") ? "doc.text.fill" : "photo.fill").font(.system(size: 34)).foregroundStyle(Theme.look.accent)
+                        Text(verbatim: name).font(.caption).padding(.horizontal, 6).padding(.vertical, 1)
+                            .foregroundStyle(Theme.look.onAccent).background(Theme.look.accent, in: RoundedRectangle(cornerRadius: 4))
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                menuRow(localized("Open"))
+                menuRow(localized("Copy"))
+                Divider().padding(.vertical, 3)
+                menuRow(localized("Services"), submenu: true)
+                menuRow(localized("Send with NtfyBar"), highlighted: true).padding(.leading, 14)
+            }
+            .padding(5).frame(width: 250)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+            .padding(.top, 18)
+        }
+    }
+
+    private var savedFiles: some View {
+        VStack(spacing: 14) {
+            notification(title: localized("\(3) files saved"))
+            form {
+                Text("Received files").font(.headline)
+                formRow(localized("Save them to")) {
+                    HStack(spacing: 6) {
+                        Text(verbatim: "~/Downloads/NtfyBar").foregroundStyle(.secondary)
+                        Text("Change…").padding(.horizontal, 8).padding(.vertical, 1).background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                    }
+                }
+            }
+            .frame(width: 440)
+            .background(.background, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+        }
     }
 
     /// A real popup with made-up messages (several = a Thread), as it first appears (compact styles closed) or open;
@@ -461,7 +514,7 @@ struct GuidePicture: View {
                 popUp(localized("All topics"))
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    Text("Search titles and messages").foregroundStyle(.tertiary)
+                    Text("Search").foregroundStyle(.tertiary)
                     Spacer()
                 }
                 .padding(.horizontal, 6).padding(.vertical, 3)

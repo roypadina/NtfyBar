@@ -116,15 +116,18 @@ public struct Message: Equatable, Sendable, Identifiable {
     /// The base URL at arrival, unknown in older history.
     public var server: String?
     public var read: Bool
+    public var sent: Bool
     /// The exact JSON line as received (for NTFY_JSON and history), not re-encoded.
     public var raw: String
 
-    public init(topicId: UUID, ntfy: NtfyMessage, receivedAt: Date, isCatchUp: Bool, read: Bool = false, raw: String, server: String? = nil) {
+    public init(topicId: UUID, ntfy: NtfyMessage, receivedAt: Date, isCatchUp: Bool, read: Bool = false, sent: Bool = false,
+                raw: String, server: String? = nil) {
         self.topicId = topicId
         self.ntfy = ntfy
         self.receivedAt = receivedAt
         self.isCatchUp = isCatchUp
-        self.read = read
+        self.read = read || sent
+        self.sent = sent
         self.raw = raw
         self.server = server
     }

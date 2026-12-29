@@ -20,4 +20,4 @@ The Mac app is in English and Simplified Chinese (`Resources/*.xcstrings`). **A 
 3. `Scripts/l10n.py` adds the new texts to the catalogs and lists what is left. Write the `zh-Hans` value there, with the words the catalog already uses, and look at the picture: any `--render-…` option with `-AppleLanguages "(zh-Hans)"`.
 4. A text that is really no shown text goes into `Tests/NtfyBarAppTests/untranslated.txt`.
 
-A further language is one more column in the three catalogs, and its code in `LANGUAGES` in `Scripts/l10n.py`.
+A further language is one more column in the four catalogs, and its code in `LANGUAGES` in `Scripts/l10n.py`.

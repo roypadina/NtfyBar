@@ -6,6 +6,24 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Send files from Finder.** Right-click files and choose **Send with NtfyBar** (under Services). Publish opens with them filled in; nothing goes out before you click Send. Settings › General › Sending says where to switch it on or off.
+- **Send from Terminal.** The app's own program takes `--send <files>`, which opens Publish with them, and `--topic "<label or name>" --send <files>`, which sends them at once.
+- **Sender name and device tag in Settings › General.** So far they were only in `config.json`.
+- **Choose the download folder** in Settings › General, and open it with **Open Downloads** in the bell's menu.
+- **Test Connection** for a server: asks it with the sign-in in the fields, without saving, and says what is wrong.
+- **Pictures in popups.** Once a message's picture is downloaded, its popup shows it.
+- **Copy** and **Open** for each message under **Recent** in the bell's menu.
+- **Mute for a while** and **Custom per priority…** on a topic's page in Settings.
+- **Show Log** in Settings › General: what NtfyBar did since it started, for a bug report.
+- **NtfyBar tells you when a server refuses the sign-in** or sends it to another address, once, and when an automatic download fails.
+
+### Changed
+- **Messages you send look like it.** In the panel, in History and under Recent they have a paper plane and say "sent from here". They never count as unread.
+- **Files that arrive together show one notification**, "3 files saved", instead of one each. The notification of a message with an automatic download now comes when its file is saved, with **Open** and **Open folder**.
+- **Search also finds the topic's label and the file name.**
+- Downloaded files carry macOS's mark for files from the internet, so macOS checks apps and scripts before they run.
+
 ## [1.17.0] - 2026-12-29
 
 ### Added

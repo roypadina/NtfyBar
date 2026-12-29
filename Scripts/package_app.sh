@@ -68,6 +68,29 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
     <string>14.0</string>
     <key>LSUIElement</key>
     <true/>
+    <key>NSServices</key>
+    <array>
+        <dict>
+            <key>NSMessage</key>
+            <string>sendFiles</string>
+            <key>NSPortName</key>
+            <string>$APP_NAME</string>
+            <key>NSMenuItem</key>
+            <dict>
+                <key>default</key>
+                <string>Send with NtfyBar</string>
+            </dict>
+            <key>NSSendFileTypes</key>
+            <array>
+                <string>public.item</string>
+            </array>
+            <key>NSRequiredContext</key>
+            <dict>
+                <key>NSApplicationIdentifier</key>
+                <string>com.apple.finder</string>
+            </dict>
+        </dict>
+    </array>
     <!-- Sparkle updates: the feed is the appcast.xml asset of the latest GitHub release. No
          SUEnableAutomaticChecks on purpose: Sparkle asks once, so an update check never starts unasked. -->
     <key>SUFeedURL</key>

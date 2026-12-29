@@ -107,6 +107,7 @@ final class TopicEdit: SettingsEdits.KeptEdit {
     var done = ""
 
     var isClean: Bool { draft == base && (mode == base.planShape || mode == .custom) && commandOn == (base.command != nil) }
+    var threshold: Int { if case let .important(priority) = mode { priority } else { 6 } }
 
     init(_ topic: TopicConfig, isNew: Bool = false) {
         (self.isNew, base, draft, mode, commandOn) = (isNew, topic, topic, topic.planShape, topic.command != nil)
@@ -127,6 +128,21 @@ final class TopicEdit: SettingsEdits.KeptEdit {
 
     func follow(_ topic: TopicConfig) {
         (base, draft, mode, commandOn) = (topic, topic, topic.planShape, topic.command != nil)
+    }
+
+    func useCustomPlan() {
+        draft.alerts = Dictionary(uniqueKeysWithValues: TopicConfig.priorities.map { (String($0), draft.band($0)) })
+        mode = .custom
+    }
+
+    func useImportantPlan(_ priority: Int) {
+        mode = .important(minPriority: priority)
+        setGroup(important: false, draft.band(3))
+        setGroup(important: true, draft.band(5))
+    }
+
+    func setGroup(important: Bool, _ band: AlertBand) {
+        for priority in TopicConfig.priorities where (priority >= threshold) == important { draft.alerts[String(priority)] = band }
     }
 
     struct ValidationError: Error {
@@ -170,6 +186,7 @@ struct TopicEditor: View {
                         }
                     }
                     PDToggle(localized("Enabled"), isOn: $edit.draft.enabled)
+                    if !edit.isNew, let saved = engine.config.topic(draft.id) { muteRow(saved) }
                 }
 
                 if mode == .custom {
@@ -181,16 +198,20 @@ struct TopicEditor: View {
                     }
                 } else {
                     PDGroup(localized("When a message arrives"), caption: localized("Sounds are macOS system sounds. A notification with no sound here keeps the system notification sound.")) {
-                        planRows(Binding(get: { draft.band(3) }, set: { setGroup(important: false, $0) }))
+                        planRows(Binding(get: { draft.band(3) }, set: { edit.setGroup(important: false, $0) }))
                         PDToggle(localized("Handle important messages differently"), isOn: importantOn)
+                        PDBlock {
+                            Button("Custom per priority…", action: edit.useCustomPlan)
+                                .pdButton(small: true, tip: localized("Set a plan for each priority"))
+                        }
                     }
                     if importantOn.wrappedValue {
                         PDGroup(localized("Important messages"), caption: localized("The sender sets the priority (ntfy header Priority: 1–5). For important messages these rows replace the ones above.")) {
-                            PDPicker(localized("Priority"), selection: Binding(get: { threshold }, set: setThreshold)) {
+                            PDPicker(localized("Priority"), selection: Binding(get: { edit.threshold }, set: edit.useImportantPlan)) {
                                 Text("High and urgent (4–5)").tag(4)
                                 Text("Urgent only (5)").tag(5)
                             }
-                            planRows(Binding(get: { draft.band(5) }, set: { setGroup(important: true, $0) }))
+                            planRows(Binding(get: { draft.band(5) }, set: { edit.setGroup(important: true, $0) }))
                         }
                     }
                 }
@@ -238,7 +259,8 @@ struct TopicEditor: View {
                     ? localized("Runs with /bin/zsh in your home folder. The message arrives in $NTFY_MESSAGE, $NTFY_TITLE, $NTFY_PRIORITY, $NTFY_TAGS, $NTFY_CLICK, $NTFY_ID, $NTFY_TIME, $NTFY_JSON and on stdin — never pasted into the command itself. Quote them (\"$NTFY_TITLE\") and don't hand them to eval or osascript -e.")
                     : localized("These run for every priority, in addition to what you see above.")) {
                     PDToggle(localized("Copy the message to the clipboard"), isOn: $edit.draft.copyToClipboard)
-                    PDToggle(localized("Download attachments to ~/Downloads/NtfyBar"), isOn: $edit.draft.downloadAttachments)
+                    PDToggle(localized("Download attachments"), caption: localized("To \(engine.config.shownDownloadFolder), the folder in General."),
+                             isOn: $edit.draft.downloadAttachments)
                     PDToggle(localized("Copy the downloaded attachment to the clipboard"), isOn: $edit.draft.copyAttachment)
                         .disabled(!draft.downloadAttachments)
                     PDToggle(localized("Run a command"), isOn: $edit.commandOn)
@@ -302,7 +324,7 @@ struct TopicEditor: View {
             if !on { edit.draft.command = nil }
         }
         .alert("Replace the five rows?", isPresented: $confirmSimplify) {
-            Button("Replace") { setThreshold(4) }
+            Button("Replace") { edit.useImportantPlan(4) }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Priorities 3, 2 and 1 will use the Default row; 5 and 4 will use the Urgent row. Nothing is saved until you click Save.")
@@ -310,6 +332,26 @@ struct TopicEditor: View {
     }
 
     private var busyNote: some View { Text(edit.busy).font(PDType.font(13)).foregroundStyle(Theme.look.secondaryInk) }
+
+    @ViewBuilder private func muteRow(_ saved: TopicConfig) -> some View {
+        let now = Date()
+        if let until = saved.mutedUntil, saved.isMuted(at: now) {
+            let time = MuteTime.words(until, now: now)
+            PDLine(localized("Mute for a while"), caption: localized("Muted \(time).")) {
+                Button("Unmute") { engine.mute(saved.id, until: nil) }
+                    .pdButton(small: true, tip: localized("Notifications from this topic again"))
+            }
+        } else {
+            PDLine(localized("Mute for a while"), caption: localized("No notifications from this topic. Its messages still come in.")) {
+                Menu("Mute") {
+                    ForEach(MuteTime.allCases, id: \.self) { time in
+                        Button(time.title(now)) { engine.mute(saved.id, until: time.until(Date())) }
+                    }
+                }
+                .menuStyle(.button).pdButton(small: true, tip: localized("No notifications from this topic for a while")).fixedSize()
+            }
+        }
+    }
 
     /// A plugin's name in a caption, which reads Markdown: no links or styles of its own.
     private func plain(_ name: String) -> String { name.replacing(#/[\\`*_\[\]<>~]/#) { "\\" + $0.output } }
@@ -333,9 +375,6 @@ struct TopicEditor: View {
         return HotkeyPlan(config: check)
     }
 
-    /// The first important priority; 6 while the switch is off, so every band is "base".
-    private var threshold: Int { if case let .important(t) = mode { t } else { 6 } }
-
     private var importantOn: Binding<Bool> {
         Binding(get: { if case .important = mode { true } else { false } }, set: { on in
             if on {
@@ -344,23 +383,12 @@ struct TopicEditor: View {
                 var b = draft.band(3)
                 b.timeoutSec = 0
                 b.sound = b.sound ?? "Basso"
-                setGroup(important: true, b)
+                edit.setGroup(important: true, b)
             } else {
                 edit.mode = .same
-                setGroup(important: false, draft.band(3))
+                edit.setGroup(important: false, draft.band(3))
             }
         })
-    }
-
-    /// Also "Use simple settings…" (4): the Default row for the bands below, the Urgent row from there up.
-    private func setThreshold(_ t: Int) {
-        edit.mode = .important(minPriority: t)
-        setGroup(important: false, draft.band(3))
-        setGroup(important: true, draft.band(5))
-    }
-
-    private func setGroup(important: Bool, _ b: AlertBand) {
-        for p in 1...5 where (p >= threshold) == important { edit.draft.alerts[String(p)] = b }
     }
 
     /// Show, Close the popup after, Sound — for the base plan or the important one.

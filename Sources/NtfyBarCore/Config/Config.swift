@@ -533,6 +533,11 @@ public struct Config: Codable, Equatable, Sendable {
     /// Notifications paused until this date; `Date.distantFuture` = until resumed.
     public var pausedUntil: Date? = nil
     public var publish = PublishSettings()
+    public var downloadDir: String?
+    public var downloadFolder: URL {
+        guard let downloadDir, downloadDir.hasPrefix("/"), !downloadDir.contains("\0") else { return AttachmentFile.directory }
+        return URL(fileURLWithPath: downloadDir, isDirectory: true)
+    }
     /// Popup style per case; only the user's choices, a missing case uses its default.
     public var alertStyles: [PopupUrgency: AlertStyle] = [:]
     /// Rows in a group of pop-ups: open one by clicking it, or all open. Urgent rows start open either way.
@@ -545,7 +550,7 @@ public struct Config: Codable, Equatable, Sendable {
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case servers, topics, plugins, quietHours, launchAtLogin, didRegisterLoginItem, pausedUntil, publish, alertStyles, groupRows, bellOpens, schemaVersion
+        case servers, topics, plugins, quietHours, launchAtLogin, didRegisterLoginItem, pausedUntil, publish, downloadDir, alertStyles, groupRows, bellOpens, schemaVersion
     }
 
     public init(from decoder: Decoder) throws {
@@ -559,6 +564,7 @@ public struct Config: Codable, Equatable, Sendable {
         didRegisterLoginItem = c.value(.didRegisterLoginItem, false)
         pausedUntil = c.value(.pausedUntil, nil)
         publish = c.value(.publish, PublishSettings())
+        downloadDir = c.value(.downloadDir, nil)
         // Per entry: an unknown case or style (e.g. "classic") drops only that entry, so it falls back to its default.
         // shortcut: a non-string value inside the object drops the whole map; per-value decode if that ever matters.
         let styles = (try? c.decodeIfPresent([String: String].self, forKey: .alertStyles)) ?? nil
@@ -572,6 +578,9 @@ public struct Config: Codable, Equatable, Sendable {
 
     public func server(_ id: UUID) -> ServerConfig? { servers.first { $0.id == id } }
     public func topic(_ id: UUID) -> TopicConfig? { topics.first { $0.id == id } }
+    public func topicsCalled(_ name: String) -> [TopicConfig] {
+        topics.filter { $0.enabled && ($0.topic == name || (!$0.label.isEmpty && $0.label.caseInsensitiveCompare(name) == .orderedSame)) }
+    }
 
     func publishTarget(_ id: UUID) -> (TopicConfig, ServerConfig)? {
         guard let topic = topic(id), TopicConfig.isValidTopicName(topic.topic),

@@ -1,0 +1,24 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Send with NtfyBar" : {
+      "comment" : "Finder's Services menu",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send with NtfyBar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 NtfyBar 发送"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

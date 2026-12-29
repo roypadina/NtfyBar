@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import Testing
 @testable import NtfyBarCore
 
@@ -10,6 +11,72 @@ struct HistoryStoreTests {
     let b = UUID()
 
     func store() throws -> HistoryStore { try HistoryStore(url: dir.appendingPathComponent("history.sqlite")) }
+
+    @Test func attachmentSearchSharesPageCountAndMarkRead() throws {
+        let h = try store()
+        var m = makeMessage(topicId: a, id: "photo")
+        m.ntfy.attachment = NtfyAttachment(name: "photo_1.jpg")
+        m.raw = String(decoding: try JSONEncoder().encode(m.ntfy), as: UTF8.self)
+        h.insert(m)
+        var bad = makeMessage(topicId: a, id: "broken")
+        bad.raw = "{"
+        h.insert(bad)
+        h.insert(makeMessage(topicId: b, id: "elsewhere", title: "photoX1"))
+        let filter = HistoryFilter(text: "PHOTO_1")
+        #expect(h.page(filter, limit: 10).map(\.ntfy.id) == ["photo"])
+        #expect(h.unreadCount(matching: filter) == 1)
+        #expect(h.markRead(matching: filter).count == 1)
+        #expect(h.unreadCount(matching: filter) == 0)
+    }
+
+    @Test(arguments: [false, true])
+    func oldHistoryAndOldInsertRoundTripWithSentRows(oldFile: Bool) throws {
+        let url = dir.appendingPathComponent("history.sqlite")
+        func legacy(_ id: String, create: Bool = false) throws {
+            var db: OpaquePointer?
+            try #require(sqlite3_open(url.path, &db) == SQLITE_OK)
+            defer { sqlite3_close(db) }
+            if create {
+                try #require(sqlite3_exec(db, """
+                    CREATE TABLE messages (topic_id TEXT NOT NULL, id TEXT NOT NULL, time INTEGER NOT NULL,
+                    received_at REAL NOT NULL, priority INTEGER NOT NULL, title TEXT, message TEXT, json TEXT NOT NULL,
+                    catch_up INTEGER NOT NULL DEFAULT 0, read INTEGER NOT NULL DEFAULT 0, server TEXT,
+                    waiting INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (topic_id, id))
+                    """, nil, nil, nil) == SQLITE_OK)
+                try #require(sqlite3_exec(db, """
+                    CREATE TABLE deleted (topic_id TEXT NOT NULL, id TEXT NOT NULL, time INTEGER NOT NULL,
+                    replay INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (topic_id, id))
+                    """, nil, nil, nil) == SQLITE_OK)
+            }
+            let m = makeMessage(topicId: a, id: id)
+            try #require(sqlite3_exec(db, """
+                INSERT OR IGNORE INTO messages
+                (topic_id,id,time,received_at,priority,title,message,json,catch_up,read,server,waiting)
+                SELECT '\(a.uuidString)', '\(id)', 1, 1, 3, NULL, '', '\(m.raw)', 0, 0, NULL, 0
+                WHERE NOT EXISTS (SELECT 1 FROM deleted WHERE topic_id = '\(a.uuidString)' AND id = '\(id)')
+                """, nil, nil, nil) == SQLITE_OK)
+        }
+        if oldFile { try legacy("old-file", create: true) }
+        let h = try store()
+        if oldFile { #expect(h.message(topicId: a, id: "old-file")?.sent == false) }
+        var sent = makeMessage(topicId: a, id: "sent")
+        sent.sent = true
+        #expect(h.insert(sent) == .inserted)
+        let saved = try #require(h.message(topicId: a, id: "sent"))
+        #expect(saved.sent && saved.read)
+        h.markUnread(saved)
+        h.markUnread(rows: [1, 2])
+        h.markRead(topicId: a, id: "sent")
+        #expect(h.message(topicId: a, id: "sent")?.read == true)
+        h.delete(saved)
+        h.restore(saved)
+        h.close()
+        try legacy("old-insert")
+        let reopened = try store()
+        #expect(reopened.message(topicId: a, id: "old-insert")?.sent == false)
+        #expect(reopened.message(topicId: a, id: "sent")?.sent == true)
+        #expect(reopened.unreadCount() == (oldFile ? 2 : 1))
+    }
 
     @Test func insertDedupesOnTopicAndId() throws {
         let h = try store()

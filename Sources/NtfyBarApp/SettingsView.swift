@@ -18,6 +18,8 @@ struct GeneralTab: View {
     @State private var start = ""
     @State private var end = ""
     @State private var usageData = UsageData.enabled
+    @State private var logProblem = ""
+    @State private var exportingLog = false
 
     var body: some View {
         PDPane {
@@ -80,6 +82,8 @@ struct GeneralTab: View {
                     ForEach(1...5, id: \.self) { p in Text(PopupContent.priorityInfo(p).word).tag(p) }
                 }
             }
+            SendingSettings(model: model, edits: edits)
+            ReceivedFilesSettings(model: model, engine: engine)
             if !UsageData.endpoint().isEmpty {  // builds without a relay send nothing, so no switch either
                 PDGroup(localized("Usage Data"), caption: localized("Once a day: app version, macOS version, how the app was installed, its update settings, which features are on, counts such as notifications shown, launches and Settings opened, and which of my other apps are installed, with a random ID that isn't tied to you or your Mac. Never topics, servers, messages or rules. Turning this off deletes the ID.")) {
                     PDToggle(localized("Share anonymous usage data"), isOn: $usageData)
@@ -94,8 +98,12 @@ struct GeneralTab: View {
                         Button("Reload Files") { engine.reloadFromDisk() }.pdButton(small: true, tip: localized("Read both files again"))
                         Button("Show Data Folder") { NSWorkspace.shared.activateFileViewerSelecting([engine.store.configURL]) }
                             .pdButton(small: true, tip: localized("Show it in Finder"))
+                        Button("Show Log", action: showLog)
+                            .pdButton(small: true, tip: localized("What NtfyBar did since it started. Read it before you share it"))
+                            .disabled(exportingLog)
                     }
                 }
+                if !logProblem.isEmpty { PDBlock { PDProblem(logProblem) } }
             }
         }
         .onOpen(edits) {
@@ -110,6 +118,24 @@ struct GeneralTab: View {
         }
         .onChange(of: start) { _, _ in saveQuietHours() }
         .onChange(of: end) { _, _ in saveQuietHours() }
+    }
+
+    private func showLog() {
+        logProblem = ""
+        exportingLog = true
+        Task {
+            defer { exportingLog = false }
+            do {
+                let file = try await Task.detached { try LogExport.export() }.value
+                if let file {
+                    NSWorkspace.shared.activateFileViewerSelecting([file])
+                } else {
+                    logProblem = localized("No log entries could be read.")
+                }
+            } catch {
+                logProblem = localized("Couldn't save the log.")
+            }
+        }
     }
 
     /// Full HH:MM only, so typing "20:05" never saves the half-typed "20:0".
@@ -196,11 +222,14 @@ struct ServersTab: View {
 @MainActor @Observable
 final class ServerEdit: SettingsEdits.KeptEdit {
     private(set) var base: ServerConfig
-    var draft: ServerConfig
-    var authType: String
+    var draft: ServerConfig { didSet { if draft != oldValue { clearConnectionResult() } } }
+    var authType: String { didSet { if authType != oldValue { clearConnectionResult() } } }
     var error: String?
+    private(set) var isTesting = false
+    private(set) var connectionResult: ConnectionResult?
+    private var revision = 0
 
-    private struct Fields {
+    private struct Fields: Equatable {
         var user = ""
         var pass = ""
         var token = ""
@@ -222,7 +251,7 @@ final class ServerEdit: SettingsEdits.KeptEdit {
         }
     }
 
-    private var entered: [String?: Fields] = [:]
+    private var entered: [String?: Fields] = [:] { didSet { if entered != oldValue { clearConnectionResult() } } }
     private var restored = false
 
     private var savedFields: Fields {
@@ -287,7 +316,44 @@ final class ServerEdit: SettingsEdits.KeptEdit {
         (base, draft, authType) = (server, server, Self.kind(server.auth))
         entered.removeAll()
         restored = false
+        clearConnectionResult()
+    }
+
+    func clearConnectionResult() {
+        revision += 1
+        connectionResult = nil
         error = nil
+    }
+
+    func testConnection(using check: (ServerConfig) async -> ConnectionResult) async {
+        guard !isTesting else { return }
+        clearConnectionResult()
+        guard let server = validatedServer(invalidURL: ConnectionResult.invalidURL.message) else { return }
+        let started = revision
+        isTesting = true
+        let result = await check(server)
+        isTesting = false
+        if started == revision { connectionResult = result }
+    }
+
+    func validatedServer(invalidURL: String) -> ServerConfig? {
+        guard let url = draft.baseURL else {
+            error = invalidURL
+            return nil
+        }
+        let asksSignIn = needsSignIn || draft.origin != base.origin
+        if asksSignIn, authType == "basic", pass.isEmpty {
+            error = localized("Enter the password for this address.")
+            return nil
+        }
+        if asksSignIn, authType == "token", token.isEmpty {
+            error = localized("Enter the access token for this address.")
+            return nil
+        }
+        var server = draft
+        server.url = url.absoluteString
+        server.auth = auth
+        return server
     }
 }
 
@@ -327,39 +393,55 @@ struct ServerEditor: View {
                     }
                 }
             }
-            PDSaveBar(problem: edit.error ?? "") {
+            saveBar
+        }
+        .onExitCommand(perform: onCancel)  // Escape while typing in a field never reaches the button
+        .onDisappear { edit.clearConnectionResult() }
+    }
+
+    var saveBar: some View {
+        VStack(spacing: 0) {
+            if edit.error != nil || edit.isTesting || edit.connectionResult != nil {
+                Group {
+                    if let error = edit.error {
+                        PDProblem(error)
+                    } else if edit.isTesting {
+                        Text("Asking the server…").font(PDType.font(13)).foregroundStyle(Theme.look.secondaryInk)
+                    } else if let result = edit.connectionResult {
+                        if result == .ok { PDDone(result.message) } else { PDProblem(result.message) }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 8)
+            }
+            PDSaveBar {
                 if onRemove != nil {
                     let inUse = engine.config.topics.contains { $0.serverId == edit.draft.id }
-                    Button("Remove Server…", role: .destructive) { onRemove?() }
+                    Button(localized("Remove Server…"), role: .destructive) { onRemove?() }
                         .pdButton(tip: inUse ? localized("Remove or move its topics first") : localized("Delete this server from NtfyBar"))
                         .disabled(inUse)
                 }
+                Button(localized("Test Connection"), action: testConnection)
+                    .pdButton(tip: localized("Asks the server with this sign-in, without saving"))
+                    .disabled(edit.isTesting)
                 if let onCancel { CancelNew(tip: localized("Don't add this server (Esc)"), action: onCancel) } else { DiscardEdit(edit: edit) { edit.error = nil } }
-                Button("Save", action: save).keyboardShortcut(.defaultAction).pdButton(.filled, tip: localized("Save this server (↩)"))
+                Button(localized("Save"), action: save).keyboardShortcut(.defaultAction).pdButton(.filled, tip: localized("Save this server (↩)"))
             }
         }
-        .onExitCommand(perform: onCancel)  // Escape while typing in a field never reaches the button
+    }
+
+    private func testConnection() {
+        Task {
+            await edit.testConnection { server in
+                let topics = engine.config.topics.filter { $0.enabled && $0.serverId == server.id }.map(\.topic)
+                return await engine.testConnection(server, topics: topics)
+            }
+        }
     }
 
     private func save() {
-        guard let url = ServerConfig.validatedURL(edit.draft.url) else {
-            edit.error = localized("Enter an http(s) URL without user name, query or #fragment.")
-            return
-        }
-        if edit.needsSignIn || edit.draft.origin != edit.base.origin {
-            if edit.authType == "basic", edit.pass.isEmpty {
-                edit.error = localized("Enter the password for this address.")
-                return
-            }
-            if edit.authType == "token", edit.token.isEmpty {
-                edit.error = localized("Enter the access token for this address.")
-                return
-            }
-        }
+        edit.clearConnectionResult()
+        guard var server = edit.validatedServer(invalidURL: localized("Enter an http(s) URL without user name, query or #fragment.")) else { return }
         let changed = !edit.isClean
-        var server = edit.draft
-        server.url = url.absoluteString
-        server.auth = edit.auth
         do {
             try engine.update { c in
                 if let i = c.servers.firstIndex(where: { $0.id == server.id }) {

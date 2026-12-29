@@ -32,7 +32,7 @@ a copy to the clipboard, a shell command, or rules and plugins.
 ## Features
 
 - **Topics on ntfy.sh or your own server** — several servers, with username/password or access-token sign-in. Live streaming with automatic reconnect; messages sent while your Mac was asleep or offline are fetched; those from the last 5 minutes are handled as usual, older ones are summed up in one notification instead of a flood.
-- **Per topic, one plan by priority:** nothing, a macOS notification, NtfyBar's popup or a plugin card, how long it stays, which sound — plus copy to clipboard, download attachments (and copy the file, e.g. a shared photo; popup buttons Copy file · Download · Open folder), run your own shell command.
+- **Per topic, one plan by priority:** nothing, a macOS notification, NtfyBar's popup or a plugin card, how long it stays, which sound — plus copy to clipboard, download attachments to a folder you choose (and copy the file, e.g. a shared photo; popup buttons Copy file · Download · Open folder; a downloaded picture shows in its popup), run your own shell command.
 - **Popups that don't get missed** — four styles, picked per priority (Settings › General › Popup style, with Preview): **Thread** gathers min, low and default messages in one panel of chat bubbles, grouped by topic; **Hairline** cards pop up on their own for high and urgent ones; **Capsule** and **Island** stay small until you point at them. Several popups at once arrive as one group, a row each, so nothing moves or piles up. Popups float above your windows (optionally above full-screen apps) without stealing focus, show priority as colour *and* icon *and* word, render markdown, and carry the message's own action buttons (open a link, send an HTTP request). Urgent ones can stay until you dismiss them (Close the popup after: Stays).
 - **Rules** — exceptions to a plan: when a message matches (priority, text, regex, tags, JSON, …) also or instead do something (popup, copy, open a URL, run a command or Shortcut, publish a reply, play a sound). Edit them in Settings or in `rules.json`.
 - **Plugins** — JavaScript conditions, actions and popups in a sandbox with permissions you approve one by one ([marketplace](https://github.com/roypadina/NtfyBar-Plugins)).
@@ -103,7 +103,7 @@ Move `dist/NtfyBar.app` to `/Applications` and open it from there. More in the
    ntfy phone app or in your scripts. **Random** makes an unguessable one.
 3. Set the plan: what you see, how long a popup stays and which sound; switch on **Handle important messages
    differently** for priority 4 and up. Then **Save** and
-   **Send Test Message** (it shows on your other devices — NtfyBar ignores its own messages).
+   **Send Test Message** (it shows on your other devices; here it is only listed as sent).
 4. Send yourself something:
 
    ```sh
@@ -129,18 +129,20 @@ update with new features, a short What's New window shows them once.
 **Click the bell** for your recent messages, newest first (the number next to the bell counts unread ones). Click a message
 to open it in place, or use the buttons on its card: the message's own, **Copy**, **Mark Read** and **…** for the rest (also a right click):
 copy the title or link, mark older ones read, show its popup again, open it in History, mute its topic, delete it. The chips show unread messages
-only or one topic, the field searches titles and messages, and **Mark All Read** beside it is for what the filter shows. Marking several and deleting
+only or one topic, the field searches titles, messages, topics and file names, and **Mark All Read** beside it is for what the filter shows. Marking several and deleting
 can be undone for ten seconds. **Settings › General › Topics in the panel** picks the topics it lists and the bell counts (`"inPanel": false` on a topic in `config.json`). A pause or a lost connection shows at the top.
 Keys: ↑ ↓ move, Space opens or closes a message, Return opens its link (or the message when it has none), C copies it, R marks it read or unread, Delete deletes it, ⌘Z undoes, ⌘F searches, Escape closes the panel.
 
-A **muted** topic shows no notifications or popups and plays no sound; its messages are still stored, copied and handed to its command (`mutedUntil` in `config.json`).
+Messages you sent from this Mac have a paper plane and say "sent from here"; they never count as unread.
+
+A **muted** topic (its message's menu, or **Settings › Topics › Mute for a while**) shows no notifications or popups and plays no sound; its messages are still stored, copied and handed to its command (`mutedUntil` in `config.json`).
 
 **Right-click or Control-click the bell** for the menu. To have it the other way round, choose **Settings › General › Clicking the bell opens › Menu**
 (or `"bellOpens": "menu"` in `config.json`).
 
 The menu shows the connection state, your last messages (**Recent** starts with
-**Copy Latest Message** and **Open Latest Link**), **Publish…**, **Mark All Read**,
-**Dismiss All Popups**, **Pause Notifications** and **History…**. While notifications are paused the bell is crossed out.
+**Copy Latest Message** and **Open Latest Link**; each message below has **Copy** and **Open**), **Publish…**, **Mark All Read**,
+**Dismiss All Popups**, **Pause Notifications**, **History…** and **Open Downloads**. While notifications are paused the bell is crossed out.
 Removing a rule or a server, or uninstalling a plugin, asks first.
 
 ### Publish
@@ -151,12 +153,26 @@ Removing a rule or a server, or uninstalling a plugin, asks first.
   drop them from Finder onto the window, not the Message box). The message goes first, then each file as its own message. If a send fails midway, the status
   says how many went out, and what is missing stays in the window: sending again sends only the rest. A message you
   have not sent is back after a quit or an update.
+- **From Finder:** right-click files and choose **Send with NtfyBar** (under **Services**). Publish opens with the files;
+  nothing goes out before you click **Send**. Not there? Switch it on in System Settings › Keyboard › Keyboard Shortcuts… ›
+  Services › Files and Folders.
+- **From Terminal,** with the app's own program:
+
+  ```sh
+  # opens Publish with the files
+  /Applications/NtfyBar.app/Contents/MacOS/NtfyBar --send notes.txt photo.png
+  # sends them at once; the topic by its label or its name
+  /Applications/NtfyBar.app/Contents/MacOS/NtfyBar --topic "Notes" --send notes.txt
+  ```
+
+  NtfyBar is started in the background if it isn't running. The command ends with 0 when the files went out (or Publish
+  opened), 1 when they didn't and 2 for a wrong option.
 - Text up to 4,000 bytes is a normal message, and up to 2,000 bytes it also gets a **Copy** button in
   the ntfy phone app. Longer text is sent byte-exact as the file `clip.txt`. Files over 100 MB are
   refused before upload.
 - Every message is tagged with the sender tag `ntfybar-mac` first, then your tags; the title defaults
-  to the Mac's name. Change them under `publish` in `config.json` (`deviceTag`, `title`).
-- NtfyBar ignores its own messages when they come back on a topic it subscribes to. A topic your
+  to the Mac's name. Change both in **Settings › General › Sending**.
+- NtfyBar runs nothing for its own messages when they come back on a topic it subscribes to; they show as sent. A topic your
   server lets you only read answers "not allowed on this topic".
 - Receiving long text: on a topic set to copy or download, a `clip.txt` or `attachment.txt` (plain
   text up to 1 MB — how long text arrives from NtfyBar or the ntfy app) is copied and shown as text,
@@ -320,7 +336,7 @@ NtfyBar needs no Accessibility, Full Disk or other special access.
 ## Limitations
 
 - Not notarized (self-signed): see the first-launch note under [Install](#homebrew).
-- Attachments are shown as a link; NtfyBar doesn't download or preview them.
+- Attachments are shown as a link until they are downloaded (by a click or by the topic's plan); only downloaded pictures show in a popup.
 - ntfy's Android `broadcast` actions don't apply on a Mac and are hidden.
 - A command that starts background processes: on timeout NtfyBar stops the shell, not its children.
 - Messages are kept up to the server's cache window (12 h on ntfy.sh); NtfyBar can only catch up on what the server still has.
@@ -337,7 +353,7 @@ NtfyBar needs no Accessibility, Full Disk or other special access.
 ## Roadmap
 
 Ideas, not promises: HTML popups for plugins (in a locked-down web view), a `network` permission
-limited to listed hosts, attachment previews, credentials in the Keychain, a schedule for popups,
+limited to listed hosts, credentials in the Keychain, a schedule for popups,
 WebSocket transport. [Open an issue](https://github.com/roypadina/NtfyBar/issues) to vote or suggest.
 
 ## Uninstall
@@ -367,7 +383,7 @@ Tipped on [Ko-fi](https://ko-fi.com/roypadina)? Add your Ko-fi name to the reque
 - a random ID made on your Mac (not tied to you, your Mac or your Apple ID), the day, the app version and build, the macOS major version (for example 27), Apple Silicon or Intel, and your language;
 - how long ago NtfyBar was installed, in ranges (0, 1, 2–7, 8–30, 31–90, 91+ days);
 - which of my other apps are installed on this Mac: only their names, checked against a fixed list of my apps (for example MeetAlert or PullPing);
-- which features are on: booleans, choices and count ranges (0, 1–2, 3–5, 6–10, 11+), how many topics (and how many are on), servers, rules and plugins you have; whether a server is self-hosted or needs a login; whether any topic runs a command, copies to the clipboard, downloads attachments, catches up on missed messages or has a shortcut (and how many shortcuts); whether quiet hours are on and their highest priority; whether notifications are paused; whether clicking the bell opens the panel or the menu; whether any topic is muted or left out of the panel; whether groups are always expanded; open at login; whether macOS notifications are allowed; the popup style per priority; per-topic choices summed up as "any topic" (custom or important-message plans, popups, silent topics, sounds, popups that stay open, popup position and level, popup buttons hidden, plugin cards, attachment copy, command time limit and failure alert, a latest-message command, each shortcut kind, custom retention); default or changed quiet-hours times and publish settings; how many rules are on; how many plugins are off, plugin folders and whether you added a marketplace ([the full list](Sources/NtfyBarApp/FeedbackWiring.swift), `UsageSettings.snapshot`);
+- which features are on: booleans, choices and count ranges (0, 1–2, 3–5, 6–10, 11+), how many topics (and how many are on), servers, rules and plugins you have; whether a server is self-hosted or needs a login; whether any topic runs a command, copies to the clipboard, downloads attachments, catches up on missed messages or has a shortcut (and how many shortcuts); whether quiet hours are on and their highest priority; whether notifications are paused; whether clicking the bell opens the panel or the menu; whether any topic is muted or left out of the panel; whether you chose your own download folder (never which one); whether groups are always expanded; open at login; whether macOS notifications are allowed; the popup style per priority; per-topic choices summed up as "any topic" (custom or important-message plans, popups, silent topics, sounds, popups that stay open, popup position and level, popup buttons hidden, plugin cards, attachment copy, command time limit and failure alert, a latest-message command, each shortcut kind, custom retention); default or changed quiet-hours times and publish settings; how many rules are on; how many plugins are off, plugin folders and whether you added a marketplace ([the full list](Sources/NtfyBarApp/FeedbackWiring.swift), `UsageSettings.snapshot`);
 - how NtfyBar was installed (Homebrew, downloaded into Applications, or elsewhere; found from Homebrew's folder names and links, no file is read) and its update settings (automatic checks on, off or not asked yet, automatic install on/off, whether you skipped a version);
 - counts since the last report: launches, launches after a run that did not quit normally (a crash, force quit or power loss), Settings, the Guide and What's New opened by you, notifications and popups shown, popup and notification buttons used, messages you published, shortcuts pressed, and which button you chose on the feedback and Ko-fi cards.
 

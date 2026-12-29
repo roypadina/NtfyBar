@@ -10,18 +10,32 @@ import SwiftUI
 enum Renderer {
     static func run(_ flag: String, to url: URL) -> Bool {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ntfybar-render-\(UUID().uuidString)")
-        setenv("NTFYBAR_CONFIG_DIR", dir.path, 1)
+        setenv("NTFYBAR_CONFIG_DIR", dir.path, 1)  // a view that reads AppModel.shared must never reach the real settings
         defer { try? FileManager.default.removeItem(at: dir) }
         _ = NSApplication.shared
+        let oldAppearance = NSApp.appearance
+        defer { NSApp.appearance = oldAppearance }
         NSApp.appearance = NSAppearance(named: ProcessInfo.processInfo.environment["NTFYBAR_RENDER_DARK"] == "1" ? .darkAqua : .aqua)
+        let store = ConfigStore(directory: dir)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [Offline.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let model: AppModel
         do {
-            try DemoData.write(to: ConfigStore(directory: dir))
+            try DemoData.write(to: store)
+            let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.0"
+            model = AppModel(engine: try Engine(store: store, session: session,
+                                               bundledPlugins: Bundle.main.resourceURL?.appendingPathComponent("BundledPlugins"), appVersion: version))
         } catch {
             FileHandle.standardError.write(Data("NtfyBar: demo data: \(error)\n".utf8))
             return false
         }
         if let assets = ProcessInfo.processInfo.environment["NTFYBAR_ASSETS"] { PDApp.icon = NSImage(contentsOfFile: assets + "/AppIcon.icns") }  // no bundle, no icon
-        let model = AppModel.shared
+        defer { model.engine.stop() }
+        if let picture = model.engine.history.message(topicId: DemoData.home, id: DemoData.pictureID) {
+            model.performer.recordSavedFile(dir.appendingPathComponent("photo.png"), for: picture)
+        }
         let view: AnyView
         switch flag {
         case "--render-popup":
@@ -33,6 +47,8 @@ enum Renderer {
             let list = RecentList(model: model, defaults: UserDefaults(suiteName: "ntfybar-render-\(UUID().uuidString)")!)  // never written
             switch state {
             case "open": list.toggle(list.messages[0])
+            case "picture":
+                if let picture = list.messages.first(where: { $0.ntfy.id == DemoData.pictureID }) { list.toggle(picture) }
             case "filter": list.filter = HistoryFilter(topicId: DemoData.home, unreadOnly: true)
             case "empty": list.filter = HistoryFilter(topicId: DemoData.backups, unreadOnly: true, text: "disk")
             case "muted":
@@ -79,6 +95,8 @@ enum Renderer {
             } else if tab == "topics-tall", let t = topic {  // the whole editor, unscrolled
                 view = AnyView(TopicEditor(model: model, engine: model.engine, edit: TopicEdit(t), onRemove: {}) { _ in }
                     .frame(width: 523, height: 1700).windowLook())
+            } else if tab == "general-tall" {
+                view = AnyView(GeneralTab(model: model, engine: model.engine, notifier: model.notifier, edits: edits).frame(width: 700, height: 1500).windowLook())
             } else if tab == "rules-tall", let r = model.engine.rules.rules.first {
                 view = AnyView(RuleEditor(engine: model.engine, edit: RuleEdit(r), onRemove: {}) { _ in }.frame(width: 523, height: 900)
                     .windowLook())
@@ -100,6 +118,13 @@ enum Renderer {
             }
         }
         return write(view, to: url)
+    }
+
+    private final class Offline: URLProtocol {
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() { client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)) }
+        override func stopLoading() {}
     }
 
     /// `--render-popups <dir>`: every pop-up style, a group, a Thread, and the feedback and support cards with their windows, with made-up messages.
@@ -126,6 +151,11 @@ enum Renderer {
             if let phase { model.phase = phase }
             return FeedbackForm(model: model).frame(width: 500)
         }
+        if let picture = model.engine.history.message(topicId: DemoData.home, id: DemoData.pictureID) {
+            let state = PopupState(PopupContent.forMessage(model.request(for: picture)))
+            model.performer.watchPicture(state)
+            guard png(PopupView(state: state, forceOpen: true), "saved-picture") else { return false }
+        }
         return png(popup(PopupFixtures.thread(), .thread, open: true), "thread-three")
             && png(popup([PopupContent.flood(topicId: DemoData.builds, label: "Builds", count: 7)], .thread, open: true), "flood")
             && png(PopupView(feed: rows, perform: { _, _ in }, relayout: {}), "group")
@@ -151,7 +181,7 @@ enum Renderer {
         model.support.showing = false
         model.pause(until: Date().addingTimeInterval(3600))
         out += ["# bell, paused"] + lines(StatusItem.makeMenu(model))
-        for m in [messages[0], messages[2]] {
+        for m in [messages[0], messages[2]] + messages.filter(\.sent) {
             out += ["# message"] + lines(MessageMenu.make(m, model: model, list: list, inPanel: true, copy: {}, delete: {}))
         }
         model.engine.mute(DemoData.home, until: Date().addingTimeInterval(200_000))
@@ -249,6 +279,7 @@ enum DemoData {
     static let builds = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
     static let home = UUID(uuidString: "00000000-0000-4000-8000-000000000002")!
     static let backups = UUID(uuidString: "00000000-0000-4000-8000-000000000003")!
+    static let pictureID = "demo-picture"
 
     static func write(to store: ConfigStore) throws {
         var c = Config()
@@ -278,6 +309,31 @@ enum DemoData {
             let raw = String(decoding: (try? JSONEncoder().encode(n)) ?? Data(), as: UTF8.self)
             history.insert(Message(topicId: m.topic, ntfy: n, receivedAt: Date(timeIntervalSince1970: TimeInterval(n.time)),
                                    isCatchUp: i == 3, read: i > 1, raw: raw))
+        }
+        let picture = NtfyMessage(id: pictureID, time: now - 60, topic: h.topic, title: "A photo from home", message: "",
+                                  attachment: NtfyAttachment(name: "photo.png", url: "https://example.com/photo.png", type: "image/png"))
+        let sent = NtfyMessage(id: "demo-sent", time: now - 120, topic: h.topic, title: c.publish.title, message: "Thanks for the update.")
+        for n in [picture, sent] {
+            history.insert(Message(topicId: home, ntfy: n, receivedAt: Date(timeIntervalSince1970: TimeInterval(n.time)),
+                                   isCatchUp: false, sent: n.id == sent.id,
+                                   raw: String(decoding: try JSONEncoder().encode(n), as: UTF8.self)))
+        }
+        if let bitmap = CGContext(data: nil, width: 640, height: 320, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) {
+            bitmap.setFillColor(red: 0.53, green: 0.73, blue: 0.86, alpha: 1)
+            bitmap.fill(CGRect(x: 0, y: 0, width: 640, height: 320))
+            bitmap.setFillColor(red: 0.99, green: 0.91, blue: 0.68, alpha: 1)
+            bitmap.fillEllipse(in: CGRect(x: 455, y: 205, width: 72, height: 72))
+            bitmap.setFillColor(red: 0.22, green: 0.41, blue: 0.43, alpha: 1)
+            bitmap.move(to: CGPoint(x: 0, y: 60))
+            bitmap.addLines(between: [CGPoint(x: 0, y: 60), CGPoint(x: 166, y: 244), CGPoint(x: 310, y: 110),
+                                      CGPoint(x: 405, y: 191), CGPoint(x: 640, y: 51), CGPoint(x: 640, y: 0), .zero])
+            bitmap.closePath()
+            bitmap.fillPath()
+            if let image = bitmap.makeImage() {
+                try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
+                    .write(to: store.directory.appendingPathComponent("photo.png"))
+            }
         }
     }
 

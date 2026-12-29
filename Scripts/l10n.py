@@ -9,7 +9,7 @@
 import argparse, json, pathlib, re, shutil, subprocess, sys, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-APP, INFO, PLUGINS = (ROOT / "Resources" / f"{n}.xcstrings" for n in ("Localizable", "InfoPlist", "BundledPlugins"))
+APP, INFO, PLUGINS, SERVICES = (ROOT / "Resources" / f"{n}.xcstrings" for n in ("Localizable", "InfoPlist", "BundledPlugins", "ServicesMenu"))
 LANGUAGES = ["zh-Hans"]
 ALLOWED = ROOT / "Tests/NtfyBarAppTests/untranslated.txt"
 
@@ -198,7 +198,7 @@ def readable_literals():
 
 def quick():
     """Without a build: what `swift test` runs."""
-    catalogs = [(p, load(p)) for p in (APP, PLUGINS, INFO)]
+    catalogs = [(p, load(p)) for p in (APP, PLUGINS, INFO, SERVICES)]
     known = {shape(e.get("localizations", {}).get("en", {}).get("stringUnit", {}).get("value", k)) for k, e in catalogs[0][1]["strings"].items()}
     out = [f"{place}: not in Localizable.xcstrings: {text!r}" for place, _, text, _ in readable_literals() if text not in known]
     for path, texts in ((APP, guide_texts()), (PLUGINS, plugin_texts())):
@@ -238,7 +238,7 @@ def update(check):
     for place, entry, text, at in readable_literals():
         if at not in looked_up and text not in guide:
             out.append(f"{place}: shown, but never looked up? Else a line for untranslated.txt: {entry}")
-    return out + problems([(APP, app), (PLUGINS, plugins), (INFO, load(INFO))])
+    return out + problems([(APP, app), (PLUGINS, plugins), (INFO, load(INFO)), (SERVICES, load(SERVICES))])
 
 
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

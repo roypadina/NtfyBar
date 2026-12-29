@@ -7,6 +7,7 @@ AccessoryWindows.swift	the update window
 AppModel.swift	Live ntfy subscriptions
 AppModel.swift	absorbed rule
 AttachmentFile.swift	Authorization
+AttachmentFile.swift	attachment over 100 MB
 AttachmentFile.swift	attachment download failed: HTTP %
 AttachmentFile.swift	attachment has no http(s) URL
 AttachmentFile.swift	refused to write outside the download folder
@@ -31,9 +32,11 @@ ConfigStore.swift	Plugins
 Dispatcher.swift	attachment over 100 MB: not downloaded automatically
 Dispatcher.swift	topic card %: %
 EffectPerformer.swift	no attachment
+EffectPerformer.swift	download folder: %
 EffectPerformer.swift	refused to open a non-http(s) URL
 Engine.swift	 (timed out)
 Engine.swift	1.4 migration not saved, retried next launch: %
+Engine.swift	Authorization
 Engine.swift	command exit % stdout: % stderr: %
 Engine.swift	config.json changed on disk; applied
 Engine.swift	could not clear saved commands: %
@@ -131,6 +134,8 @@ Rule.swift	Untitled rule
 RuleEngine.swift	rule "%" action %: %
 RuleEngine.swift	rule "%" condition %: %
 RulesTab.swift	New rule
+SendingSettings.swift	Sending
+SendingSettings.swift	Settings group: how messages are sent
 StreamEvent.swift	dropped an over-long stream line
 StreamEvent.swift	malformed stream line (% bytes)
 TopicsTab.swift	Basso

@@ -42,7 +42,7 @@ final class RecentList {
     var scope: HistoryFilter {
         var scope = filter
         scope.hidden = engine.hiddenInPanel
-        return scope
+        return scope.resolvingTopics(in: engine.config)
     }
     /// Unread messages the filter lets through, on pages not loaded yet too: what Mark Read marks.
     private(set) var unread = 0
@@ -113,6 +113,7 @@ final class RecentList {
     func state(_ m: Message) -> PopupState {
         if let state = states[m.id] { return state }
         let state = PopupState(PopupContent.forMessage(model.request(for: m)), style: .hairline)
+        model.performer.watchPicture(state)
         state.expanded = true  // the whole message
         states[m.id] = state
         return state
@@ -206,6 +207,7 @@ struct RecentPanelView: View {
         .fontDesign(.rounded).tint(theme.accent).foregroundStyle(theme.ink)
         .environment(\.pdTheme, theme)
         .onChange(of: engine.historyChanges) { list.reload() }
+        .onChange(of: engine.config.topics.map(\.localizedLabel)) { if !list.filter.text.isEmpty { list.reload() } }
     }
 
     // MARK: header
@@ -256,7 +258,7 @@ struct RecentPanelView: View {
             HStack(spacing: PDSpace.gap) {
             HStack(spacing: PDSpace.gap) {
                 Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.secondaryInk).accessibilityHidden(true)
-                TextField("Search titles and messages", text: $list.filter.text, prompt: example(localized("Search titles and messages"))).textFieldStyle(.plain).font(PDType.font(13)).focused($focus, equals: .search)
+                TextField("Search", text: $list.filter.text, prompt: example(localized("Search"))).textFieldStyle(.plain).font(PDType.font(13)).focused($focus, equals: .search)
                     .onKeyPress(keys: [.downArrow, .return]) { _ in
                         focus = .list
                         list.move(0)
@@ -344,7 +346,8 @@ struct RecentPanelView: View {
                             }
                         }
                         ForEach(day.messages) { m in
-                            RecentRow(message: m, label: list.model.label(for: m.topicId), state: list.state(m), isOpen: list.open == m.id,
+                            RecentRow(message: m, label: list.model.label(for: m.topicId), senderName: engine.config.publish.title,
+                                      state: list.state(m), isOpen: list.open == m.id,
                                       muted: engine.config.topic(m.topicId)?.isMuted(at: Date()) == true, perform: list.model.performer.handle,
                                       setRead: { list.model.setRead(m, $0) }, menu: { list.menu(m) }) { toggle(m) }
                                 .pdSelected(focus == .list && list.cursor == m.id)
@@ -384,7 +387,9 @@ struct RecentPanelView: View {
                 guard let m = current, press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]) else { return .ignored }
                 switch press.key {
                 case "c", "C": list.copy(m)
-                case "r", "R": list.model.setRead(m, !m.read)
+                case "r", "R":
+                    guard !m.sent else { return .ignored }
+                    list.model.setRead(m, !m.read)
                 default: withAnimation(PDMotion.open(reduceMotion)) { list.delete(m) }
                 }
                 return .handled
@@ -438,6 +443,7 @@ struct RecentPanelView: View {
 struct RecentRow: View {
     let message: Message
     let label: String
+    var senderName = ""
     @ObservedObject var state: PopupState
     let isOpen: Bool
     var muted = false
@@ -452,7 +458,7 @@ struct RecentRow: View {
     var body: some View {
         let popup = PopupView(state: state, perform: perform)
         VStack(alignment: .leading, spacing: 0) {
-            let row = HistoryRow(message: message, label: label, inPanel: true, isOpen: isOpen, muted: muted)
+            let row = HistoryRow(message: message, label: label, senderName: senderName, inPanel: true, isOpen: isOpen, muted: muted)
             row.contentShape(Rectangle()).onTapGesture(perform: toggle)
                 .accessibilityElement(children: .ignore).accessibilityLabel(row.spoken)
                 .accessibilityAddTraits(.isButton).accessibilityValue(isOpen ? "Expanded" : "Collapsed").accessibilityAction { toggle() }
@@ -481,8 +487,10 @@ struct RecentRow: View {
                 Button(state.flashed == "copy" ? "Copied ✓" : "Copy") { perform(Self.copyButton(message), state) }
                     .pdButton(main == nil ? .tinted : .quiet, small: true, tip: localized("Copy the message (C)")).fixedSize()
             }
-            Button(message.read ? "Mark Unread" : "Mark Read") { setRead(!message.read) }
-                .pdButton(small: true, tip: message.read ? localized("Count it as unread again (R)") : localized("Mark this message read (R)")).fixedSize()
+            if !message.sent {
+                Button(message.read ? "Mark Unread" : "Mark Read") { setRead(!message.read) }
+                    .pdButton(small: true, tip: message.read ? localized("Count it as unread again (R)") : localized("Mark this message read (R)")).fixedSize()
+            }
             Spacer(minLength: 0)
             PDMenuButton(menu: menu) {
                 Image(systemName: "ellipsis").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.look.ink).frame(width: 26, height: 22).contentShape(Rectangle())

@@ -94,7 +94,7 @@ final class UsageDataTests: XCTestCase {
                                           "installAge", "settings", "counts", "otherApps"])
         XCTAssertEqual(Set(settings.keys), ["topics", "topicsOn", "servers", "selfHosted", "serverAuth", "topicCommands", "hotkeys",
                                             "clipboardCopy", "attachments", "catchUp", "rules", "plugins", "quietHours", "quietMax",
-                                            "paused", "bellOpens", "topicsMuted", "panelTopicsHidden", "groupAlwaysExpanded", "launchAtLogin", "notifications",
+                                            "paused", "bellOpens", "topicsMuted", "panelTopicsHidden", "downloadFolderCustom", "groupAlwaysExpanded", "launchAtLogin", "notifications",
                                             "styleLow", "styleDefault", "styleHigh", "styleUrgent", "rulesOn", "plansCustom",
                                             "plansImportant", "popups", "topicsSilent", "sounds", "stickyPopups", "popupOverFull",
                                             "popupTopRight", "popupButtonsOff", "pluginCard", "copyAttachment", "cmdFailAlertOff",

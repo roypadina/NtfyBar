@@ -68,16 +68,16 @@ final class RecentPanelTests: XCTestCase {
         XCTAssertEqual(StatusItem.label(unread: 3, paused: true, opens: .menu), "NtfyBar, 3 unread, paused. Right-click or Control-click for recent messages")
     }
 
-    /// The rows of 1.15's menu, in its order.
-    func testMenuIsUnchanged() throws {
+    func testBellMenuOrderAndRecentActions() throws {
         add("1", time: 10, title: "Deployed", click: "https://example.com")
         let menu = StatusItem.makeMenu(model)
         let rows = menu.items.filter { !$0.title.hasPrefix("What's New in NtfyBar") }.map { $0.isSeparatorItem ? "-" : ($0.isAlternate ? "⌥ " : "") + $0.title }
-        XCTAssertEqual(rows, ["Connecting…", "Recent", "Publish…", "Mark All Read", "Dismiss All Popups", "Pause Notifications", "History…", "-",
+        XCTAssertEqual(rows, ["Connecting…", "Recent", "Publish…", "Mark All Read", "Dismiss All Popups", "Pause Notifications", "History…", "Open Downloads", "-",
                               Updates.menuTitle, "Settings…", "-", FeedbackKind.bug.menuTitle, "⌥ Show Feedback Prompt Now", FeedbackKind.feature.menuTitle, "-",
                               "About NtfyBar", "NtfyBar Guide", "⌥ Show All What's New Pages", "Support on Ko-fi ☕", "⌥ Show Support Prompt Now", "-", "Quit NtfyBar"])
         XCTAssertFalse(menu.items[0].isEnabled, "the state is a line, not a command")
         XCTAssertEqual(menu.items[1].submenu?.items.map(\.title), ["Copy Latest Message", "Open Latest Link", "", model.recentTitle(model.engine.recent[0])])
+        XCTAssertEqual(menu.items[1].submenu?.items.last?.submenu?.items.map(\.title), ["Copy", "Open", "Show Its Popup Again"])
         XCTAssertEqual(menu.items[5].submenu?.items.map(\.title), ["For 15 Minutes", "For 1 Hour", "Until Resumed"])
         model.engine.markAllRead()
         XCTAssertEqual(StatusItem.makeMenu(model).items.first { $0.title == "Mark All Read" }?.isEnabled, false)

@@ -52,6 +52,21 @@ extension AppModel {
 
 extension Message {
     var titleOrBody: String { title?.isEmpty == false ? title! : body.replacingOccurrences(of: "\n", with: " ") }
+
+    func displayTitle(senderName: String) -> String? {
+        if sent, title == senderName {
+            return body.split(whereSeparator: \.isNewline).first.map(String.init) ?? ntfy.attachment?.name
+        }
+        return title.flatMap { $0.isEmpty ? nil : $0 }
+    }
+}
+
+extension HistoryFilter {
+    func resolvingTopics(in config: Config) -> HistoryFilter {
+        var filter = self
+        filter.matchingTopicIds = text.isEmpty ? [] : Set(config.topics.filter { $0.localizedLabel.localizedCaseInsensitiveContains(text) }.map(\.id))
+        return filter
+    }
 }
 
 /// When a topic's alerts come back.
@@ -109,7 +124,7 @@ enum MessageMenu {
         if let title = m.title, !title.isEmpty { add(localized("Copy Title")) { model.performer.copy(title) } }
         if let link { add(localized("Copy Link")) { model.performer.copy(link.absoluteString) } }
         menu.addItem(.separator())
-        add(m.read ? localized("Mark Unread") : localized("Mark Read"), key: "r") { model.setRead(m, !m.read) }
+        if !m.sent { add(m.read ? localized("Mark Unread") : localized("Mark Read"), key: "r") { model.setRead(m, !m.read) } }
         add(localized("Mark Older as Read"), enabled: model.engine.history.unreadCount(matching: list, olderThan: m) > 0) { model.markRead(list, olderThan: m) }
         menu.addItem(.separator())
         add(localized("Show Its Popup Again")) {

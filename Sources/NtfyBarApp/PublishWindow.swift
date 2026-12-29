@@ -6,7 +6,8 @@ import SwiftUI
 @MainActor enum PublishWindow {
     private static var window: NSWindow?
 
-    static func show(model: AppModel) {
+    static func show(model: AppModel, files: [URL] = [], skippedFolders: Bool = false) {
+        _ = model.publishDraft.addFiles(files, skippedFolders: skippedFolders)
         if window == nil {
             let w = NSWindow(contentViewController: NSHostingController(rootView: PublishView(model: model, engine: model.engine, draft: model.publishDraft)))
             w.title = localized("Publish")
@@ -22,6 +23,8 @@ import SwiftUI
 
 @MainActor @Observable
 final class PublishDraft {
+    static var folderNotice: String { localized("Couldn't send: folders can't be sent. Zip it first.") }
+
     struct Attachment: Identifiable {
         let id = UUID()
         let url: URL
@@ -62,10 +65,14 @@ final class PublishDraft {
         files = saved.files.map { Attachment(url: URL(fileURLWithPath: $0)) }
     }
 
-    func addFiles(_ urls: [URL]) -> Bool {
+    func addFiles(_ urls: [URL], skippedFolders: Bool = false) -> Bool {
         let count = files.count
         for url in urls where url.isFileURL && !files.contains(where: { $0.url == url }) {
             files.append(Attachment(url: url))
+        }
+        if skippedFolders {
+            status = Self.folderNotice
+            failed = true
         }
         return files.count > count
     }

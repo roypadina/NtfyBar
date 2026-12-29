@@ -153,6 +153,26 @@
         }
       }
     },
+    "%@ saved" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存 %@"
+          }
+        }
+      }
+    },
+    "%@ saved and copied" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存并拷贝 %@"
+          }
+        }
+      }
+    },
     "%@ — popup card for a topic or a rule" : {
       "localizations" : {
         "zh-Hans" : {
@@ -250,6 +270,17 @@
         }
       }
     },
+    "%@: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: %2$@"
+          }
+        }
+      },
+      "shouldTranslate" : false
+    },
     "%@: found a bug or missing a feature? Report it from the %@ menu." : {
       "localizations" : {
         "en" : {
@@ -272,6 +303,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld 天"
+          }
+        }
+      }
+    },
+    "%lld files saved" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存 %lld 个文件"
           }
         }
       }
@@ -525,6 +566,26 @@
         }
       }
     },
+    "--topic belongs before --send." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--topic 必须放在 --send 之前。"
+          }
+        }
+      }
+    },
+    "--topic needs a topic." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--topic 后需要指定主题。"
+          }
+        }
+      }
+    },
     "1 days" : {
       "localizations" : {
         "zh-Hans" : {
@@ -690,6 +751,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已安装较新的版本"
+          }
+        }
+      }
+    },
+    "A notification that says 3 files saved, above the setting for the download folder." : {
+      "comment" : "Guide page, picture",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一条“已保存 3 个文件”的通知，下方是下载文件夹的设置。"
           }
         }
       }
@@ -1242,6 +1315,16 @@
         }
       }
     },
+    "Asking the server…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在测试连接…"
+          }
+        }
+      }
+    },
     "Asks for new permissions." : {
       "localizations" : {
         "zh-Hans" : {
@@ -1258,6 +1341,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请求权限：%@"
+          }
+        }
+      }
+    },
+    "Asks the server with this sign-in, without saving" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用此登录信息测试连接，不会保存更改"
           }
         }
       }
@@ -1482,6 +1575,16 @@
         }
       }
     },
+    "Change…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改…"
+          }
+        }
+      }
+    },
     "Check for Updates…" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1562,6 +1665,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "设置收到消息时的操作"
+          }
+        }
+      }
+    },
+    "Choose where to save received files" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择接收文件的保存位置"
           }
         }
       }
@@ -2188,6 +2301,26 @@
         }
       }
     },
+    "Couldn't save the download folder." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法保存下载文件夹设置。"
+          }
+        }
+      }
+    },
+    "Couldn't save the log." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法保存日志。"
+          }
+        }
+      }
+    },
     "Couldn't save the rule." : {
       "localizations" : {
         "zh-Hans" : {
@@ -2228,12 +2361,32 @@
         }
       }
     },
+    "Couldn't send: folders can't be sent. Zip it first." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法发送文件夹。请先将其压缩为 ZIP 文件。"
+          }
+        }
+      }
+    },
     "Couldn't send: the clipboard is empty" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法发送：剪贴板为空"
+          }
+        }
+      }
+    },
+    "Couldn't start NtfyBar." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法启动 NtfyBar。"
           }
         }
       }
@@ -2280,6 +2433,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "按优先级自定义"
+          }
+        }
+      }
+    },
+    "Custom per priority…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按优先级自定义…"
           }
         }
       }
@@ -2400,6 +2563,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "详细信息"
+          }
+        }
+      }
+    },
+    "Device tag" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设备标记"
           }
         }
       }
@@ -2596,12 +2769,12 @@
         }
       }
     },
-    "Download attachments to ~/Downloads/NtfyBar" : {
+    "Download attachments" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "将附件下载到 ~/Downloads/NtfyBar"
+            "value" : "下载附件"
           }
         }
       }
@@ -2868,6 +3041,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "文件"
+          }
+        }
+      }
+    },
+    "Files that arrive together now show one notification, with Open folder. A downloaded picture appears in its popup. Settings › General › Received files chooses the folder, and the bell's menu opens it." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同时到达的多个文件现在只显示一条通知，其中有“打开文件夹”按钮。下载的图片会显示在弹窗中。可在“设置 › 通用 › 接收的文件”中选择文件夹，也可从铃铛图标的菜单打开它。"
+          }
+        }
+      }
+    },
+    "Finder's menu for two files, with Send with NtfyBar chosen." : {
+      "comment" : "Guide page, picture",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "访达中两个文件的快捷菜单，已选中“使用 NtfyBar 发送”。"
           }
         }
       }
@@ -3440,6 +3637,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无效的 URL"
+          }
+        }
+      }
+    },
+    "Invalid send request." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发送请求无效。"
           }
         }
       }
@@ -4070,6 +4277,16 @@
         }
       }
     },
+    "More than one topic has that name. Choose one in Publish." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有多个主题使用该名称。请在“发布”中选择一个。"
+          }
+        }
+      }
+    },
     "More: Pause Notifications, Settings, Quit" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4120,6 +4337,16 @@
         }
       }
     },
+    "Mute" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "静音"
+          }
+        }
+      }
+    },
     "Mute This Topic" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4130,12 +4357,32 @@
         }
       }
     },
+    "Mute for a while" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂时静音"
+          }
+        }
+      }
+    },
     "Muted" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "已静音"
+          }
+        }
+      }
+    },
+    "Muted %@." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已静音%@。"
           }
         }
       }
@@ -4284,6 +4531,16 @@
         }
       }
     },
+    "No answer from the server. Check the address and your connection." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器没有响应。请检查地址和网络连接。"
+          }
+        }
+      }
+    },
     "No code found" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4314,6 +4571,26 @@
         }
       }
     },
+    "No files to send." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有可发送的文件。"
+          }
+        }
+      }
+    },
+    "No log entries could be read." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取任何日志记录。"
+          }
+        }
+      }
+    },
     "No matches" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4340,6 +4617,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@”暂无消息"
+          }
+        }
+      }
+    },
+    "No notifications from this topic for a while" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂时不显示此主题的通知"
+          }
+        }
+      }
+    },
+    "No notifications from this topic. Its messages still come in." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "静音后仍会接收此主题的消息，但不会显示通知。"
           }
         }
       }
@@ -4380,6 +4677,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未设置登录信息"
+          }
+        }
+      }
+    },
+    "No topic is on. Add one or turn one on in Settings." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有启用的主题。请在“设置”中添加或启用一个主题。"
+          }
+        }
+      }
+    },
+    "No topic with that name is on. Choose one in Publish." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已启用的主题中没有与该名称匹配的主题。请在“发布”中选择一个。"
           }
         }
       }
@@ -4534,6 +4851,16 @@
         }
       }
     },
+    "Nothing was sent" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未发送任何内容"
+          }
+        }
+      }
+    },
     "Notification" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4590,6 +4917,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已送达通知"
+          }
+        }
+      }
+    },
+    "Notifications from this topic again" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复显示此主题的通知"
           }
         }
       }
@@ -4670,6 +5007,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NtfyBar 无法打开数据文件夹"
+          }
+        }
+      }
+    },
+    "NtfyBar can't receive" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NtfyBar 无法接收消息"
           }
         }
       }
@@ -4758,6 +5105,16 @@
         }
       }
     },
+    "NtfyBar stopped answering. Check whether the files went out before you send them again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NtfyBar 已停止响应。请先确认文件是否已发送，再决定是否重新发送。"
+          }
+        }
+      }
+    },
     "NtfyBar stops listening to it and deletes its message history." : {
       "localizations" : {
         "zh-Hans" : {
@@ -4774,6 +5131,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NtfyBar 弹窗"
+          }
+        }
+      }
+    },
+    "NtfyBar's send port did not respond." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NtfyBar 的发送端口没有响应。"
           }
         }
       }
@@ -4874,12 +5241,44 @@
         }
       }
     },
+    "One notification for several files" : {
+      "comment" : "Guide page, title",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "多个文件，一条通知"
+          }
+        }
+      }
+    },
     "One plan, and one for important messages" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "通用设置及单独的重要消息设置"
+          }
+        }
+      }
+    },
+    "One word that marks what comes from this Mac. Give every device its own." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用一个词标记从这台 Mac 发出的消息。请为每台设备设置不同的标记。"
+          }
+        }
+      }
+    },
+    "One word, no commas. Not saved yet." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设备标记不能为空，也不能包含空格或逗号。尚未保存。"
           }
         }
       }
@@ -4904,12 +5303,32 @@
         }
       }
     },
+    "Open Downloads" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开下载文件夹"
+          }
+        }
+      }
+    },
     "Open History" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开历史记录"
+          }
+        }
+      }
+    },
+    "Open Keyboard Settings…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开键盘设置…"
           }
         }
       }
@@ -5170,6 +5589,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在浏览器中打开网页链接（仅限 HTTP 和 HTTPS）。链接可能会把消息正文传到目标网站。"
+          }
+        }
+      }
+    },
+    "Opened Publish." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已打开“发布”窗口。"
           }
         }
       }
@@ -5818,6 +6247,16 @@
         }
       }
     },
+    "Received files" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接收的文件"
+          }
+        }
+      }
+    },
     "Recent" : {
       "localizations" : {
         "zh-Hans" : {
@@ -6190,6 +6629,28 @@
         }
       }
     },
+    "Right-click files and choose Services › Send with NtfyBar. It opens Publish and sends nothing by itself. Turn it on or off in System Settings › Keyboard › Keyboard Shortcuts… › Services › Files and Folders." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右键点按文件，选择“服务 › 使用 NtfyBar 发送”。这只会打开“发布”窗口，不会自动发送。可在“系统设置 › 键盘 › 键盘快捷键… › 服务 › 文件和文件夹”中启用或停用。"
+          }
+        }
+      }
+    },
+    "Right-click files in Finder and choose Send with NtfyBar, under Services. Publish opens with them filled in, and nothing goes out before you click Send. Settings › General › Sending says where to switch it on or off." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在访达中右键点按文件，选择“服务 › 使用 NtfyBar 发送”。所选文件会自动添加到“发布”窗口。只有点按“发送”后才会发送。如何启用或停用此服务，请参阅“设置 › 通用 › 发送”。"
+          }
+        }
+      }
+    },
     "Rule name" : {
       "localizations" : {
         "zh-Hans" : {
@@ -6248,6 +6709,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "适用的规则"
+          }
+        }
+      }
+    },
+    "Run --send from the NtfyBar app bundle." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请使用 NtfyBar App 包内的程序运行 --send。"
           }
         }
       }
@@ -6332,6 +6803,16 @@
         }
       }
     },
+    "Save them to" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存到"
+          }
+        }
+      }
+    },
     "Save this rule (↩)" : {
       "localizations" : {
         "zh-Hans" : {
@@ -6392,12 +6873,14 @@
         }
       }
     },
-    "Search titles and messages" : {
+    "Search also finds the topic's label and the file name." : {
+      "comment" : "Guide page, changed",
+      "extractionState" : "manual",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "搜索标题和消息"
+            "value" : "现在也可以搜索主题的显示名称和文件名。"
           }
         }
       }
@@ -6522,6 +7005,28 @@
         }
       }
     },
+    "Send files from Finder" : {
+      "comment" : "Guide page, title",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从访达发送文件"
+          }
+        }
+      }
+    },
+    "Send from Finder" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从访达发送"
+          }
+        }
+      }
+    },
     "Send messages to your topics, now or scheduled — at most 10 a minute, capped by quiet hours." : {
       "localizations" : {
         "zh-Hans" : {
@@ -6538,6 +7043,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "发送到主题（⌘↩）"
+          }
+        }
+      }
+    },
+    "Send with NtfyBar" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 NtfyBar 发送"
+          }
+        }
+      }
+    },
+    "Sender name" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发送者名称"
           }
         }
       }
@@ -6624,6 +7149,22 @@
         }
       }
     },
+    "Sent · %@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Sent · %1$@ · %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已发送 · %1$@ · %2$@"
+          }
+        }
+      }
+    },
     "Sent. Issue %@ is open on GitHub." : {
       "localizations" : {
         "zh-Hans" : {
@@ -6660,6 +7201,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "服务器"
+          }
+        }
+      }
+    },
+    "Services" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务"
+          }
+        }
+      }
+    },
+    "Set a plan for each priority" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为每种优先级单独设置提醒方式"
           }
         }
       }
@@ -6950,6 +7511,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "再次显示弹窗"
+          }
+        }
+      }
+    },
+    "Show Log" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示日志"
           }
         }
       }
@@ -7450,6 +8021,16 @@
         }
       }
     },
+    "Test Connection" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "测试连接"
+          }
+        }
+      }
+    },
     "Text" : {
       "localizations" : {
         "zh-Hans" : {
@@ -7476,6 +8057,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "谢谢。议题 #%lld 已创建。"
+          }
+        }
+      }
+    },
+    "That is not a server address. Example: https://ntfy.example" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这不是有效的服务器地址。示例：https://ntfy.example"
           }
         }
       }
@@ -7516,26 +8107,14 @@
         }
       }
     },
-    "The bell's panel shows the newest messages too." : {
-      "comment" : "Guide page, changed",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "铃铛图标的面板也会显示最新消息。"
-          }
-        }
-      }
-    },
-    "The bell's panel shows the newest messages, and its History button opens the window with all of them. Pick a topic or search titles and messages, and double-click a message to see its popup again." : {
+    "The bell's panel shows the newest messages, and its History button opens the window with all of them. Pick a topic or search titles, messages, topics and file names, and double-click a message to see its popup again." : {
       "comment" : "Guide page, text",
       "extractionState" : "manual",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "点按铃铛图标可打开面板查看最新消息，再点按“历史记录”可查看全部消息。你可以按主题筛选，或搜索标题和消息；连按消息可再次显示弹窗。"
+            "value" : "铃铛图标的面板会显示最新消息，点按“历史记录”可查看全部消息。你可以按主题筛选，也可以搜索消息标题、正文、主题的显示名称和文件名。连按消息可再次显示弹窗。"
           }
         }
       }
@@ -7666,6 +8245,16 @@
         }
       }
     },
+    "The last one is on the clipboard." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最后一个文件已拷贝到剪贴板。"
+          }
+        }
+      }
+    },
     "The message body is a JSON object or array." : {
       "localizations" : {
         "zh-Hans" : {
@@ -7726,12 +8315,102 @@
         }
       }
     },
+    "The send request is too large." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发送请求过大。"
+          }
+        }
+      }
+    },
+    "The send request was not found." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "找不到该发送请求。"
+          }
+        }
+      }
+    },
+    "The send result is too large." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发送结果过大。"
+          }
+        }
+      }
+    },
     "The sender sets the priority (ntfy header Priority: 1–5). For important messages these rows replace the ones above." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "优先级由发送方通过 ntfy 的 Priority 标头设定（1–5）。重要消息使用这里的设置。"
+          }
+        }
+      }
+    },
+    "The server answered and accepted the sign-in." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器已响应，并接受了登录信息。"
+          }
+        }
+      }
+    },
+    "The server answered with an error (HTTP %lld). Is it an ntfy server?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器返回错误（HTTP %lld）。这是 ntfy 服务器吗？"
+          }
+        }
+      }
+    },
+    "The server refused the sign-in. Check Settings." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器拒绝了登录信息。请检查“设置 › 服务器”。"
+          }
+        }
+      }
+    },
+    "The server refused the sign-in. Check the username and password, or the token." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器拒绝了登录信息。请检查用户名和密码，或访问令牌。"
+          }
+        }
+      }
+    },
+    "The server sends us to another address. Enter that one, for example https instead of http." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器重定向到另一个地址。请输入该地址，例如将 http 改为 https。"
+          }
+        }
+      }
+    },
+    "The title over what this Mac sends." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从这台 Mac 发送消息时，默认使用此名称作为标题。"
           }
         }
       }
@@ -7782,6 +8461,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "将在浏览器中打开已填好的 GitHub 议题表单。请勿填写姓名或其他隐私信息。"
+          }
+        }
+      }
+    },
+    "This sign-in may not read the topic. Check the topic name, or ask whoever runs the server." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用当前登录信息无法读取此主题。请检查主题名或联系服务器管理员。"
           }
         }
       }
@@ -7952,6 +8641,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "标题模板"
+          }
+        }
+      }
+    },
+    "To %@, the folder in General." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存到 %@，即“通用”中设置的文件夹。"
           }
         }
       }
@@ -8190,6 +8889,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "卸载？"
+          }
+        }
+      }
+    },
+    "Unknown start option." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未知的启动选项。"
           }
         }
       }
@@ -8530,6 +9239,16 @@
         }
       }
     },
+    "What NtfyBar did since it started. Read it before you share it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NtfyBar 本次启动以来的运行记录。分享前请先查看内容"
+          }
+        }
+      }
+    },
     "What are you trying to do, and what would you like the app to do?" : {
       "localizations" : {
         "zh-Hans" : {
@@ -8682,6 +9401,26 @@
         }
       }
     },
+    "attachment expired on the server" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "附件在服务器上已过期"
+          }
+        }
+      }
+    },
+    "attachment too large, not downloaded" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "附件过大，未下载"
+          }
+        }
+      }
+    },
     "by %@" : {
       "localizations" : {
         "zh-Hans" : {
@@ -8752,12 +9491,32 @@
         }
       }
     },
+    "download failed" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下载失败"
+          }
+        }
+      }
+    },
     "download failed: %@" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "下载失败：%@"
+          }
+        }
+      }
+    },
+    "download not allowed (HTTP %lld)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不允许下载（HTTP %lld）"
           }
         }
       }
@@ -9258,6 +10017,16 @@
         }
       }
     },
+    "none" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无"
+          }
+        }
+      }
+    },
     "not a marketplace index" : {
       "localizations" : {
         "zh-Hans" : {
@@ -9482,6 +10251,24 @@
         }
       }
     },
+    "sending.group" : {
+      "comment" : "Settings group: how messages are sent",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Sending"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发送"
+          }
+        }
+      }
+    },
     "sent %lld of %lld, then %@" : {
       "localizations" : {
         "en" : {
@@ -9494,6 +10281,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已发送 %2$lld 条中的 %1$lld 条，随后失败：%3$@"
+          }
+        }
+      }
+    },
+    "sent from here" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从这台 Mac 发送"
           }
         }
       }
@@ -9906,6 +10703,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "· %lld 条消息"
+          }
+        }
+      }
+    },
+    "· sent from here" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "· 从这台 Mac 发送"
           }
         }
       }

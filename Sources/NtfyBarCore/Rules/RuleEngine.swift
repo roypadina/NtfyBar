@@ -35,7 +35,7 @@ public struct RuleEngine {
                     outcome.effects += out.effects
                     if rule.skipTopicDefaults || out.suppressDefaults { outcome.skipTopicDefaults = true }
                 } catch {
-                    Log.dispatch.error("rule \"\(rule.name, privacy: .public)\" action \(step.providerId, privacy: .public): \(String(describing: error), privacy: .public)")
+                    Log.dispatch.error("rule \"\(rule.name, privacy: .private)\" action \(step.providerId, privacy: .public): \(String(describing: error), privacy: .private)")
                 }
             }
         }
@@ -48,7 +48,7 @@ public struct RuleEngine {
             do {
                 return try registry.evaluate(step.providerId, ctx, step.params)
             } catch {
-                Log.dispatch.error("rule \"\(rule.name, privacy: .public)\" condition \(step.providerId, privacy: .public): \(String(describing: error), privacy: .public)")
+                Log.dispatch.error("rule \"\(rule.name, privacy: .private)\" condition \(step.providerId, privacy: .public): \(String(describing: error), privacy: .private)")
                 return false
             }
         }

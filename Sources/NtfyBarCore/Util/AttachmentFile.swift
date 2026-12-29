@@ -1,7 +1,8 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// Attachment download rules. Message content is attacker-controlled: only http(s) URLs, the
-/// server's credentials go to that server only, and nothing is written outside `~/Downloads/NtfyBar`.
+/// server's credentials go to that server only, and files stay inside the selected folder.
 public enum AttachmentFile {
     /// Auto-download skips anything bigger; the popup buttons still work.
     public static let maxAutoBytes: Int64 = 100 * 1024 * 1024
@@ -85,6 +86,34 @@ public enum AttachmentFile {
         public init(errorDescription: String?) { self.errorDescription = errorDescription }
     }
 
+    public enum DownloadError: Error, LocalizedError, Equatable {
+        case http(Int), tooLarge
+
+        public var errorDescription: String? {
+            switch self {
+            case let .http(code): "attachment download failed: HTTP \(code)"
+            case .tooLarge: "attachment over 100 MB"
+            }
+        }
+    }
+
+    static let rasterTypes: Set<UTType> = [.png, .jpeg, .gif, .bmp, .tiff, .heic]
+    private static let quarantineKey = "com.apple.quarantine"
+
+    static func quarantine(_ file: URL) {
+        let value = "0081;\(String(Int(Date().timeIntervalSince1970), radix: 16));NtfyBar;"
+        _ = value.withCString { setxattr(file.path, quarantineKey, $0, strlen($0), 0, XATTR_NOFOLLOW) }
+    }
+
+    public static func canOpen(_ file: URL) -> Bool {
+        guard file.isFileURL, (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+              getxattr(file.path, quarantineKey, nil, 0, 0, XATTR_NOFOLLOW) > 0,
+              !FileManager.default.isExecutableFile(atPath: file.path),
+              let type = UTType(filenameExtension: file.pathExtension), !type.isDynamic, !type.conforms(to: .script) else { return false }
+        return rasterTypes.contains(type) || type == .plainText || type == .utf8PlainText
+            || type == .pdf || type.conforms(to: .audio) || type.conforms(to: .movie)
+    }
+
     /// Drops credentials when a redirect leaves the origin they were meant for.
     private final class RedirectGuard: NSObject, URLSessionTaskDelegate {
         func urlSession(_ s: URLSession, task: URLSessionTask, willPerformHTTPRedirection r: HTTPURLResponse,
@@ -122,16 +151,22 @@ public enum AttachmentFile {
         let (tmp, response) = try await session.download(for: req, delegate: RedirectGuard())
         defer { try? FileManager.default.removeItem(at: tmp) }
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw Failure(errorDescription: "attachment download failed: HTTP \(http.statusCode)")
+            throw DownloadError.http(http.statusCode)
         }
         let fm = FileManager.default
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        let name = uniqueName(sanitizedName(a.name, fallbackURL: url)) { fm.fileExists(atPath: dir.appendingPathComponent($0).path) }
-        let dest = dir.appendingPathComponent(name)
-        guard dest.deletingLastPathComponent().standardizedFileURL == dir.standardizedFileURL else {
-            throw Failure(errorDescription: "refused to write outside the download folder")
+        return try placing.withLock {
+            let name = uniqueName(sanitizedName(a.name, fallbackURL: url)) { fm.fileExists(atPath: dir.appendingPathComponent($0).path) }
+            let dest = dir.appendingPathComponent(name)
+            guard dest.deletingLastPathComponent().standardizedFileURL == dir.standardizedFileURL else {
+                throw Failure(errorDescription: "refused to write outside the download folder")
+            }
+            try fm.moveItem(at: tmp, to: dest)
+            quarantine(dest)
+            return dest
         }
-        try fm.moveItem(at: tmp, to: dest)
-        return dest
     }
+
+    /// One at a time from the free name to the finished file: files that arrive together often have the same name.
+    private static let placing = NSLock()
 }

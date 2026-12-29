@@ -70,6 +70,7 @@ enum UsageSettings {
             "retentionCustom": String(c.topics.contains { $0.retention != Retention() }),
             "quietHoursTimes": c.quietHours.start == "20:00" && c.quietHours.end == "09:00" ? "default" : "custom",
             "publishCustom": String(c.publish.deviceTag != "ntfybar-mac" || c.publish.title != PublishSettings.computerName),
+            "downloadFolderCustom": String(c.downloadDir != nil),
             "pluginsOff": UsageData.bucket(c.plugins.disabledIds.count),
             "pluginMarkets": String(c.plugins.marketplaces != [PluginSettings.officialMarketplace]),
             "pluginFolders": UsageData.bucket(c.plugins.localFolders.count),
