@@ -165,7 +165,6 @@ final class AppModel {
         var drafts = Drafts()
         drafts.publish = publishDraft.stored
         settingsEdits.saveDrafts(into: &drafts, config: engine.config, rules: engine.rules.rules)
-        if let report = FeedbackWindow.unsentDraft { drafts.report = .init(title: report.title, details: report.details) }
         try? engine.store.saveDrafts(drafts)
     }
 
@@ -174,7 +173,10 @@ final class AppModel {
         guard let drafts = engine.store.takeDrafts() else { return }
         if let publish = drafts.publish { publishDraft.restore(publish) }
         settingsEdits.restoreDrafts(drafts, config: engine.config, rules: engine.rules.rules)
-        FeedbackFormModel.draft = drafts.report.map { ($0.title, $0.details) }
+        // Left by 1.16.3, which didn't store the choices: without one, nothing more than the text is sent.
+        if let old = drafts.report, FeedbackDraft.stored == nil {
+            FeedbackDraft.stored = .init(title: old.title, details: old.details, includeDiagnostics: false, includeLog: false)
+        }
     }
 
     // MARK: publish

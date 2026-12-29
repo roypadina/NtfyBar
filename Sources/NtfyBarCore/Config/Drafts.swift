@@ -14,6 +14,7 @@ public struct Drafts: Codable {
         }
     }
 
+    /// Only read, once: 1.16.3 left an unsent report here. Now the form keeps it (`FeedbackDraft`).
     public struct Report: Codable {
         public var title: String
         public var details: String

@@ -164,34 +164,54 @@ struct DraftPersistenceTests {
         #expect(!FileManager.default.fileExists(atPath: draftsURL(store).path))
     }
 
-    @Test func restoresAnUnsentReportAndDropsASentReport() throws {
-        let store = makeStore()
+    @Test func anUnsentReportComesBackWithItsChoicesUntilItIsSentOrCleared() throws {
+        let store = makeStore(), suite = "FeedbackDraftTests"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        FeedbackDraft.defaults = defaults
         defer {
-            FeedbackFormModel.draft = nil
+            FeedbackDraft.defaults = .standard
+            defaults.removePersistentDomain(forName: suite)
             try? FileManager.default.removeItem(at: store.directory)
         }
         let app = FeedbackApp(name: "Example", slug: "example", repo: "")
-        let form = FeedbackFormModel(app: app, kind: .bug)
-        form.title = "Example title"
-        form.details = "Example details"
-        #expect(form.unsentDraft?.title == form.title)
-        FeedbackFormModel.keepDraft(form)
-        try makeModel(store).saveDrafts()
-        #expect(FileManager.default.fileExists(atPath: draftsURL(store).path))
-        FeedbackFormModel.draft = nil
-        let reopened = try makeModel(store)
-        reopened.restoreDrafts()
-        let restored = FeedbackFormModel(app: app, kind: .bug)
-        #expect(restored.title == form.title)
-        #expect(restored.details == form.details)
-        #expect(!FileManager.default.fileExists(atPath: draftsURL(store).path))
+        func openedForm() -> FeedbackFormModel {  // what the window does; nothing but the preferences links two of them
+            let form = FeedbackFormModel(app: app, kind: .bug)
+            form.keepDraft()
+            return form
+        }
+        let typed = openedForm()
+        typed.title = "Example title"
+        typed.details = "Example details"
+        typed.includeDiagnostics = false
+        typed.includeLog = true
+        let back = openedForm()  // no quit in between: a crash loses nothing either
+        #expect([back.title, back.details] == ["Example title", "Example details"])
+        #expect([back.includeDiagnostics, back.includeLog] == [false, true])
+        FeedbackFormModel(app: app, kind: .bug).title = "Picture"
+        #expect(FeedbackDraft.stored?.title == "Example title", "a form without the window leaves the draft alone")
 
-        reopened.saveDrafts()
-        restored.phase = .sent(1, URL(string: "https://report.example")!)
-        #expect(restored.unsentDraft == nil)
-        FeedbackFormModel.keepDraft(restored)
-        reopened.saveDrafts()
+        back.title = "Newer"
+        typed.dropSentDraft()
+        #expect(FeedbackDraft.stored?.title == "Newer", "the older report was sent: the newer text stays")
+        back.dropSentDraft()
+        #expect(FeedbackDraft.stored == nil)
+        back.title = "Again"
+        back.title = ""
+        back.details = ""
+        #expect(FeedbackDraft.stored == nil, "cleared by the user")
+
+        // 1.16.3 left the text in drafts.json, without the choices.
+        try store.ensureDirectory()
+        try Data(#"{"report":{"title":"Old title","details":"Old details"}}"#.utf8).write(to: draftsURL(store))
+        let model = try makeModel(store)
+        model.restoreDrafts()
+        let old = openedForm()
+        #expect([old.title, old.details] == ["Old title", "Old details"])
+        #expect([old.includeDiagnostics, old.includeLog] == [false, false], "a choice nobody stored sends nothing extra")
+        model.saveDrafts()
         #expect(!FileManager.default.fileExists(atPath: draftsURL(store).path))
+        #expect(openedForm().title == "Old title")
     }
 
     @Test func quitBeforeTheDraftsWereReadKeepsThem() throws {
