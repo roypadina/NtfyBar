@@ -168,6 +168,11 @@ enum FeedbackWindow {
     private static var model: FeedbackFormModel?
     static var app = FeedbackApp(name: "App", slug: "app", repo: "")
 
+    static var unsentDraft: (title: String, details: String)? {
+        if let model { return model.unsentDraft }
+        return FeedbackFormModel.draft
+    }
+
     static func show(_ kind: FeedbackKind) {
         if let window, let model {
             guard model.phase.isDone else {
@@ -216,7 +221,10 @@ final class FeedbackFormModel {
     var phase = Phase.editing
     var close: () -> Void = {}
     private let opened: Date
-    private static var draft: (title: String, details: String)?
+    static var draft: (title: String, details: String)?
+    var unsentDraft: (title: String, details: String)? {
+        phase.isDone || (title.isEmpty && details.isEmpty) ? nil : (title, details)
+    }
 
     init(app: FeedbackApp, kind: FeedbackKind) {
         self.app = app
@@ -226,7 +234,7 @@ final class FeedbackFormModel {
     }
 
     static func keepDraft(_ model: FeedbackFormModel) {
-        if model.phase.isDone { draft = nil } else { draft = (model.title, model.details) }
+        draft = model.unsentDraft
     }
 
     var hasRelay: Bool { !app.endpoint.isEmpty }

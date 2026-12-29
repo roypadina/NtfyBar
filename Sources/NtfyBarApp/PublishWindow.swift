@@ -8,7 +8,7 @@ import SwiftUI
 
     static func show(model: AppModel) {
         if window == nil {
-            let w = NSWindow(contentViewController: NSHostingController(rootView: PublishView(model: model, engine: model.engine)))
+            let w = NSWindow(contentViewController: NSHostingController(rootView: PublishView(model: model, engine: model.engine, draft: model.publishDraft)))
             w.title = "Publish"
             w.styleMask = [.titled, .closable, .resizable, .miniaturizable]
             w.isReleasedWhenClosed = false
@@ -20,60 +20,134 @@ import SwiftUI
     }
 }
 
+@MainActor @Observable
+final class PublishDraft {
+    struct Attachment: Identifiable {
+        let id = UUID()
+        let url: URL
+    }
+
+    struct Batch {
+        let text: String
+        let files: [Attachment]
+        var items: [Outgoing] { (text.isEmpty ? [] : [.text(text)]) + files.map { .file($0.url) } }
+    }
+
+    var topicId: UUID?
+    var title: String
+    var tags = ""
+    var priority = 3
+    var message: String
+    var files: [Attachment]
+    var status = ""
+    var failed = false
+    var sending = false
+
+    init(title: String, message: String = "", files: [URL] = []) {
+        self.title = title
+        self.message = message
+        self.files = files.map { Attachment(url: $0) }
+    }
+
+    var text: String { message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : message }
+    var batch: Batch { Batch(text: text, files: files) }
+
+    var stored: Drafts.Publish? {
+        guard !message.isEmpty || !files.isEmpty else { return nil }
+        return .init(message: message, files: files.map { $0.url.path }, title: title, tags: tags, priority: priority, topicId: topicId)
+    }
+
+    func restore(_ saved: Drafts.Publish) {
+        (topicId, title, tags, priority, message) = (saved.topicId, saved.title, saved.tags, saved.priority, saved.message)
+        files = saved.files.map { Attachment(url: URL(fileURLWithPath: $0)) }
+    }
+
+    func addFiles(_ urls: [URL]) -> Bool {
+        let count = files.count
+        for url in urls where url.isFileURL && !files.contains(where: { $0.url == url }) {
+            files.append(Attachment(url: url))
+        }
+        return files.count > count
+    }
+
+    func send(using model: AppModel) {
+        let batch = batch
+        guard !sending, let topicId, !batch.items.isEmpty else { return }
+        let (title, tags, priority) = (title, tags.split(separator: ",").map(String.init), priority)
+        sending = true
+        failed = false
+        status = "Sending…"
+        model.engine.performPending {
+            let result = await model.send(batch.items, topicId: topicId, title: title, tags: tags, priority: priority)
+            self.finish(batch, result: result)
+        }
+    }
+
+    func finish(_ batch: Batch, result: (ok: Bool, text: String, sent: Int)) {
+        sending = false
+        failed = !result.ok
+        status = result.text
+        guard result.sent > 0 else { return }
+        let sentText = !batch.text.isEmpty
+        // Continued on a new line: only the sent beginning goes. "hi" changed to "history" is a new text and stays.
+        if sentText, message.hasPrefix(batch.text) {
+            let rest = message.dropFirst(batch.text.count)
+            if rest.first?.isWhitespace != false { message = String(rest.drop(while: \.isNewline)) }
+        }
+        let sentFiles = Set(batch.files.prefix(result.sent - (sentText ? 1 : 0)).map(\.id))
+        files.removeAll { sentFiles.contains($0.id) }
+    }
+}
+
 /// Compose one send to one topic: the message goes first, then each file as its own message.
 struct PublishView: View {
     let model: AppModel
     let engine: Engine
-    @State private var topicId: UUID?
-    @State private var title: String
-    @State private var tags = ""
-    @State private var priority = 3
-    @State private var message: String
-    @State private var files: [URL]
-    @State private var status = ""
-    @State private var failed = false
-    @State private var sending = false
+    @State private var draft: PublishDraft
 
     init(model: AppModel, engine: Engine, message: String = "", files: [URL] = []) {
+        self.init(model: model, engine: engine, draft: PublishDraft(title: engine.config.publish.title, message: message, files: files))
+    }
+
+    init(model: AppModel, engine: Engine, draft: PublishDraft) {
         self.model = model
         self.engine = engine
-        _title = State(initialValue: engine.config.publish.title)
-        _message = State(initialValue: message)
-        _files = State(initialValue: files)
+        _draft = State(initialValue: draft)
     }
 
     private var topics: [TopicConfig] { engine.config.topics.filter(\.enabled) }
-    private var text: String { message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : message }
 
     var body: some View {
+        @Bindable var draft = draft
         Form {
             Section {
-                Picker("Topic", selection: $topicId) {
+                Picker("Topic", selection: $draft.topicId) {
                     if topics.isEmpty { Text("No topics — add one in Settings").tag(UUID?.none) }
                     ForEach(topics) { t in Text(t.displayLabel).tag(Optional(t.id)) }
                 }
-                TextField("Title", text: $title)
-                TextField("Tags", text: $tags, prompt: example("extra, comma-separated")).multilineTextAlignment(.trailing)
-                Picker("Priority", selection: $priority) {
+                TextField("Title", text: $draft.title)
+                TextField("Tags", text: $draft.tags, prompt: example("extra, comma-separated")).multilineTextAlignment(.trailing)
+                Picker("Priority", selection: $draft.priority) {
                     ForEach(1...5, id: \.self) { p in Text("\(p) · \(PopupContent.priorityInfo(p).word)").tag(p) }
                 }
             }
             Section("Message") {
-                TextEditor(text: $message)
+                TextEditor(text: $draft.message)
                     .font(.body).scrollContentBackground(.hidden)
                     .frame(minHeight: 110)
                     .accessibilityLabel("Message")
             }
             Section {
-                if files.isEmpty {
+                if draft.files.isEmpty {
                     Text("Drop files here, or Add…").foregroundStyle(Theme.look.secondaryInk)
                 }
-                ForEach(files, id: \.self) { url in
+                ForEach(draft.files) { file in
+                    let url = file.url
                     HStack {
                         Image(systemName: "doc")
                         Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
                         Spacer()
-                        Button { files.removeAll { $0 == url } } label: { Image(systemName: "xmark") }
+                        Button { draft.files.removeAll { $0.id == file.id } } label: { Image(systemName: "xmark") }
                             .buttonStyle(.borderless)
                             .accessibilityLabel("Remove \(url.lastPathComponent)")
                     }
@@ -89,12 +163,12 @@ struct PublishView: View {
         .formStyle(.grouped)
         .safeAreaInset(edge: .bottom) {
             HStack {
-                Text(status).foregroundStyle(failed ? Theme.look.tone(.fix).ink : Theme.look.secondaryInk).lineLimit(2)
+                Text(draft.status).foregroundStyle(draft.failed ? Theme.look.tone(.fix).ink : Theme.look.secondaryInk).lineLimit(2)
                 Spacer()
-                Button("Send", action: send)
+                Button("Send") { draft.send(using: model) }
                     .keyboardShortcut(.return, modifiers: .command)
                     .pdButton(.filled, tip: "Send to the topic (⌘↩)")
-                    .disabled(sending || topicId == nil || (text.isEmpty && files.isEmpty))
+                    .disabled(draft.sending || draft.topicId == nil || (draft.text.isEmpty && draft.files.isEmpty))
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 14)
@@ -103,13 +177,11 @@ struct PublishView: View {
         .frame(minWidth: 440, minHeight: 500)
         // shortcut: a file dropped onto the Message box lands in its NSTextView as a path; drop on the rest of the window. Upgrade with an AppKit text view if that bites.
         .dropDestination(for: URL.self) { urls, _ in
-            let new = urls.filter { $0.isFileURL && !files.contains($0) }
-            files += new
-            return !new.isEmpty
+            draft.addFiles(urls)
         }
         .onAppear {
-            if topicId == nil || !topics.contains(where: { $0.id == topicId }) {
-                topicId = model.lastPublishTopic?.id ?? topics.first?.id
+            if !topics.contains(where: { $0.id == draft.topicId }) {
+                draft.topicId = model.lastPublishTopic?.id ?? topics.first?.id
             }
         }
     }
@@ -121,26 +193,7 @@ struct PublishView: View {
         panel.canChooseDirectories = false
         panel.begin { response in
             guard response == .OK else { return }
-            files += panel.urls.filter { !files.contains($0) }
-        }
-    }
-
-    private func send() {
-        guard let topicId else { return }
-        let items = (text.isEmpty ? [] : [Outgoing.text(text)]) + files.map(Outgoing.file)
-        let extraTags = tags.split(separator: ",").map(String.init)
-        sending = true
-        failed = false
-        status = "Sending…"
-        Task {
-            let result = await model.send(items, topicId: topicId, title: title, tags: extraTags, priority: priority)
-            sending = false
-            failed = !result.ok
-            status = result.text
-            if result.ok {
-                message = ""
-                files = []
-            }
+            _ = draft.addFiles(panel.urls)
         }
     }
 }

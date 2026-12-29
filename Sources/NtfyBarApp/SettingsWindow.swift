@@ -38,17 +38,18 @@ enum SettingsPane: String, CaseIterable {
 enum SettingsWindow {
     static let size = NSSize(width: 940, height: 680)
     private static var window: NSWindow?
-    private static let edits = SettingsEdits()
 
     static func owns(_ other: Any?) -> Bool { window != nil && other as? NSWindow === window }
 
     static func show(_ pane: SettingsPane? = nil) {
+        let model = AppModel.shared
+        let edits = model.settingsEdits
         if let pane { UserDefaults.standard.set(pane.rawValue, forKey: SettingsRoot.pageKey) }  // an open window follows it
         if window?.isVisible != true {  // a click on an open window is not an open
             UsageData.count("settingsOpened")
             edits.opens += 1
         }
-        let w = window ?? PDSettingsWindow.make(SettingsRoot(model: .shared, edits: edits), width: size.width, height: size.height,
+        let w = window ?? PDSettingsWindow.make(SettingsRoot(model: model, edits: edits), width: size.width, height: size.height,
                                                 resizesWidth: true, autosave: "SettingsWindow")
         window = w
         AccessoryWindows.shared.show(w)
@@ -107,8 +108,51 @@ final class SettingsEdits {
         self[keyPath: selection] = self[keyPath: selection] ?? ids.first { $0 == before[selection] } ?? ids.first
     }
 
+    func saveDrafts(into drafts: inout Drafts) {
+        drafts.topics = snapshot(\.newTopic, \.topicId, topic) { edit, _ in edit.stored }
+        drafts.rules = snapshot(\.newRule, \.ruleId, rule) { edit, _ in Drafts.RuleEdit(base: edit.base, draft: edit.draft) }
+        drafts.servers = snapshot(\.newServer, \.serverId, server) { $0.stored(isNew: $1) }
+    }
+
+    func restoreDrafts(_ drafts: Drafts, config: Config, rules: [Rule]) {
+        restore(drafts.topics, \.newTopic, \.topicId, topic, ids: config.topics.map(\.id)) { TopicEdit($0, isNew: $1) }
+        restore(drafts.rules, \.newRule, \.ruleId, rule, ids: rules.map(\.id)) { saved, _ in
+            guard saved.base.id == saved.draft.id else { return nil }
+            let edit = RuleEdit(saved.base)
+            edit.draft = saved.draft
+            return edit
+        }
+        restore(drafts.servers, \.newServer, \.serverId, server, ids: config.servers.map(\.id)) { saved, isNew in
+            let base = isNew ? ServerConfig(id: saved.id, url: "https://") : config.server(saved.id)
+            return base.map { ServerEdit(saved, base: $0) }
+        }
+    }
+
+    private func snapshot<Edit: KeptEdit, Stored: Codable>(
+        _ new: New<Edit>, _ selection: Selection, _ kept: Kept<Edit>, _ store: (Edit, Bool) -> Stored
+    ) -> Drafts.Selection<Stored>? {
+        let existing = kept.dirtyEdit.map { store($0, false) }
+        let added = self[keyPath: new].flatMap { $0.isClean ? nil : store($0, true) }
+        guard existing != nil || added != nil else { return nil }
+        return .init(existing: existing, new: added, selected: self[keyPath: selection], beforeNew: before[selection])
+    }
+
+    private func restore<Edit: KeptEdit, Stored: Codable>(
+        _ saved: Drafts.Selection<Stored>?, _ new: New<Edit>, _ selection: Selection, _ kept: Kept<Edit>,
+        ids: [UUID], _ make: (Stored, Bool) -> Edit?
+    ) {
+        guard let saved else { return }
+        let existing = saved.existing.flatMap { make($0, false) }
+        if let existing { kept.restore(existing) }
+        let added = saved.new.flatMap { make($0, true) }
+        self[keyPath: new] = added
+        self[keyPath: selection] = saved.selected.flatMap { ids.contains($0) ? $0 : nil }
+            ?? (added == nil ? existing?.base.id : nil)
+        before[selection] = saved.beforeNew
+    }
+
     @MainActor protocol KeptEdit: AnyObject {
-        associatedtype Item: Codable & Equatable
+        associatedtype Item: Codable & Equatable & Identifiable where Item.ID == UUID
         var base: Item { get }
         var isClean: Bool { get }
         func follow(_ item: Item)
@@ -118,6 +162,12 @@ final class SettingsEdits {
     @MainActor final class Kept<Edit: KeptEdit> {
         private var id: UUID?, edit: Edit?
         private var pending: Edit.Item?
+
+        var dirtyEdit: Edit? { edit.flatMap { $0.isClean ? nil : $0 } }
+
+        func restore(_ restored: Edit) {
+            (id, edit, pending) = (restored.base.id, restored, nil)
+        }
 
         func callAsFunction(_ id: UUID, _ make: () -> Edit) -> Edit {
             if self.id == id, let edit {

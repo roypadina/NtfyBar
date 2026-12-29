@@ -12,6 +12,8 @@ final class AppModel {
     let support: SupportPrompt  // the Ko-fi card's timing (SupportPrompt.swift)
     let hotkeys = GlobalHotkeys()
     let undo = UndoOffer()
+    let settingsEdits = SettingsEdits()
+    lazy var publishDraft = PublishDraft(title: engine.config.publish.title)
     private(set) lazy var performer = EffectPerformer(model: self)
     let isTestMode = ProcessInfo.processInfo.environment["NTFYBAR_TEST"] == "1"
     private var started = false
@@ -152,6 +154,21 @@ final class AppModel {
         return PopupRequest(message: m, label: label(for: m.topicId), settings: settings)
     }
 
+    func saveDrafts() {
+        var drafts = Drafts()
+        drafts.publish = publishDraft.stored
+        settingsEdits.saveDrafts(into: &drafts)
+        if let report = FeedbackWindow.unsentDraft { drafts.report = .init(title: report.title, details: report.details) }
+        try? engine.store.saveDrafts(drafts)
+    }
+
+    func restoreDrafts() {
+        guard let drafts = engine.store.takeDrafts() else { return }
+        if let publish = drafts.publish { publishDraft.restore(publish) }
+        settingsEdits.restoreDrafts(drafts, config: engine.config, rules: engine.rules.rules)
+        FeedbackFormModel.draft = drafts.report.map { ($0.title, $0.details) }
+    }
+
     // MARK: publish
 
     /// The topic of the last send, while it exists and is enabled.
@@ -187,14 +204,16 @@ final class AppModel {
 
     /// A user-initiated send, described for a notification or the window's status line:
     /// "Sent to “Clipboard” · 2 files" or "Couldn't send: <reason>".
-    func send(_ items: [Outgoing], topicId: UUID, title: String, tags: [String], priority: Int) async -> (ok: Bool, text: String) {
-        let result: (ok: Bool, text: String)
+    func send(_ items: [Outgoing], topicId: UUID, title: String, tags: [String], priority: Int) async -> (ok: Bool, text: String, sent: Int) {
+        let result: (ok: Bool, text: String, sent: Int)
         do {
-            try await engine.send(items, topicId: topicId, title: title, tags: tags, priority: priority)
+            let sent = try await engine.send(items, topicId: topicId, title: title, tags: tags, priority: priority)
             let files = items.filter { if case .text = $0 { false } else { true } }.count
-            result = (true, "Sent to “\(label(for: topicId))”" + (files == 0 ? "" : " · \(files) file\(files == 1 ? "" : "s")"))
+            result = (true, "Sent to “\(label(for: topicId))”" + (files == 0 ? "" : " · \(files) file\(files == 1 ? "" : "s")"), sent)
+        } catch PublishError.partial(let sent, let total, let cause) {
+            result = (false, "Sent \(sent) of \(total) messages before the send failed (\(cause.reason)).", sent)
         } catch {
-            result = (false, "Couldn't send: " + ((error as? PublishError)?.reason ?? error.localizedDescription))
+            result = (false, "Couldn't send: " + ((error as? PublishError)?.reason ?? error.localizedDescription), 0)
         }
         if result.ok { UsageData.count("published") }
         if isTestMode { print("publish \(result.text)"); fflush(stdout) }
@@ -244,13 +263,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func reply(_ app: NSApplication) {
         guard waitingToTerminate else { return }
         waitingToTerminate = false
+        AppModel.shared.saveDrafts()
         app.reply(toApplicationShouldTerminate: true)
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if waitingToTerminate { return .terminateLater }
-        let engine = AppModel.shared.engine
-        guard engine.beginTermination() else { return .terminateNow }
+        let model = AppModel.shared
+        let engine = model.engine
+        model.saveDrafts()
+        guard engine.beginTermination() else {
+            model.saveDrafts()
+            return .terminateNow
+        }
         waitingToTerminate = true
         // A quit that starts inside a main-queue block keeps every main-actor task waiting; a run loop timer still fires.
         let fallback = Timer(timeInterval: 10, repeats: false) { _ in
@@ -298,6 +323,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
                                                          reason: "Live ntfy subscriptions")
         MainActor.assumeIsolated {
+            AppModel.shared.restoreDrafts()
             AppModel.shared.start()
             StatusItem.shared.install(model: .shared)
             if !AppModel.shared.isTestMode {

@@ -110,6 +110,19 @@ final class TopicEdit: SettingsEdits.KeptEdit {
         (self.isNew, base, draft, mode, commandOn) = (isNew, topic, topic, topic.planShape, topic.command != nil)
     }
 
+    convenience init?(_ saved: Drafts.TopicEdit, isNew: Bool) {
+        guard saved.base.id == saved.draft.id else { return nil }
+        self.init(saved.base, isNew: isNew)
+        draft = saved.draft
+        mode = saved.custom ? .custom : saved.importantPriority.map { .important(minPriority: $0) } ?? .same
+        commandOn = saved.commandOn
+    }
+
+    var stored: Drafts.TopicEdit {
+        let threshold: Int? = if case .important(let priority) = mode { priority } else { nil }
+        return .init(base: base, draft: draft, custom: mode == .custom, importantPriority: threshold, commandOn: commandOn)
+    }
+
     func follow(_ topic: TopicConfig) {
         (base, draft, mode, commandOn) = (topic, topic, topic.planShape, topic.command != nil)
     }

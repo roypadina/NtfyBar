@@ -223,6 +223,7 @@ final class ServerEdit: SettingsEdits.KeptEdit {
     }
 
     private var entered: [String?: Fields] = [:]
+    private var restored = false
 
     private var savedFields: Fields {
         Fields(base.loginFor != nil && draft.origin == base.loginFor ? base.auth : .none)
@@ -237,13 +238,41 @@ final class ServerEdit: SettingsEdits.KeptEdit {
     var pass: String { get { fields.pass } set { fields.pass = newValue } }
     var token: String { get { fields.token } set { fields.token = newValue } }
     var auth: ServerAuth { fields.auth(for: authType) }
-    var needsSignIn: Bool { base.auth != .none && (base.loginFor == nil || draft.origin != base.loginFor) }
+    var needsSignIn: Bool {
+        (base.auth != .none && (base.loginFor == nil || draft.origin != base.loginFor))
+            || (restored && auth != base.auth && ((authType == "basic" && pass.isEmpty) || (authType == "token" && token.isEmpty)))
+    }
     /// The sign-in was not touched and still belongs to the address in the field.
     var keepsLogin: Bool { base.auth != .none && auth == base.auth && draft.origin == base.loginFor }
     var isClean: Bool { draft == base && auth == savedFields.auth(for: Self.kind(base.auth)) }
 
     init(_ server: ServerConfig) {
         (base, draft, authType) = (server, server, Self.kind(server.auth))
+    }
+
+    convenience init(_ saved: Drafts.ServerEdit, base: ServerConfig) {
+        self.init(base)
+        restored = true
+        if let url = saved.url { draft.url = url }
+        if let authType = saved.authType { self.authType = authType }
+        if let user = saved.user, user != self.user {
+            self.user = user
+            pass = ""
+        }
+    }
+
+    func stored(isNew: Bool) -> Drafts.ServerEdit {
+        let address = isNew || draft.url != base.url ? Self.addressForDraft(draft.url) : nil
+        let username = authType == "basic" && (isNew || user != savedFields.user) ? user : nil
+        let type = isNew || draft.origin != base.origin || authType != Self.kind(base.auth) || username != nil ? authType : nil
+        return .init(id: base.id, url: address, authType: type, user: username)
+    }
+
+    private static func addressForDraft(_ url: String) -> String? {
+        guard url.contains("@") || url.contains("?") || url.contains("#") else { return url }
+        guard var parts = URLComponents(string: url), parts.host != nil else { return nil }
+        (parts.user, parts.password, parts.query, parts.fragment) = (nil, nil, nil, nil)
+        return parts.string
     }
 
     private static func kind(_ auth: ServerAuth) -> String {
@@ -257,6 +286,7 @@ final class ServerEdit: SettingsEdits.KeptEdit {
     func follow(_ server: ServerConfig) {
         (base, draft, authType) = (server, server, Self.kind(server.auth))
         entered.removeAll()
+        restored = false
         error = nil
     }
 }
