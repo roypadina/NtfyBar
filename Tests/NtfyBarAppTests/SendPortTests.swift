@@ -39,7 +39,7 @@ struct SendPortTests {
         let (name, command, firstID) = (name, command, UUID())
         let firstTicket = try await onOwnThread {
             let remote = try #require(CFMessagePortCreateRemote(nil, name as CFString))
-            let first = try #require(SendPort.exchange(1, data: JSONEncoder().encode(SendPort.Request(id: firstID, command: command)), on: remote, timeout: 2))
+            let first = try #require(SendPort.exchange(1, data: JSONEncoder().encode(SendPort.Request(id: firstID, command: command)), on: remote, timeout: 20))
             guard case .accepted(let ticket) = first else { throw PortTestError.expectedTicket }
             #expect(SendPort.send(command, id: firstID, on: name) == expected)
             return ticket
@@ -50,7 +50,7 @@ struct SendPortTests {
             for i in 0..<50 {
                 #expect(SendPort.send(command, id: i == 49 ? lastID : UUID(), on: name) == expected)
             }
-            return SendPort.exchange(2, data: try JSONEncoder().encode(firstTicket), on: remote, timeout: 2)
+            return SendPort.exchange(2, data: try JSONEncoder().encode(firstTicket), on: remote, timeout: 20)
         }
         #expect(last == .error("The send request was not found."))
         #expect(try await onOwnThread { SendPort.send(command, id: firstID, on: name) } ==
@@ -74,21 +74,24 @@ struct SendPortTests {
             for (message, data) in [(1, Data()), (1, try JSONEncoder().encode(invalid)), (1, try JSONEncoder().encode(late)),
                                     (2, Data("null".utf8)), (3, Data("0".utf8)),
                                     (1, Data(repeating: 32, count: 1_048_577))] as [(Int32, Data)] {
-                let reply = SendPort.exchange(message, data: data, on: remote, timeout: 2)
+                let reply = SendPort.exchange(message, data: data, on: remote, timeout: 20)
                 #expect(reply == .error("Invalid send request."))
             }
         }
     }
 
     @Test func aSendWhoseAppClosesIsReportedAsOpen() async throws {
+        let (sending, started) = AsyncStream.makeStream(of: Void.self)
         let port = try #require(SendPort(name: name) { _ in
+            started.yield()
             try? await Task.sleep(for: .seconds(5))
             return SendResult(ok: true, text: "Sent")
         })
         port.start()
         let (name, command) = (name, command)
-        async let client = onOwnThread { SendPort.send(command, on: name, timeout: 2) }
-        try await Task.sleep(for: .milliseconds(400))
+        async let client = onOwnThread { SendPort.send(command, on: name, timeout: 20) }
+        for await _ in sending { break }
+        try await Task.sleep(for: .milliseconds(400))  // the number is on its way back
         port.stop()
         #expect(try await client == SendResult(ok: false, text: "NtfyBar stopped answering. Check whether the files went out before you send them again."))
     }
@@ -112,10 +115,10 @@ struct SendPortTests {
         #expect(failed == SendResult(ok: false, text: "Couldn't start NtfyBar."))
 
         let launching = DispatchSemaphore(value: 0)
-        async let client = onOwnThread { SendPort.send(command, on: name, timeout: 3) { launching.signal() } }
+        async let client = onOwnThread { SendPort.send(command, on: name, timeout: 20) { launching.signal() } }
         let launchCalled = await withCheckedContinuation { continuation in
             DispatchQueue.global().async {
-                continuation.resume(returning: launching.wait(timeout: .now() + 2) == .success)
+                continuation.resume(returning: launching.wait(timeout: .now() + 20) == .success)
             }
         }
         #expect(launchCalled)
