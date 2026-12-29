@@ -238,6 +238,8 @@ final class ServerEdit: SettingsEdits.KeptEdit {
     var token: String { get { fields.token } set { fields.token = newValue } }
     var auth: ServerAuth { fields.auth(for: authType) }
     var needsSignIn: Bool { base.auth != .none && (base.loginFor == nil || draft.origin != base.loginFor) }
+    /// The sign-in was not touched and still belongs to the address in the field.
+    var keepsLogin: Bool { base.auth != .none && auth == base.auth && draft.origin == base.loginFor }
     var isClean: Bool { draft == base && auth == savedFields.auth(for: Self.kind(base.auth)) }
 
     init(_ server: ServerConfig) {
@@ -331,7 +333,9 @@ struct ServerEditor: View {
         do {
             try engine.update { c in
                 if let i = c.servers.firstIndex(where: { $0.id == server.id }) {
-                    if changed { c.servers[i] = server } else { server = c.servers[i] }
+                    let present = c.servers[i]
+                    if edit.keepsLogin, present.loginFor == server.origin { server.auth = present.auth }  // a newer one for the same address
+                    if changed { c.servers[i] = server } else { server = present }
                 } else { c.servers.append(server) }
             }
         } catch {

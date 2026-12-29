@@ -99,6 +99,31 @@ struct DeliveryFaultTests {
         #expect(log.notified == ["clip"])
     }
 
+    @Test func workStartedByTheFallbackIsWaitedForToo() async throws {
+        let clipHost = host
+        StubProtocol.register(host) { [topic, time] request, _ in
+            if request.url?.path == "/clip.txt" { return [.delay(3), .end] }
+            return [.status(200), .line(openLine(time: time, topic: topic)),
+                    .line(ntfyLine(id: "clip", time: time, topic: topic, message: "file", extra: [
+                        "attachment": ["name": "clip.txt", "type": "text/plain", "size": 9, "url": "https://\(clipHost)/clip.txt"]
+                    ]))]
+        }
+        let (engine, _) = try makeEngine()
+        defer { engine.stop() }
+        var finished = false
+        engine.onEffects = { _ in
+            engine.performPending {
+                try? await Task.sleep(for: .milliseconds(80))
+                finished = true
+            }
+        }
+        engine.start()
+        try #require(await eventually { StubProtocol.requests(host).contains { $0.url?.path == "/clip.txt" } })
+        #expect(engine.beginTermination())
+        await engine.finishTermination(timeout: .milliseconds(800))
+        #expect(finished)
+    }
+
     @Test func lateTextCannotReplaceNewerAutomaticCopy() async throws {
         let clipHost = host
         let release = Flag()

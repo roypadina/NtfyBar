@@ -68,11 +68,15 @@ public final class Engine {
                 now: @escaping @Sendable () -> Date = { Date() }) throws {
         try store.ensureDirectory()
         self.store = store
-        let configData = try? Data(contentsOf: store.configURL)
+        var configData = try? Data(contentsOf: store.configURL)
         let rulesData = try? Data(contentsOf: store.rulesURL)
-        let loadedConfig = configData.flatMap { store.load(Config.self, from: store.configURL, data: $0) }
+        let state = store.loadState()
+        var loadedConfig = configData.flatMap { store.load(Config.self, from: store.configURL, data: $0) }
+        if let data = configData, loadedConfig != nil {
+            configData = (try? store.recordLoginOrigins(in: data, config: &loadedConfig!, known: state.logins)) ?? data
+        }
         self.config = loadedConfig ?? Config()
-        self.state = store.loadState()
+        self.state = state
         self.history = try HistoryStore(url: store.historyURL)
         self.rules = rulesData.flatMap { store.load(RulesFile.self, from: store.rulesURL, data: $0) } ?? RulesFile()
         self.dispatcher = dispatcher
@@ -87,11 +91,8 @@ public final class Engine {
         plugins = PluginManager(bundledDirectory: bundledPlugins, installedDirectory: store.pluginsDirectory, appVersion: appVersion,
                                 registry: dispatcher.rules.registry, host: self)
         reloadPlugins()
-        if config.schemaVersion < 2 {
-            migrateToV2()
-        } else if let configData, let loadedConfig {
-            lastConfigData = (try? store.recordLoginOrigins(in: configData, config: loadedConfig)) ?? configData
-        }
+        if config.schemaVersion < 2 { migrateToV2() }
+        if loadedConfig != nil { rememberLogins() }  // an unreadable file says nothing about them
         refreshCounters()
     }
 
@@ -181,12 +182,18 @@ public final class Engine {
     }
 
     func finishTermination(timeout: Duration) async {
+        await waitForPendingWork(timeout * 0.75)
+        endPendingDownloads()
+        await waitForPendingWork(timeout * 0.25)  // what they started as files
+        saveState()
+    }
+
+    private func waitForPendingWork(_ timeout: Duration) async {
         let clock = ContinuousClock()
         let deadline = clock.now + timeout
         while hasPendingWork, clock.now < deadline, !Task.isCancelled {
             try? await clock.sleep(until: min(deadline, clock.now + .milliseconds(20)))
         }
-        endPendingDownloads()
     }
 
     /// The last step before the app ends: a text still downloading is handled as the file it is.
@@ -255,7 +262,15 @@ public final class Engine {
         try change(&c)
         lastConfigData = try store.saveSnapshot(c, to: store.configURL, replacing: previous)
         config = c
+        rememberLogins()
         applyStreams()
+    }
+
+    private func rememberLogins() {
+        let logins = Dictionary(config.servers.compactMap { s in s.savedLogin.map { (s.id.uuidString, $0) } }, uniquingKeysWith: { a, _ in a })
+        guard logins != state.logins else { return }
+        state.logins = logins
+        saveState()
     }
 
     /// Checks config.json and rules.json every `interval` seconds and applies edits made outside the
@@ -286,9 +301,10 @@ public final class Engine {
         }
         if let (data, c) = try readFile(Config.self, at: store.configURL, lastData: lastConfigData, beforeSaving: beforeSaving, force: force) {
             lastConfigData = data
-            if let data, let c {
-                lastConfigData = (try? store.recordLoginOrigins(in: data, config: c)) ?? data
+            if let data, var c {
+                lastConfigData = (try? store.recordLoginOrigins(in: data, config: &c, known: state.logins)) ?? data
                 config = c
+                rememberLogins()
                 changed = true
                 Log.config.info("config.json changed on disk; applied")
             }
@@ -340,6 +356,13 @@ public final class Engine {
     /// After "Edit config file…" / "Edit rules file…": re-read both files from disk.
     public func reloadFromDisk() {
         try? reloadIfChangedOnDisk(beforeSaving: nil, force: true)
+    }
+
+    /// Its history and its place in rules go only once the topic itself is gone from the file.
+    public func removeTopic(_ id: UUID) throws {
+        try update { $0.topics.removeAll { $0.id == id } }
+        clearHistory(topicId: id)
+        try updateRules { RulesFile.detachTopic(id, from: &$0) }
     }
 
     // MARK: plugins
@@ -450,7 +473,7 @@ public final class Engine {
     }
 
     private func archivePluginStorage(_ id: String, source: PluginManager.Source, marketplaceURL: String? = nil) throws -> URL? {
-        let changedGrant = config.plugins.grants[id].map { $0.source != source.key } ?? false
+        let changedGrant = config.plugins.grants[id]?.source != source.key  // also when nothing says who wrote it
         let changedMarketplace = marketplaceURL.flatMap { url in config.plugins.installedFrom[id].map { $0 != url } } ?? false
         guard changedGrant || changedMarketplace else { return nil }
         return try PluginStorage.archive(in: pluginDataDirectory, pluginId: id)
@@ -468,7 +491,7 @@ public final class Engine {
     /// A plugin popup button was pressed: call the plugin's onPopupAction with the message that
     /// triggered the popup. Unknown plugin/message → close.
     public func pluginPopupAction(_ ref: PopupContent.PluginRef, buttonId: String, topicId: UUID?, messageId: String?) -> PopupActionResult {
-        guard let runtime = plugins.runtime(ref.pluginId), let topicId, let messageId,
+        guard let runtime = plugins.runtime(ref.pluginId), plugins.package(ref.pluginId)?.source.key == ref.source, let topicId, let messageId,
               let topic = config.topic(topicId), let m = history.message(topicId: topicId, id: messageId),
               m.ntfy.topic == topic.topic else { return .stale }
         do {

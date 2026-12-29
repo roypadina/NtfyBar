@@ -164,7 +164,7 @@ func cardRegistry(_ id: String = "com.example.card.show", throwing: Bool = false
     r.register(ProviderDescriptor(id: id, kind: .action, name: "Show card", description: "", packageId: "com.example.card")) { ctx, _ in
         if throwing { throw ProviderError.failed("broken plugin") }
         let spec = try PopupSpec.parse(.object(["title": .string("Card")]))
-        return ActionOutput([.pluginPopup(PluginPopupRequest(pluginId: "com.example.card", pluginName: "Card", spec: spec, topicId: ctx.topic.id,
+        return ActionOutput([.pluginPopup(PluginPopupRequest(pluginId: "com.example.card", source: "bundled", pluginName: "Card", spec: spec, topicId: ctx.topic.id,
                                                              messageId: ctx.message.ntfy.id, label: ctx.label,
                                                              defaults: ctx.topic.popup.settings(timeoutSec: 0)))])
     }

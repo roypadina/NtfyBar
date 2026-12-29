@@ -163,6 +163,43 @@ struct PluginDeliveryTests {
         #expect(copied == "Existing: retained")
     }
 
+    @Test func popupButtonClosesAfterItsPluginCameFromAnotherFolder() throws {
+        let (engine, message, ref) = try popupEngine(script: "function onPopupAction(ctx) { ntfy.copy('button'); }")
+        var copies: [String] = []
+        engine.onCopy = { copies.append($0) }
+        let other = try localPackage(engine, in: tempDir(), permissions: ["ui", "clipboard.write"],
+                                     script: "function act(ctx) { return undefined; } function onPopupAction(ctx) { ntfy.copy('other'); }")
+        try engine.consent(to: other)
+        #expect(engine.pluginPopupAction(ref, buttonId: "action", topicId: message.topicId, messageId: message.ntfy.id) == .stale)
+        #expect(copies.isEmpty)
+    }
+
+    @Test func dataWithoutAKnownOwnerIsNotHandedOver() throws {
+        let engine = try engine()
+        try FileManager.default.createDirectory(at: engine.pluginDataDirectory, withIntermediateDirectories: true)
+        try Data(#"{"key":"old"}"#.utf8).write(to: PluginStorage.file(in: engine.pluginDataDirectory, pluginId: id))
+        let package = try localPackage(engine, in: tempDir(), permissions: ["storage"], script: "function act(ctx) { return undefined; }")
+        try engine.consent(to: package)
+        #expect(PluginStorage(directory: engine.pluginDataDirectory, pluginId: id).get("key") == nil)
+        #expect(FileManager.default.fileExists(atPath: PluginStorage.previousFile(in: engine.pluginDataDirectory, pluginId: id).path))
+    }
+
+    @Test func providerIDsStayWithAnAllowedPackageWhoseFolderIsGone() throws {
+        let engine = try engine()
+        let parent = "com.example.branch", child = parent + ".child"
+        _ = try writePackage(engine.store.pluginsDirectory, id: parent, providers: """
+            [{"id":"\(parent).act","kind":"action","name":"Act","description":"Act","function":"act"},
+             {"id":"\(child).act","kind":"action","name":"Other","description":"Other","function":"act"}]
+            """)
+        try engine.update {
+            $0.plugins.grants[parent] = PluginGrant(permissions: [], source: "installed")
+            $0.plugins.grants[child] = PluginGrant(permissions: [], source: "local:/example/child")
+        }
+        engine.reloadPlugins()
+        #expect(engine.plugins.package(parent)?.state == .active)
+        #expect(engine.dispatcher.rules.registry.descriptors[child + ".act"] == nil)
+    }
+
     private func popupEngine(script: String) throws -> (Engine, Message, PopupContent.PluginRef) {
         let engine = try engine()
         let package = try localPackage(engine, in: tempDir(), permissions: ["ui", "clipboard.write"],
@@ -173,7 +210,7 @@ struct PluginDeliveryTests {
         let wire = try JSONDecoder().decode(NtfyMessage.self, from: Data(raw.utf8))
         let message = Message(topicId: topic.id, ntfy: wire, receivedAt: Date(), isCatchUp: false, raw: raw)
         #expect(engine.history.insert(message) == .inserted)
-        return (engine, message, PopupContent.PluginRef(pluginId: id, state: .null))
+        return (engine, message, PopupContent.PluginRef(pluginId: id, source: package.source.key, state: .null))
     }
 
     @Test func popupButtonClosesAfterTopicRename() throws {

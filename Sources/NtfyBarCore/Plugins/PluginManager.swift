@@ -4,6 +4,7 @@ import Foundation
 /// plugin back when one of its buttons is pressed.
 public struct PluginPopupRequest: Equatable, Sendable {
     public var pluginId: String
+    public var source: String
     public var pluginName: String
     public var spec: PopupSpec
     public var topicId: UUID
@@ -12,9 +13,10 @@ public struct PluginPopupRequest: Equatable, Sendable {
     /// The trigger topic's popup settings: position/level when the plugin doesn't choose.
     public var defaults: PopupSettings
 
-    public init(pluginId: String, pluginName: String, spec: PopupSpec, topicId: UUID, messageId: String, label: String,
+    public init(pluginId: String, source: String, pluginName: String, spec: PopupSpec, topicId: UUID, messageId: String, label: String,
                 defaults: PopupSettings = PopupSettings()) {
         self.pluginId = pluginId
+        self.source = source
         self.pluginName = pluginName
         self.spec = spec
         self.topicId = topicId
@@ -26,7 +28,7 @@ public struct PluginPopupRequest: Equatable, Sendable {
     public var content: PopupContent {
         var c = spec.content(key: "plugin-\(pluginId)-\(topicId.uuidString)-\(messageId)", label: label, pluginName: pluginName,
                              topicId: topicId, messageId: messageId, defaults: defaults)
-        c.plugin = PopupContent.PluginRef(pluginId: pluginId, state: spec.state)
+        c.plugin = PopupContent.PluginRef(pluginId: pluginId, source: source, state: spec.state)
         return c
     }
 }
@@ -109,7 +111,8 @@ public final class PluginManager {
         for i in found.indices where found[i].state == .active {
             let pkg = found[i]
             guard let manifest = pkg.manifest else { continue }
-            found[i].errors += activate(manifest, folder: pkg.folder, source: pkg.source, config: config, packageIds: seen)
+            found[i].errors += activate(manifest, folder: pkg.folder, source: pkg.source, config: config,
+                                        packageIds: seen.union(config.plugins.grants.keys))  // allowed ones too while their folder is away
             if runtimes[pkg.id] == nil { found[i].state = .invalid }
         }
         packages = found
@@ -227,7 +230,7 @@ public final class PluginManager {
                 registry.register(d) { [weak runtime] ctx, params in
                     guard let runtime else { throw PluginError.unavailable }
                     guard let spec = try runtime.action(function, ctx: ctx, params: params.filter { keys.contains($0.key) }) else { return ActionOutput() }
-                    return ActionOutput([.pluginPopup(PluginPopupRequest(pluginId: pluginId, pluginName: name, spec: spec,
+                    return ActionOutput([.pluginPopup(PluginPopupRequest(pluginId: pluginId, source: source.key, pluginName: name, spec: spec,
                                                                          topicId: ctx.topic.id, messageId: ctx.message.ntfy.id,
                                                                          label: ctx.label, defaults: ctx.topic.popup.settings(timeoutSec: 0)))])
                 }

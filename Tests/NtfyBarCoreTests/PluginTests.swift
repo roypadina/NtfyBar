@@ -160,6 +160,17 @@ struct CapabilityTests {
         #expect(host.published.isEmpty && host.opened.isEmpty)
     }
 
+    @Test func topicsNamedLikeAMessagesFieldsLeaveTheFieldsAlone() throws {
+        var c = Config()
+        c.topics = ["id", "time", "title"].map { TopicConfig(serverId: c.servers[0].id, topic: $0, label: $0) }
+        guard case let .object(o) = Redactor(config: c).pluginMessage(makeMessage(topicId: UUID(), id: "m1", title: "a title")) else {
+            Issue.record("not an object"); return
+        }
+        #expect(o["id"] == .string("m1"))
+        #expect(o["title"] == .string("a [topic]"))
+        #expect(o["time"] != nil)
+    }
+
     @Test func redactionCoversEveryStringPluginsSee() throws {
         let t = host.triggerTopic.topic, o = host.otherTopic.topic
         let n = NtfyMessage(id: "r1", time: 1, topic: t, title: "Re: \(t)", message: "see https://ntfy.sh/\(t) and \(o)",
@@ -530,7 +541,7 @@ final class InstallPolicyTests {
         e.open(URL(string: "https://example.com")!)
         #expect(opened.count == 1)
         let spec = try PopupSpec.parse(JSONValue.parse(#"{"title":"x"}"#)!)
-        let effect = Effect.pluginPopup(PluginPopupRequest(pluginId: "p", pluginName: "P", spec: spec, topicId: UUID(), messageId: "m", label: "L"))
+        let effect = Effect.pluginPopup(PluginPopupRequest(pluginId: "p", source: "bundled", pluginName: "P", spec: spec, topicId: UUID(), messageId: "m", label: "L"))
         #expect(effect.interrupts)
     }
 }

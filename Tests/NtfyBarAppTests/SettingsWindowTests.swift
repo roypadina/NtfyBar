@@ -173,6 +173,35 @@ final class SettingsWindowTests: XCTestCase {
         XCTAssertFalse(engine.config.topics[0].inPanel)
     }
 
+    func testSaveKeepsAnotherPartOfTheSameSettingAndANewerPassword() throws {
+        let base = TopicConfig(serverId: UUID(), topic: "example", label: "A")
+        var draft = base, present = base
+        draft.retention.count = 200
+        present.retention.days = 7
+        let merged = try SettingsEdits.Kept<TopicEdit>.merge(draft, basedOn: base, into: present)
+        XCTAssertEqual([merged.retention.count, merged.retention.days], [200, 7])
+
+        let server = ServerConfig(url: "https://settings.example", auth: .token("tk_old"))
+        let (engine, dir) = try makeEngine { $0.servers = [server] }
+        defer { engine.stop(); try? FileManager.default.removeItem(at: dir) }
+        let edits = SettingsEdits()
+        edits.serverId = server.id
+        let edit = edits.server(server.id) { ServerEdit(server) }
+        let window = offscreen(ServersTab(engine: engine, edits: edits))
+        defer { window.contentView = nil }
+        edit.draft.url = "https://settings.example/path"
+        try engine.update { $0.servers[0].auth = .token("tk_new") }
+        try pressSave(window)
+        XCTAssertEqual(engine.config.servers[0].url, "https://settings.example/path")
+        XCTAssertEqual(engine.config.servers[0].authorizationHeader(), "Bearer tk_new")
+    }
+
+    func testAnOpenPriorityTableIsNotAnUnsavedEdit() {
+        let edit = TopicEdit(TopicConfig(serverId: UUID(), topic: "example", label: "A"))
+        edit.mode = .custom
+        XCTAssertTrue(edit.isClean)
+    }
+
     func testOpenRuleSavesOnlyEditedFields() throws {
         let (engine, dir) = try makeEngine { _ in }
         defer { engine.stop(); try? FileManager.default.removeItem(at: dir) }

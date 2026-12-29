@@ -186,7 +186,7 @@ final class EffectPerformer {
             HistoryWindow.show(model: model)
             PopupPanel.dismiss(state)
         case let .http(action):
-            Task { @MainActor in
+            model.engine.performPending { [self] in
                 let ok = await HTTPAction.perform(action, session: Self.actionSession)
                 if ok {
                     markRead()

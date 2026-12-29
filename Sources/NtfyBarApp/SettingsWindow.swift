@@ -150,11 +150,16 @@ final class SettingsEdits {
             func encoded(_ value: Any?) throws -> Data? {
                 try value.map { try JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys, .fragmentsAllowed]) }
             }
-            let old = try fields(base), edited = try fields(draft)
-            var merged = try fields(present)
-            for key in Set(old.keys).union(edited.keys) where try encoded(old[key]) != encoded(edited[key]) {
-                merged[key] = edited[key]
+            func merge(_ edited: [String: Any], _ old: [String: Any], _ present: [String: Any]) throws -> [String: Any] {
+                var out = present
+                for key in Set(old.keys).union(edited.keys) where try encoded(old[key]) != encoded(edited[key]) {
+                    if let e = edited[key] as? [String: Any], let o = old[key] as? [String: Any], let p = present[key] as? [String: Any] {
+                        out[key] = try merge(e, o, p)
+                    } else { out[key] = edited[key] }
+                }
+                return out
             }
+            let merged = try merge(fields(draft), fields(base), fields(present))
             return try ConfigStore.decoder.decode(Edit.Item.self, from: JSONSerialization.data(withJSONObject: merged))
         }
     }

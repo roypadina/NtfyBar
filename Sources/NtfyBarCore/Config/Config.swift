@@ -54,7 +54,7 @@ public struct ServerConfig: Codable, Equatable, Identifiable, Sendable {
     public var auth: ServerAuth {
         didSet { loginFor = auth == .none ? nil : origin }
     }
-    public private(set) var loginFor: String?
+    public internal(set) var loginFor: String?
 
     public init(id: UUID = UUID(), url: String, auth: ServerAuth = .none) {
         self.id = id

@@ -5,6 +5,14 @@ import Foundation
 public struct StreamState: Codable, Equatable, Sendable {
     public var lastEventTime: [String: Int64] = [:]  // server id (uuidString) → unix seconds
     public var supportPrompt = SupportPromptState()
+    /// Server id (uuidString) → the address its login belongs to. Kept outside config.json: a script that writes back only
+    /// the fields it knows must not move a login to another address.
+    var logins: [String: SavedLogin] = [:]
+
+    struct SavedLogin: Codable, Equatable, Sendable {
+        var origin: String
+        var digest: String  // tells an unchanged login from a new one
+    }
 
     public init() {}
 
@@ -14,6 +22,14 @@ public struct StreamState: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         lastEventTime = try c.decodeIfPresent([String: Int64].self, forKey: .lastEventTime) ?? [:]
         supportPrompt = try c.decodeIfPresent(SupportPromptState.self, forKey: .supportPrompt) ?? SupportPromptState()
+        logins = (try? c.decodeIfPresent([String: SavedLogin].self, forKey: .logins)) ?? [:]
+    }
+}
+
+extension ServerConfig {
+    var savedLogin: StreamState.SavedLogin? {
+        guard let loginFor, let header = auth.headerValue else { return nil }
+        return .init(origin: loginFor, digest: Marketplace.sha256Hex(Data(header.utf8)))
     }
 }
 
@@ -107,13 +123,16 @@ public struct ConfigStore: Sendable {
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: aside.path)
     }
 
-    /// Record old files' login origins before an address can be edited on disk.
-    func recordLoginOrigins(in data: Data, config: Config) throws -> Data {
+    /// Fills in a missing `loginFor`: the address on record while the login is the same, else the present one.
+    func recordLoginOrigins(in data: Data, config: inout Config, known: [String: StreamState.SavedLogin]) throws -> Data {
         guard config.servers.contains(where: { $0.auth != .none }),
               var object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               var servers = object["servers"] as? [[String: Any]] else { return data }
         let legacy = servers.indices.filter { servers[$0]["loginFor"] == nil && config.servers[$0].auth != .none }
         guard !legacy.isEmpty else { return data }
+        for i in legacy {
+            if let k = known[config.servers[i].id.uuidString], k.digest == config.servers[i].savedLogin?.digest { config.servers[i].loginFor = k.origin }
+        }
         for i in legacy { servers[i]["loginFor"] = config.servers[i].loginFor.map { $0 as Any } ?? NSNull() }
         object["servers"] = servers
         let updated = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
@@ -137,8 +156,9 @@ public struct ConfigStore: Sendable {
 
     private func write(_ data: Data, to url: URL) throws {
         try ensureDirectory()
-        try data.write(to: url, options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        let target = url.resolvingSymlinksInPath()  // an atomic write would replace a link by a file
+        try data.write(to: target, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
     }
 
     public static var encoder: JSONEncoder {

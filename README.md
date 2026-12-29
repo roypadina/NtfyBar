@@ -110,7 +110,7 @@ Move `dist/NtfyBar.app` to `/Applications` and open it from there. More in the
    ```
 
 Settings live in `~/Library/Application Support/NtfyBar/config.json` and `rules.json`; edits to them (by hand, a script or an agent) apply within 2 seconds, no restart — keep each existing topic's `id`.
-`loginFor` binds a server's saved login to its scheme, host and port. When changing both the address and login by hand, remove `loginFor` or set it to the new origin (for example, `https://ntfy.example:443`).
+`loginFor` binds a server's saved login to its scheme, host and port. When you change a server's address by hand and want to keep the same login, set `loginFor` to the new origin too (for example, `https://ntfy.example:443`); with a new login, remove it.
 Since 1.4 a topic's plan is `alerts` (keys `"1"`…`"5"`, each `{"show": "nothing|notification|popup|both", "timeoutSec": 0 = stays, "sound": "Basso"}`)
 plus `popup` (`level`, `position`, `showCopy`, `showOpen`, optional plugin `card`). A topic written with the 1.3 keys
 (`notify`, `popup.enabled`, …) and no `alerts` still works: NtfyBar expands it on load and writes the new shape on the

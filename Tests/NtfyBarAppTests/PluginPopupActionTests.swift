@@ -32,7 +32,7 @@ final class PluginPopupActionTests: XCTestCase {
         let ntfy = try JSONDecoder().decode(NtfyMessage.self, from: Data(raw.utf8))
         XCTAssertEqual(engine.history.insert(Message(topicId: topic.id, ntfy: ntfy, receivedAt: Date(), isCatchUp: false, raw: raw)), .inserted)
         let spec = try PopupSpec.parse(.object(["title": .string("Example")]))
-        let request = PluginPopupRequest(pluginId: pluginId, pluginName: "Example", spec: spec, topicId: topic.id,
+        let request = PluginPopupRequest(pluginId: pluginId, source: engine.plugins.package(pluginId)?.source.key ?? "", pluginName: "Example", spec: spec, topicId: topic.id,
                                          messageId: ntfy.id, label: topic.displayLabel)
         let state = PopupState(request.content)
         model.pluginPopupAction("action", markID: "button", state: state, onHandled: { XCTFail("The button failed") })

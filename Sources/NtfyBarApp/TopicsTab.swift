@@ -46,9 +46,7 @@ struct TopicsTab: View {
 
     private func removeSelected() {
         guard let id = edits.topicId else { return }
-        try? engine.update { $0.topics.removeAll { $0.id == id } }
-        engine.clearHistory(topicId: id)
-        try? engine.updateRules { RulesFile.detachTopic(id, from: &$0) }
+        do { try engine.removeTopic(id) } catch { NSSound.beep() }
         edits.topicId = engine.config.topics.first?.id
     }
 
@@ -106,7 +104,7 @@ final class TopicEdit: SettingsEdits.KeptEdit {
     var busy = ""
     var done = ""
 
-    var isClean: Bool { draft == base && mode == base.planShape && commandOn == (base.command != nil) }
+    var isClean: Bool { draft == base && (mode == base.planShape || mode == .custom) && commandOn == (base.command != nil) }
 
     init(_ topic: TopicConfig, isNew: Bool = false) {
         (self.isNew, base, draft, mode, commandOn) = (isNew, topic, topic, topic.planShape, topic.command != nil)

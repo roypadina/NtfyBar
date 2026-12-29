@@ -27,7 +27,7 @@ public struct Redactor: Sendable {
         switch v {
         case let .string(s): .string(redact(s))
         case let .array(a): .array(a.map(redact))
-        case let .object(o): .object(Dictionary(uniqueKeysWithValues: o.map { (redact($0.key), redact($0.value)) }))
+        case let .object(o): .object(o.mapValues(redact))  // the keys are ours
         default: v
         }
     }

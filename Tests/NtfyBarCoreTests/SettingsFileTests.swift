@@ -112,7 +112,6 @@ struct SettingsFileTests {
         let ctx = ProviderContext(message: makeMessage(topicId: topicId), topic: topic, config: engine.config)
         #expect(try engine.dispatcher.rules.registry.evaluate("\(pluginId).check", ctx, [:]))
         #expect(try Data(contentsOf: store.rulesURL) == Data(rules.utf8))
-        #expect(try Data(contentsOf: store.stateURL) == Data(state.utf8))
 
         let bound = try String(contentsOf: store.configURL, encoding: .utf8)
         #expect(bound.contains("extra"))
@@ -127,5 +126,61 @@ struct SettingsFileTests {
         defer { reopened.stop() }
         #expect(reopened.config.server(serverId)?.loginFor == "https://settings.example:443")
         #expect(reopened.config.server(serverId)?.authorizationHeader() == nil)
+    }
+
+    /// A script may write back only the fields it knows.
+    @MainActor @Test func aLoginStaysWithItsAddressWhenAFileComesBackWithoutLoginFor() throws {
+        let store = ConfigStore(directory: tempDir()), id = UUID()
+        func write(_ url: String, _ token: String) throws {
+            try Data(#"{"schemaVersion":2,"servers":[{"id":"\#(id)","url":"\#(url)","auth":{"type":"token","token":"\#(token)"}}]}"#.utf8).write(to: store.configURL)
+        }
+        try store.ensureDirectory()
+        try write("https://settings.example", "tk_example")
+        let engine = try Engine(store: store, session: StubProtocol.session())
+        defer { engine.stop() }
+        #expect(engine.config.servers[0].authorizationHeader() == "Bearer tk_example")
+        try write("https://other.example", "tk_example")
+        engine.reloadIfChangedOnDisk()
+        #expect(engine.config.servers[0].needsSignIn)
+
+        try write("https://other.example", "tk_example")
+        let reopened = try Engine(store: store, session: StubProtocol.session())
+        defer { reopened.stop() }
+        #expect(reopened.config.servers[0].needsSignIn)
+        try write("https://settings.example", "tk_example")
+        reopened.reloadIfChangedOnDisk()
+        #expect(reopened.config.servers[0].authorizationHeader() == "Bearer tk_example")
+        try write("https://other.example", "tk_new")
+        reopened.reloadIfChangedOnDisk()
+        #expect(reopened.config.servers[0].authorizationHeader() == "Bearer tk_new", "a new login belongs to the address it came with")
+    }
+
+    @MainActor @Test func aLinkedConfigFileStaysALink() throws {
+        let store = ConfigStore(directory: tempDir()), target = tempDir().appendingPathComponent("config.json")
+        try store.ensureDirectory()
+        try ConfigStore.encoder.encode(Config()).write(to: target)
+        try FileManager.default.createSymbolicLink(at: store.configURL, withDestinationURL: target)
+        var changed = Config()
+        changed.publish.title = "Linked"
+        try store.saveConfig(changed)
+        #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: store.configURL.path)) == target.path)
+        #expect(try ConfigStore.decoder.decode(Config.self, from: Data(contentsOf: target)).publish.title == "Linked")
+    }
+
+    @MainActor @Test func aTopicThatCannotBeRemovedKeepsItsHistoryAndRules() throws {
+        let topicId = UUID()
+        let (engine, _) = try makeQAEngine(dir: tempDir(), host: uniqueHost(), topic: "ntfybar-tests", topicId: topicId)
+        defer { engine.stop() }
+        try engine.updateRules { $0 = [Rule(name: "Example", topicIds: [topicId])] }
+        engine.history.insert(makeMessage(topicId: topicId))
+        try FileManager.default.removeItem(at: engine.store.configURL)
+        try FileManager.default.createDirectory(at: engine.store.configURL, withIntermediateDirectories: false)
+        #expect(throws: (any Error).self) { try engine.removeTopic(topicId) }
+        #expect(engine.config.topic(topicId) != nil)
+        #expect(engine.history.count() == 1)
+        #expect(engine.rules.rules[0].enabled)
+        try FileManager.default.removeItem(at: engine.store.configURL)
+        try engine.removeTopic(topicId)
+        #expect(engine.config.topics.isEmpty && engine.history.count() == 0 && !engine.rules.rules[0].enabled)
     }
 }

@@ -79,6 +79,8 @@ public struct PopupContent: Equatable, Sendable {
 
     public struct PluginRef: Equatable, Sendable {
         public var pluginId: String
+        /// `PluginManager.Source.key` of the package that made the pop-up; another one with its id gets no answer from it.
+        public var source: String
         public var state: JSONValue
     }
 

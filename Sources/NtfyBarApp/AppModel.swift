@@ -216,7 +216,7 @@ final class AppModel {
             guard let topicId = c.topicId, let messageId = c.messageId else { PopupPanel.dismiss(state); return }
             onHandled()
             state.failed = nil
-            let req = PluginPopupRequest(pluginId: ref.pluginId, pluginName: engine.pluginName(ref.pluginId), spec: spec,
+            let req = PluginPopupRequest(pluginId: ref.pluginId, source: ref.source, pluginName: engine.pluginName(ref.pluginId), spec: spec,
                                          topicId: topicId, messageId: messageId, label: label(for: topicId),
                                          defaults: engine.config.topic(topicId)?.popup.settings(timeoutSec: 0) ?? PopupSettings())
             var next = req.content
@@ -227,27 +227,35 @@ final class AppModel {
     }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var activity: NSObjectProtocol?
     private var waitingToTerminate = false
 
-    @MainActor
+    private func reply(_ app: NSApplication) {
+        guard waitingToTerminate else { return }
+        waitingToTerminate = false
+        app.reply(toApplicationShouldTerminate: true)
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if waitingToTerminate { return .terminateLater }
         let engine = AppModel.shared.engine
         guard engine.beginTermination() else { return .terminateNow }
         waitingToTerminate = true
-        Task {
-            await engine.finishTermination()
-            sender.reply(toApplicationShouldTerminate: true)
-        }
         // A quit that starts inside a main-queue block keeps every main-actor task waiting; a run loop timer still fires.
-        RunLoop.main.add(Timer(timeInterval: 10, repeats: false) { _ in
+        let fallback = Timer(timeInterval: 10, repeats: false) { _ in
             MainActor.assumeIsolated {
                 engine.endPendingDownloads()
-                sender.reply(toApplicationShouldTerminate: true)
+                self.reply(sender)
             }
-        }, forMode: .common)
+        }
+        RunLoop.main.add(fallback, forMode: .common)
+        Task {
+            await engine.finishTermination()
+            fallback.invalidate()
+            reply(sender)
+        }
         return .terminateLater
     }
 
@@ -261,7 +269,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Opening the app again (Finder, Raycast) while its icon is hidden by the notch or a full menu bar.
-    @MainActor
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag { SettingsWindow.show() }
         if !AppModel.shared.isTestMode { GuideLauncher.userOpenedApp() }  // opens what a login launch held back
