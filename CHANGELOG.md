@@ -24,6 +24,9 @@ uses [Semantic Versioning](https://semver.org/).
 - **Search also finds the topic's label and the file name.**
 - Downloaded files carry macOS's mark for files from the internet, so macOS checks apps and scripts before they run.
 
+### Fixed
+- **What you sent stays yours after a restart.** A message sent shortly before NtfyBar quit, or while it was offline, came back as a new incoming one, with its notification and commands. NtfyBar now remembers what it sent until it is back, also when it quit in the middle of a send.
+
 ## [1.17.0] - 2026-12-29
 
 ### Added

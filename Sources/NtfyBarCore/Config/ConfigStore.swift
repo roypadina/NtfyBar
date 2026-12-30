@@ -8,9 +8,22 @@ public struct StreamState: Codable, Equatable, Sendable {
     /// Commands a quit left unstarted; the next start takes them.
     var waitingCommands: [WaitingCommand] = []
 
-    private struct CommandEntry: Decodable {
-        let command: WaitingCommand?
-        init(from decoder: Decoder) throws { command = try? WaitingCommand(from: decoder) }
+    /// What was sent and has not come back on the stream yet.
+    var ownMessages: [OwnMessage] = []
+
+    struct OwnMessage: Codable, Equatable, Sendable {
+        var at: Date
+        /// `Message.id`, once the server gave it.
+        var id: String?
+        /// Until then: a hash of topic, title and text, never the text itself.
+        var words: String?
+        var tags: [String] = []
+    }
+
+    /// An unreadable entry costs only itself.
+    private struct Entry<T: Decodable>: Decodable {
+        let value: T?
+        init(from decoder: Decoder) throws { value = try? T(from: decoder) }
     }
     /// Server id (uuidString) → the address its login belongs to. Kept outside config.json: a script that writes back only
     /// the fields it knows must not move a login to another address.
@@ -29,7 +42,8 @@ public struct StreamState: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         lastEventTime = try c.decodeIfPresent([String: Int64].self, forKey: .lastEventTime) ?? [:]
         supportPrompt = try c.decodeIfPresent(SupportPromptState.self, forKey: .supportPrompt) ?? SupportPromptState()
-        waitingCommands = c.value(.waitingCommands, [CommandEntry]()).compactMap(\.command)
+        waitingCommands = c.value(.waitingCommands, [Entry<WaitingCommand>]()).compactMap(\.value)
+        ownMessages = c.value(.ownMessages, [Entry<OwnMessage>]()).compactMap(\.value)
         logins = (try? c.decodeIfPresent([String: SavedLogin].self, forKey: .logins)) ?? [:]
     }
 }

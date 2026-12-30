@@ -54,9 +54,6 @@ public final class Engine {
     @ObservationIgnored private var trailingReconnect: Task<Void, Never>?
     @ObservationIgnored public let commands = CommandQueue()
     @ObservationIgnored private let publisher: Publisher
-    /// The stream may echo a publish before the POST returns an id, or after a response without one.
-    @ObservationIgnored private var ownIds: [String: Date] = [:]
-    @ObservationIgnored private var ownPending: [UUID: (signature: String, tags: Set<String>, date: Date)] = [:]
     @ObservationIgnored private var publishLimiter = RateLimiter(limit: 10, window: 60)
 
     @ObservationIgnored private var isTerminating = false
@@ -103,6 +100,7 @@ public final class Engine {
         if history.damagedCopy != nil { saveState() }
         refreshCounters()
         lastReceivedAt = recent.first?.receivedAt ?? .distantPast
+        pruneOwn()
     }
 
     /// One-time fold of priority-band rules into topic plans; backups only when something moved.
@@ -642,20 +640,28 @@ public final class Engine {
             // A scheduled message is meant to come back and run rules (e.g. a snooze): no loop guard.
             return try await publisher.publish(req, server: server, topic: topic.topic, priority: priority)
         }
-        let attempt = UUID()
-        let signature = Self.signature(topicId: req.topicId, title: req.title, message: req.message)
+        // Written down before it goes out: the stream may echo it before the POST returns an id, and the app may end in between.
+        let own = StreamState.OwnMessage(at: now(), words: Self.words(topicId: req.topicId, title: req.title, message: req.message),
+                                         tags: req.tags.map { $0.trimmingCharacters(in: .whitespaces) })
         pruneOwn()
-        ownPending[attempt] = (signature, Set(req.tags.map { $0.trimmingCharacters(in: .whitespaces) }), now())
+        state.ownMessages.append(own)
+        saveState()
+        func settle(_ new: StreamState.OwnMessage?) {
+            // Gone when its echo came first.
+            guard let i = state.ownMessages.firstIndex(of: own) else { return }
+            if let new { state.ownMessages[i] = new } else { state.ownMessages.remove(at: i) }
+            saveState()
+        }
         do {
             let id = try await publisher.publish(req, server: server, topic: topic.topic, priority: priority)
-            if let id {
-                ownPending[attempt] = nil
-                ownIds["\(req.topicId.uuidString)/\(id)"] = now()
-            }
-            pruneOwn()
+            if let id { settle(.init(at: own.at, id: "\(req.topicId.uuidString)/\(id)")) }
             return id
         } catch {
-            ownPending[attempt] = nil
+            if case PublishError.transport = error {  // no answer: it may have arrived all the same
+                var late = own
+                late.at = now()
+                settle(late)
+            } else { settle(nil) }
             Log.publish.error("publish failed: \(String(describing: error), privacy: .public)")
             throw error
         }
@@ -687,32 +693,32 @@ public final class Engine {
         performPending { [self] in _ = try? await publish(request, rateKey: rateKey) }
     }
 
-    private static func signature(topicId: UUID, title: String?, message: String) -> String {
+    private static func words(topicId: UUID, title: String?, message: String) -> String {
         // ntfy trims the message, so a clipboard text ending in "\n" must still match its echo.
-        "\(topicId.uuidString)\u{1F}\(title ?? "")\u{1F}\(message.trimmingCharacters(in: .whitespacesAndNewlines))"
+        let text = "\(topicId.uuidString)\u{1F}\(title ?? "")\u{1F}\(message.trimmingCharacters(in: .whitespacesAndNewlines))"
+        return Marketplace.sha256Hex(Data(text.utf8))
     }
 
-    /// Bounded: entries live 2 minutes, at most 1000 ids.
+    /// An echo comes as late as the next connection, and a server keeps messages for hours or days: a week, at most 1000.
     private func pruneOwn() {
-        let cutoff = now().addingTimeInterval(-120)
-        ownIds = ownIds.filter { $0.value > cutoff }
-        ownPending = ownPending.filter { $0.value.date > cutoff }
-        if ownIds.count > 1000 {
-            ownIds = Dictionary(uniqueKeysWithValues: ownIds.sorted { $0.value > $1.value }.prefix(1000).map { ($0.key, $0.value) })
-        }
+        let cutoff = now().addingTimeInterval(-7 * 24 * 3600)
+        state.ownMessages.removeAll { $0.at <= cutoff }
+        if state.ownMessages.count >= 1000 { state.ownMessages.removeFirst(state.ownMessages.count - 999) }
     }
 
-    var ownEchoCount: Int { ownIds.count + ownPending.count }
+    var ownEchoCount: Int { state.ownMessages.count }
 
-    private enum OwnEcho { case id(String), pending(UUID) }
-
-    private func findOwnEcho(_ m: Message) -> OwnEcho? {
-        guard !ownIds.isEmpty || !ownPending.isEmpty else { return nil }
+    /// The entry a message from the stream answers: by its id, or by its words, tags and time while the id is unknown.
+    private func findOwnEcho(_ m: Message) -> Int? {
         pruneOwn()
-        if ownIds[m.id] != nil { return .id(m.id) }
-        let sig = Self.signature(topicId: m.topicId, title: m.title, message: m.body)
-        return ownPending.lazy.filter { $0.value.signature == sig && (m.tags.isEmpty || $0.value.tags.isSubset(of: m.tags)) }
-            .min { $0.value.date < $1.value.date }.map { .pending($0.key) }
+        guard !state.ownMessages.isEmpty else { return nil }
+        if let i = state.ownMessages.firstIndex(where: { $0.id == m.id }) { return i }
+        let words = Self.words(topicId: m.topicId, title: m.title, message: m.body)
+        return state.ownMessages.firstIndex { own in
+            guard own.words == words, m.tags.isEmpty || Set(own.tags).isSubset(of: m.tags) else { return false }
+            // Just sent, or by the server's clock from the time of the send. The same words an hour later are a new message.
+            return now().timeIntervalSince(own.at) < 120 || (-120...600).contains(m.date.timeIntervalSince(own.at))
+        }
     }
 
     // MARK: commands
@@ -932,13 +938,11 @@ public final class Engine {
             return
         }
         advanceCursor(serverId: serverId, time: r.message.time)
-        guard result == .inserted else { return }  // replay of a message we already have
         if let echo {
-            switch echo {
-            case let .id(id): ownIds[id] = nil
-            case let .pending(id): ownPending[id] = nil
-            }
+            state.ownMessages.remove(at: echo)
+            saveStateSoon()
         }
+        guard result == .inserted else { return }  // replay of a message we already have
         if let topic {
             if let clip { downloadText(m, attachment: clip, topic: topic) }
             history.purge(topicId: topic.id, keep: topic.retention.count, days: topic.retention.days, now: now())
