@@ -6,6 +6,7 @@
 - Baseline: branch qa/trial @ 744eb2d, v1.13.0 (269 Swift Testing + 45 XCTest green). Evidence: forensics (classes S1–S5, G1–G9) of this QA run, code read of `Engine.swift` (receive, advanceCursor, reconnectAll, pathChanged), `Stream/NtfyStream.swift`, `Stream/StreamEvent.swift` (StreamURL), `Dispatch/Dispatcher.swift`, `History/HistoryStore.swift`, `Config/ConfigStore.swift`, `Tests/NtfyBarCoreTests/{Support,EngineStreamTests,DispatcherTests,PopupContentTests}.swift`.
 - Amendment 1 (2026-12-12): the owner decided PD-1 and PD-2 (§4). Batch B4 adds R-07, R-08, M-03, M-04 and one plain assert in D-04.
 - Amendment 2 (2026-12-27): the bell's panel, message actions, Undo, mute, topics in the panel and Settings Cancel (1.15.3 plus the unreleased changes; the intent is CHANGELOG `[Unreleased]` and the README). Batch B5 adds Q-01–Q-03, K-01–K-04, U-01, U-02, V-01, V-02, T-02 and PD-3. Code read: `RecentPanel.swift`, `MessageActions.swift`, `EffectPerformer.swift`, `Notifier.swift`, `TopicsTab.swift`, `HistoryWindow.swift`, `Dispatch/Dispatcher.swift`, `Dispatch/Effect.swift`, `History/HistoryStore.swift`, `Engine.swift`.
+- Amendment 3 (2026-12-30): the command line, its permissions, own-message recognition, received and sent files, drafts, timed pause and Simplified Chinese (CHANGELOG 1.17.0 and `[Unreleased]`, `ntfybar --help`). Batches B6–B9 add CP, OW, FL, MP, DR and ZH scenarios and PD-4 to PD-9. No confirmed bug class, so no XFAIL-C. Code read: `CLI/*.swift`, `CommandLineHost.swift`, `CommandLineClient.swift`, `SendPort.swift`, `Engine.swift`, `Publish/Publisher.swift`, `History/HistoryStore.swift`, `Util/AttachmentFile.swift`, `EffectPerformer.swift`, `PublishWindow.swift`, `FeedbackKit.swift`, `UsageData.swift`, `LogExport.swift`.
 
 ## 0. How to read
 
@@ -97,6 +98,12 @@ Timing words:
 | `HistoryStoreTests` (`hiddenTopicsAreLeftOutUnlessChosen`, `deletedStaysDeletedAndUndoBringsItBack`, bulk mark and unmark) | hidden topics in queries, delete survives a replay, restore keeps the read state |
 | `RecentPanelTests` | click routing, bell menu, filter remembered, paging, open row kept, Mark All Read / a day, arrows, delete moves the cursor, bulk undo and its expiry, mute times (UTC), card menu, a topic left out of the panel |
 | `SettingsWindowTests` | Cancel and Escape drop a new topic, server or rule (also while typing); an unsaved edit outlives a look at another page |
+| `CLIProtectionTests`, `CLITests` (incl. `vectors/commands.json`), `CLIEngineTests` | change classes, the three switches, user rules never switched on, markers never printed, grants bound to address + name, live-file races, rechecks between messages, 10-a-minute limit, links into the data folder |
+| `SendPortTests`, `CommandLineHostTests` | channel retries, limits, lost replies, restart; the built program, made-up home, export mode 600, unsaved edits, compose, download folder below Library or hidden |
+| `OwnEchoTests` | restart, crash, send cut off, files, lost or 5xx answer, equal sends, replay, one week |
+| `ReceivedFilesTests`, `AttachmentTests`, `SendFilesTests`, `FinderSendServiceTests`, `SendingSettingsTests` | name cleaning, equal names, quarantine and what may open, grouped notice, failure reasons, Finder files into Publish, device tag |
+| `LoginTransportTests`, `LogExportTests` | connection test answers, redirect, timeout, one refused-sign-in notice per server; log file mode and symlink |
+| `FeedbackTests`, `UsageKitTests`, `DraftPersistenceTests`, `PublishDraftTests`, `Language*Tests` (incl. `Scripts/l10n.py --quick`) | Welcome holds usage data, Welcome-shown gate, report and Publish drafts, a message keeps its topic, every zh-Hans text present with the same placeholders |
 
 Not planned (no hermetic core test, or below the cap): G3 hotkey suspension, G4 support-card counting of output banners, G5 editor default display (app-target views/`UserDefaults.standard`); S4 watchdog limit growth (by design); S5 missing default-level reconnect/catch-up log lines (suggestion for the fixer, not a test). Manual checks: G6–G8 and a live check of the 2026-11-01 incident (VPN up/down while a clipboard push is in flight).
 
@@ -384,6 +391,287 @@ The panel and the History window show one history.
 - Evidence: `TopicsTab.swift:429-435`.
 - Discriminates: changes made after the editor took its draft (a save that writes the draft whole undoes both).
 
+### CP — Command permissions
+
+What a command may change, read or send, and what its answers show.
+
+#### CP-01 | P0 | it | DEFERRED | Messages kept from a topic's old name or server stay hidden after the permission is given again
+- Status when built: GUARD.
+- Given: an app model on a sandbox store, server `https://qa.invalid`, a topic with the read permission; two messages in history, one from the present name and server, both marked with the text `qa-secret`.
+- When: the topic's name is changed, then `ntfybar messages list --json` runs; the permission is given again and it runs again; then the same with the server's address changed.
+- Then: before re-granting, rows are `hidden` with no `untrusted`; after re-granting, the old messages are still `hidden`; `qa-secret` appears in no answer after either change.
+- Evidence: `CLIWork.swift` `messageRow` (name and server of the stored message), `CLIState.swift` `commandIdentity`.
+- Discriminates: a stored message whose topic name or server differs from the present one — a check of the topic's switch alone would show it.
+
+#### CP-02 | P0 | unit | DEFERRED | A command cannot keep a user's command, widen when it runs and switch it on
+- Status when built: GUARD.
+- Given: the protected switch on; an enabled rule with `builtin.runCommand` and a priority condition on one topic.
+- When: `rules replace` with `hidden: ["command"]`, every topic, a condition that always matches; then `rules on`.
+- Then: the saved rule is off; `rules on` is refused (`protected`); the answer never holds the command text.
+- Evidence: `CLIRules.swift` `readRule` (userRule switches off), `CLIProtection.swift` user rule switched on.
+- Discriminates: protected switch on — a class taken from the protected level instead of user would allow it.
+
+#### CP-03 | P0 | unit | GUARD | A new server and topic never reach a command rule without the protected switch
+- Given: the protected switch off; an every-topic rule with `builtin.runCommand` (once on, once off).
+- When: `servers add https://qa-other.invalid`, then `topics add --label X --server <that>`.
+- Then: the server is added; the topic add is refused (`protected`) both times; with no user-step rule it succeeds and the new topic has no copy, download, command or card.
+- Evidence: `CLIProtection.swift` new-topic branch (`automates`).
+- Discriminates: a rule limited to another topic — it must not block the add.
+
+#### CP-04 | P1 | it | DEFERRED | A command cannot make a program or Library folder the download folder
+- Status when built: XFAIL-S.
+- Given: a made-up home inside the sandbox with `Library/LaunchAgents`, `Applications` and `Downloads`.
+- When: `CommandLineHost.downloadDirectory` is asked for `Applications`, `library/LaunchAgents` (other letter case), and a symlink to `Applications`.
+- Then: each is refused (nil); `Downloads` is accepted.
+- Evidence: `CommandLineHost.swift` `downloadDirectory` excludes only `Library` and the data folder; the command line promises no system or program folder.
+- Today: `Applications` expected to be accepted.
+
+#### CP-05 | P1 | it | DEFERRED | The exported log holds no topic name, sign-in or message text
+- Status when built: GUARD.
+- Given: marker strings as topic name, token and message text; a sandbox engine.
+- When: a refused sign-in, a failed publish, a failed download, a failing rule and a command run; then the log entries are collected and written to a sandbox folder.
+- Then: the file holds none of the three markers and holds at least one entry of each category that was triggered.
+- HARNESS H12: `LogExport.entries()` internal. If the test process cannot read its own log store, fail with `HARNESS:`.
+- Evidence: `LogExport.swift`; several `privacy: .public` error texts in `EffectPerformer.swift` and `Engine.swift`.
+- Discriminates: a positive entry per category — an empty log would pass otherwise.
+
+#### CP-06 | P1 | it | DEFERRED | A permission given for an address comes back when the address is changed back (PD-4)
+- Status when built: DECISION.
+- Given: a topic with read and send permission at address A.
+- When: the server address becomes B, then A again, with no topic save in between.
+- Then: at B both are off; at A again both are on (today).
+- Evidence: `CLIState.swift` `commandIdentity` is a stored hash that is only compared; `TopicsTab.swift` `clearStaleCommandPermissions` runs only on a topic save. PD-4.
+- Discriminates: the middle state B — a permission that ignored the address would stay on there.
+
+#### CP-07 | P1 | unit | DEFERRED | A command may rewrite a switched-off rule with user or protected steps without the switch (PD-5)
+- Status when built: DECISION.
+- Given: the protected switch off; a switched-off rule with `builtin.runCommand`.
+- When: `rules remove <rule> --yes`; then `rules replace <rule>` with only a name.
+- Then: remove is refused (`protected`); replace succeeds and the command is gone (today).
+- Evidence: `CLIProtection.swift` asks the switch for a removed rule, not for removed steps. PD-5.
+- Discriminates: the same rule through `remove` and through `replace`.
+
+#### CP-08 | P1 | it | DEFERRED | `send` with a text and a refused file sends the text and reports 1 of 2 (PD-6)
+- Status when built: DECISION.
+- Given: a topic with send permission; a stub server that accepts.
+- When: `send --topic X --text hello <a folder>`.
+- Then: one request with the text; `sent` 1, `of` 2, exit 1 (today).
+- Evidence: `Engine.sendCommand` checks each item just before its send; `Engine.send` (Publish) checks all first. PD-6.
+- Discriminates: the bad item is second — a check of all items first would send nothing.
+
+#### CP-09 | P2 | unit | DEFERRED | An answer never shows a full topic name, also when a label holds it with invisible characters
+- Status when built: XFAIL-S.
+- Given: a topic whose label is its own name with U+200B in the middle (typed in Settings; commands refuse such a label).
+- When: `topics list` without `--json`.
+- Then: the answer, invisible characters removed, does not contain the topic name.
+- Evidence: `CLIOutput.done` redacts first; `CLIOutput.inline` removes the characters afterwards.
+- Today: the full name expected in the text answer.
+
+#### CP-10 | P2 | it | DEFERRED | A command send becomes the topic a fresh Publish draft starts with (PD-9)
+- Status when built: DECISION.
+- Given: two topics with send permission for the second; the last topic the user sent to is the first.
+- When: `send --topic <second> --text x`, then a new empty draft picks its default topic.
+- Then: the draft picks the second (today).
+- Evidence: `Engine.sendCommand` saves `publish.lastTopicId`; `AppModel.lastPublishTopic`. PD-9.
+- Discriminates: a first topic that differs from the command's.
+
+### OW — Own messages
+
+What this Mac sent is not announced again; what others sent always is.
+
+#### OW-01 | P0 | it | DEFERRED | Another device's message without tags is announced although an own send with the same words is unconfirmed
+- Status when built: XFAIL-S.
+- Given: a topic; a send of `lunch?` whose answer is lost (502), so its entry has no id.
+- When: the stream delivers `lunch?` with the same title, a different id and no tags (a phone or `curl`), a few seconds later.
+- Then: it is notified and counts as unread; it is not marked as sent.
+- Evidence: `Engine.findOwnEcho` accepts `m.tags.isEmpty` for an entry that has a device tag; the same entry waits up to a week for a send that never arrived.
+- Today: marked sent and read, no notification, no rules or commands.
+- Discriminates: no tags — a tagged stranger (`other-mac`) is already announced and proves nothing.
+
+#### OW-02 | P2 | it | DEFERRED | A message older than the send does not use up the sent message
+- Status when built: XFAIL-S.
+- Given: process missed on; a send in flight.
+- When: the stream first delivers a not yet stored message with the same words and tags but a time one hour before the send, then the send's own echo.
+- Then: the old one is announced; the echo is marked sent and not announced.
+- Evidence: `Engine.findOwnEcho`: `now - own.at < 120` matches whatever the message's time is.
+- Today: the old one is taken as the echo and the real echo is announced.
+- Discriminates: the message time, one hour before the send.
+
+#### OW-03 | P1 | it | DEFERRED | A sent message is known again when its title has spaces at an end
+- Status when built: XFAIL-S.
+- Given: a send with title `Demo ` whose answer is lost.
+- When: after a restart the server delivers it with the title `Demo`.
+- Then: marked sent, not notified.
+- Evidence: `Engine.words` trims the message only. Assumption to state in the harness: the server trims the title as it trims the message.
+- Today: announced as new.
+- Discriminates: the trailing space; `Demo` without it passes today.
+
+#### OW-04 | P1 | it | DEFERRED | A message sent by command is not announced on this Mac (PD-7)
+- Status when built: DECISION.
+- Given: a subscribed topic with send permission.
+- When: `send --topic X --text build-done`; the stream delivers the echo, then the same words with another tag.
+- Then: the echo is stored as sent and not notified; the other one is notified (today).
+- Evidence: `Engine.sendCommand` records the send like the user's own. PD-7.
+- Discriminates: the second message with another device tag.
+
+#### OW-05 | P0 | it | GUARD | A pending own send never takes a message of another topic
+- Given: topics A and B on one server; a send to A in flight.
+- When: the stream delivers the same title, text and tags on B, then the echo on A.
+- Then: B's message is notified; A's echo is not.
+- Evidence: `Engine.words` includes the topic.
+- Discriminates: the message on B arrives first.
+
+#### OW-06 | P0 | it | DEFERRED | A sent message that was cleared or purged stays silent when the server replays it
+- Status when built: GUARD.
+- Given: a sent message whose echo arrived.
+- When: History is cleared and the stream reconnects and replays it; then the same with retention count 1 and two newer messages.
+- Then: no notification and no command for it in either case.
+- Evidence: `HistoryStore` keeps deleted ids; the own-send entry is already gone by then.
+- Discriminates: clear and purge — the own-send list alone would announce it.
+
+#### OW-07 | P2 | unit | DEFERRED | A damaged own-send entry in `state.json` costs only itself
+- Status when built: GUARD.
+- Given: a `state.json` with a cursor, one readable and one broken `ownMessages` entry, and one without the list (an older version's file).
+- When: it is loaded.
+- Then: cursor and the readable entry stay; the older file loads with an empty list.
+- Evidence: `ConfigStore.swift` `StreamState.init(from:)`.
+- Discriminates: the broken entry between good data.
+
+### FL — Files
+
+Received files, the download folder and files sent from Publish.
+
+#### FL-01 | P1 | it | DEFERRED | A file with a long non-Latin name is saved
+- Status when built: XFAIL-S.
+- Given: an attachment named with 100 Chinese characters and `.pdf` (over 255 bytes).
+- When: `AttachmentFile.download` runs into a sandbox folder with a stub server.
+- Then: one file is saved, its name at most 255 bytes, ending in `.pdf`.
+- Evidence: `AttachmentFile.sanitizedName` cuts at 120 characters, not bytes.
+- Today: the move fails with a name-too-long error; the user gets 'download failed'.
+- Discriminates: a 100-character Latin name passes today.
+
+#### FL-02 | P2 | unit | DEFERRED | A name that is cut keeps its extension
+- Status when built: XFAIL-S.
+- Given: a 200-character name ending in `.pdf`.
+- When: `sanitizedName` runs.
+- Then: the result ends in `.pdf` and is at most 120 characters.
+- Evidence: `AttachmentFile.swift` `prefix(120)`.
+- Today: the extension is lost; the saved file has no type and no Open.
+- Discriminates: a name longer than the cut.
+
+#### FL-03 | P2 | it | DEFERRED | A broken link with the file's name in the download folder does not stop the download
+- Status when built: XFAIL-S.
+- Given: `a.txt` in the download folder is a symlink to a missing path.
+- When: an attachment `a.txt` is downloaded.
+- Then: it is saved as `a (2).txt`; nothing is written through the link.
+- Evidence: `AttachmentFile.download` asks `fileExists`, which follows links, then `moveItem` finds the link.
+- Today: the download fails.
+- Discriminates: a link whose target is missing.
+
+#### FL-04 | P1 | it | DEFERRED | A download folder that cannot be written still gets the message announced
+- Status when built: GUARD.
+- Given: a topic that notifies and downloads; the download folder is read-only (mode 500), then a plain file in place of the folder.
+- When: the message arrives.
+- Then: one notification with the message and 'download failed' each time; nothing is written elsewhere.
+- Evidence: `EffectPerformer.downloadAutomatically` error branch.
+- Discriminates: both kinds of unusable folder; the test restores the mode.
+
+#### FL-05 | P0 | it | GUARD | A hostile file name stays inside a recreated download folder and is quarantined
+- Given: the download folder does not exist; a stub server.
+- When: attachments named `../../x.command` and `.zshrc` are downloaded.
+- Then: both files are directly inside the folder, carry `com.apple.quarantine`, and `canOpen` is false for the script.
+- Evidence: `AttachmentFile.download`, `sanitizedName`, `quarantine`.
+- Discriminates: a path with parents and a hidden name.
+
+#### FL-06 | P0 | it | DEFERRED | Publish never uploads a file of NtfyBar's own data folder, also through a link
+- Status when built: GUARD.
+- Given: a sandbox app model; a symlink outside the data folder to `config.json`, a hard link to it, and a folder.
+- When: each is put into the Publish draft and sent.
+- Then: the stub server gets no request for any of them; the draft keeps the file and says why.
+- Evidence: `PublishDraft.send` passes `excludingDataFiles`; `Outgoing.withCommandFile`.
+- Discriminates: links — a path-prefix check alone lets the hard link through.
+
+#### FL-07 | P1 | it | DEFERRED | The notification of a message with an automatic download waits for the file (PD-8)
+- Status when built: DECISION.
+- Given: a topic that notifies and downloads; the download seam does not answer yet.
+- When: an urgent message arrives; later the download ends.
+- Then: no notification before, one after (today).
+- Evidence: `EffectPerformer.perform` holds the notice in `fileNotices`. PD-8.
+- Discriminates: the unanswered download.
+
+### MP — Mute, pause and the sign-in notice
+
+Timed silence ends on time; the refused sign-in is told once.
+
+#### MP-01 | P1 | it | DEFERRED | A pause set by command ends by itself, also after a restart
+- Status when built: GUARD.
+- Given: an engine on `QAClock` with a notifying topic.
+- When: `pause --for 2h`; a message; a new engine on the same folder; a message at +1 h; clock to +2 h 1 s; a message.
+- Then: no alert for the first two, one for the third; `status` says `paused` false at the end.
+- Evidence: `Config.isPaused(at:)`, `CLI.deadline`.
+- Discriminates: the clock on both sides of the deadline.
+
+#### MP-02 | P2 | unit | DEFERRED | `--until` a time the clock skips still fires the same night
+- Status when built: GUARD.
+- Given: `Asia/Jerusalem`, now 00:00 on 2027-03-26, the night the clock jumps 02:00 to 03:00.
+- When: `pause --until 02:30`.
+- Then: the deadline is after now and at most 3 hours later.
+- Evidence: `CLI.time` uses `nextDate` with `.nextTime`.
+- Discriminates: a skipped wall time — a next-day match would be 25 hours later.
+
+#### MP-03 | P2 | it | DEFERRED | A command that changes another setting does not repeat the refused sign-in notice
+- Status when built: GUARD.
+- Given: a server whose stream reported 401 once; the notice sink counts.
+- When: `settings set bellOpens menu`; the stream reports 401 again.
+- Then: still one notice.
+- Evidence: `Engine.streamChanged` `warnedServers`, filtered again in `applyStreams`.
+- Discriminates: the second 401 after a command save.
+
+### DR — Drafts
+
+Typed text survives, sent text does not come back, a draft keeps its topic.
+
+#### DR-01 | P2 | it | DEFERRED | A report sent after its window was closed and reopened does not come back
+- Status when built: XFAIL-S.
+- Given: form A with a typed report, stored in the test defaults; form B made as the reopened window.
+- When: A's send succeeds (`dropSentDraft`), then a switch in B is changed.
+- Then: no report is stored, and B does not offer the sent text.
+- Evidence: `FeedbackKit.swift` `dropSentDraft` clears the store only; B keeps the text and `saveDraft` writes it again.
+- Today: stored again and sendable twice.
+- Discriminates: the second form; one form alone is covered.
+
+#### DR-02 | P1 | it | DEFERRED | A restored draft for a switched-off topic is not sent, moved or overwritten
+- Status when built: GUARD.
+- Given: a draft with text for topic A, saved; A switched off; a new app model restores it.
+- When: it picks a default topic, Send is called, then `compose --topic B --text other`.
+- Then: topic still A, no request, compose answers `busy`, the text is unchanged.
+- Evidence: `PublishDraft.selectDefaultTopic`, `send`, `CommandLineHost.compose`.
+- Discriminates: a second, enabled topic B.
+
+### ZH — Simplified Chinese
+
+Every text translated and readable; command output stays English.
+
+#### ZH-01 | P1 | live | GUARD | The full string check passes
+- Given: the built package.
+- When: `Scripts/l10n.py --check`, run by itself (it builds, so not inside `qa.sh`).
+- Then: exit 0: no text missing from a catalog, untranslated, with other placeholders or looked up by nothing.
+- Evidence: `Scripts/l10n.py`; `swift test` runs only `--quick`.
+
+#### ZH-02 | P1 | agent | GUARD | Chinese texts are not cut in the panel, Settings, History, Publish and popups
+- Given: offscreen renders with the zh-Hans bundle and made-up topics with long labels (H15).
+- When: each picture is reviewed.
+- Then: no cut, overlapping or English text apart from names and code; any finding names the view and text.
+- Evidence: fixed widths in `SettingsView.swift`, `GuideContent.swift` and fixed-size buttons in `RecentPanel.swift`; no script can judge clipping in them.
+
+#### ZH-03 | P2 | unit | DEFERRED | Command answers are English whatever the app's language
+- Status when built: GUARD.
+- Given: `Texts.bundle` set to a bundle that turns every looked-up text into a Chinese marker.
+- When: `rules steps`, `settings list`, `status`, a refusal and a saved-off note are produced.
+- Then: no marker in any answer outside `untrusted`.
+- Evidence: `CLIRules.builtinName` keeps English names; other wording lives in the CLI files.
+- Discriminates: the marker bundle.
+
 ## 3. Harness (smallest first)
 
 | # | Piece | Where | Notes |
@@ -399,6 +687,10 @@ The panel and the History window show one history.
 | H9 | Notification sink | `Notifier` | `var sink: ((NotificationText) -> Void)?`, checked first in both `post` methods (a message post passes `text ?? NotificationText.message`), returns before `UNUserNotificationCenter`. Every app test that can post sets it. No behaviour change. |
 | H10 | Panel off screen | `QAPanelSupport.swift` | The `SettingsWindowTests` way: a window that says it is key and is never ordered front, `NSHostingView(RecentPanelView(list:))`, post `didBecomeKey`, turn the run loop, `window.sendEvent` real `NSEvent` key events. A key that must work is the positive control. |
 | H11 | Command without user shell files | Q-01 test | `setenv("ZDOTDIR", sandbox)` for the test, restored after; the command is `printf` only. |
+| H12 | Log entries reachable | `LogExport.entries` | `private` dropped; the test writes to `sandbox` with `LogExport.write`. No behaviour change. |
+| H13 | Own-message rig (test file) | `Tests/NtfyBarCoreTests/OwnQASupport.swift` | Copy of the `OwnEchoTests` pattern: `QAClock`, stub that answers publishes by script and streams given lines (with and without `tags`; a fake that trims `title` and `message` as the server is assumed to), collects notify ids. |
+| H14 | Command in process (test file) | app tests | `CLI.parse` + `CommandLineHost(model:).run` on `AppModel` with a sandbox store and `https://qa.invalid`; core tests build `CLIState` and `CLIContext` directly. No app change. |
+| H15 | zh-Hans bundle (test file) | app tests | `xcrun xcstringstool compile Resources/Localizable.xcstrings` into `sandbox`, loaded with the existing `withLanguage(Bundle)`. For ZH-02 the same `.lproj` beside a sandbox copy of the debug binary, run with its `--render-*` flags and `NTFYBAR_CONFIG_DIR`. |
 
 ## 4. Product decisions
 
@@ -407,10 +699,16 @@ The panel and the History window show one history.
 | PD-1 | A message reaches the server while NtfyBar is reconnecting, on a topic with "process missed" off. What does the user get? | A: today: History only; a "N messages while away" notice only if the topic notifies or pops up. B: every topic with any effect (clipboard, command, attachment) gets the notice. C: B, plus messages at most 5 min (300 s) older than the reconnect run as live (copy, rules, command). | Decided: C, 5-minute (300 s) window, since rule, new/re-enabled topic catch-up only (owner, 2026-12-12) | M-01 (B part), M-02 (C part), M-03, M-04, D-04 (since rule) |
 | PD-2 | A stream stopped by 401/403 or a redirect: when does it try again? | A: today: only after a settings edit or relaunch. B: also once on every wake / network change (no loop). C: B plus once every 15 min. | Decided: B with a retry budget of 5 per 10 min per stream (owner, 2026-12-12) | R-04, R-07, R-08 |
 | PD-3 | A muted topic's command fails: does the "Command failed" alert show? | A: today: it shows. B: muted topics are silent about failures too (the log still has them). | A: today (no field data) | none asserts it (Q-01 leaves it out) |
+| PD-4 | The server address or topic name changes and later changes back: does the command permission return? | A: today: yes. B: a change removes it for good. | A: today (no field data) | CP-06 |
+| PD-5 | May `rules replace` drop the steps of a switched-off user or protected rule without the protected switch, although removing the rule needs it? | A: today: yes. B: dropping such a step needs the switch. | A: today (no field data) | CP-07 |
+| PD-6 | `send` with text and files where a later file is refused. | A: today: what comes before it is sent. B: check everything first, send nothing. | A: today (no field data) | CP-08 |
+| PD-7 | A message sent with `ntfybar send` to a topic this Mac subscribes to: announced here? | A: today: no, it counts as sent from here. B: yes, a command send alerts. | A: today (no field data) | OW-04 |
+| PD-8 | A message with an automatic download: when does its notification come? | A: today: when the download ends or fails. B: after a few seconds without the file. | A: today (no field data) | FL-07 |
+| PD-9 | Does a command send change the topic Publish starts with? | A: today: yes. B: only the user's sends do. | A: today (no field data) | CP-10 |
 
 ## 5. Batches
 
-Each batch = one local commit. `qa.sh` runs the plan↔test coverage check on every run, `--filter` included: a plan ID without a test is listed as `missing` and fails the run. B1–B5 are in.
+Each batch = one local commit. `qa.sh` runs the plan↔test coverage check on every run, `--filter` included: a plan ID without a test is listed as `missing` and fails the run. B1–B5 are in; B6–B9 are amendment 3.
 
 | Batch | IDs | Files | Harness | Expected first run |
 |---|---|---|---|---|
@@ -419,5 +717,11 @@ Each batch = one local commit. `qa.sh` runs the plan↔test coverage check on ev
 | B3 | M-01, M-02, R-04, T-01 (P-01 stays DEFERRED) | `MissedQATests.swift` (new), `ReconnectQATests.swift`, `TopicsQATests.swift` (new); `TopicsTab.swift` + core rules file (H6) | H6 | T-01 PASS; M-01, M-02, R-04 XFAIL under `PD-n open` until the PD is decided. Not on the first fix batch's path. |
 | B4 | R-07, R-08, M-03, M-04; D-04 gets one plain assert (no new ID, stays XFAIL-S) | `ReconnectQATests.swift`, `MissedQATests.swift`, `DeliveryQATests.swift` | none: `QAClock`, `makeQAEngine(now:configure:)`, `replay`, `Flag` and `Engine.update` suffice; no Sources change | M-03, R-08 PASS (header GUARD); R-07, M-04 XFAIL (header XFAIL-S); D-04 stays XFAIL, its new assert passes. Built before the fixers: F-5 (R-04, R-07), then F-4 (M-01, M-02, M-04). |
 | B5 | Q-01, Q-02, Q-03, K-01, K-02, K-03, K-04 (manual, no test), U-01, U-02, V-01, V-02, T-02 | `Tests/NtfyBarAppTests/` `QACase.swift`, `QAPanelSupport.swift`, `MuteQATests.swift`, `PanelKeysQATests.swift`, `UndoQATests.swift`, `PanelHistoryQATests.swift`; `Tests/NtfyBarCoreTests/QuietQATests.swift` (Q-02); `EffectPerformer.swift` (H8), `Notifier.swift` (H9) | H7–H11 | Q-02, Q-03, K-02, U-02, V-01, V-02, T-02 PASS; Q-01, K-01, K-03, U-01 XFAIL. |
+| B6 | CP-03, OW-05, FL-05 | `Tests/NtfyBarCoreTests/OwnQASupport.swift`, `OwnMessagesQATests.swift`, `CommandQATests.swift`, `FilesQATests.swift` (new) | H13 | 3 PASS. |
+| B7 | CP-01, CP-02, CP-04, CP-05, CP-06, CP-07, CP-08, CP-09, CP-10 | `CommandQATests.swift`; `Tests/NtfyBarAppTests/CommandQAHostTests.swift` (new); `LogExport.swift` (H12) | H12, H14 | CP-04, CP-09 XFAIL; rest PASS. |
+| B8 | OW-01, OW-02, OW-03, OW-04, OW-06, OW-07, FL-01, FL-02, FL-03, FL-06 | `OwnMessagesQATests.swift`, `FilesQATests.swift`; `Tests/NtfyBarAppTests/FilesQAAppTests.swift` (new) | H13, H14 | OW-01, OW-02, OW-03, FL-01, FL-02, FL-03 XFAIL; rest PASS. |
+| B9 | FL-04, FL-07, MP-01, MP-02, MP-03, DR-01, DR-02, ZH-01, ZH-02, ZH-03 | app and core files above, `DraftsQATests.swift`, `LanguageQATests.swift` (new); ZH-01 is a command, ZH-02 renders | H9, H14, H15 | DR-01 XFAIL; rest PASS. |
 
 Totals: 35 scenarios — GUARD 33 (D-01, D-02, D-03, D-04, D-05, D-06, D-07, R-01, R-02, R-03, R-04, R-05, R-06, R-07, R-07b, R-08, R-09, M-01, M-02, M-03, M-04, T-01, Q-01, Q-02, Q-03, K-01, K-02, K-03, U-01, U-02, V-01, V-02, T-02), XFAIL-S 0, DECISION 0, DEFERRED 2 (P-01; K-04, manual), XFAIL-C 0. P0: D-01, D-02, D-06, M-01, Q-01, Q-02, K-01, K-02, K-04, U-02, V-01, V-02; P1: D-05, R-01–R-07, R-07b, R-09, M-02, M-03, M-04, T-01, P-01, Q-03, K-03, U-01; P2: D-03, D-04, D-07, R-08, T-02.
+
+Amendment 3: 32 scenarios — DECISION 6, GUARD 17, XFAIL-S 9 (by status when built); P0 8, P1 14, P2 10.
