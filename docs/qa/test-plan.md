@@ -568,7 +568,7 @@ Received files, the download folder and files sent from Publish.
 - Today: the download fails.
 - Discriminates: a link whose target is missing.
 
-#### FL-04 | P1 | it | DEFERRED | A download folder that cannot be written still gets the message announced
+#### FL-04 | P1 | it | GUARD | A download folder that cannot be written still gets the message announced
 - Status when built: GUARD.
 - Given: a topic that notifies and downloads; the download folder is read-only (mode 500), then a plain file in place of the folder.
 - When: the message arrives.
@@ -591,7 +591,7 @@ Received files, the download folder and files sent from Publish.
 - Evidence: `PublishDraft.send` passes `excludingDataFiles`; `Outgoing.withCommandFile`.
 - Discriminates: links — a path-prefix check alone lets the hard link through.
 
-#### FL-07 | P1 | it | DEFERRED | The notification of a message with an automatic download waits for the file (PD-8)
+#### FL-07 | P1 | it | DECISION | The notification of a message with an automatic download waits for the file (PD-8)
 - Status when built: DECISION.
 - Given: a topic that notifies and downloads; the download seam does not answer yet.
 - When: an urgent message arrives; later the download ends.
@@ -603,7 +603,7 @@ Received files, the download folder and files sent from Publish.
 
 Timed silence ends on time; the refused sign-in is told once.
 
-#### MP-01 | P1 | it | DEFERRED | A pause set by command ends by itself, also after a restart
+#### MP-01 | P1 | it | GUARD | A pause set by command ends by itself, also after a restart
 - Status when built: GUARD.
 - Given: an engine on `QAClock` with a notifying topic.
 - When: `pause --for 2h`; a message; a new engine on the same folder; a message at +1 h; clock to +2 h 1 s; a message.
@@ -611,7 +611,7 @@ Timed silence ends on time; the refused sign-in is told once.
 - Evidence: `Config.isPaused(at:)`, `CLI.deadline`.
 - Discriminates: the clock on both sides of the deadline.
 
-#### MP-02 | P2 | unit | DEFERRED | `--until` a time the clock skips still fires the same night
+#### MP-02 | P2 | unit | GUARD | `--until` a time the clock skips still fires the same night
 - Status when built: GUARD.
 - Given: `Asia/Jerusalem`, now 00:00 on 2027-03-26, the night the clock jumps 02:00 to 03:00.
 - When: `pause --until 02:30`.
@@ -619,7 +619,7 @@ Timed silence ends on time; the refused sign-in is told once.
 - Evidence: `CLI.time` uses `nextDate` with `.nextTime`.
 - Discriminates: a skipped wall time — a next-day match would be 25 hours later.
 
-#### MP-03 | P2 | it | DEFERRED | A command that changes another setting does not repeat the refused sign-in notice
+#### MP-03 | P2 | it | GUARD | A command that changes another setting does not repeat the refused sign-in notice
 - Status when built: GUARD.
 - Given: a server whose stream reported 401 once; the notice sink counts.
 - When: `settings set bellOpens menu`; the stream reports 401 again.
@@ -631,7 +631,7 @@ Timed silence ends on time; the refused sign-in is told once.
 
 Typed text survives, sent text does not come back, a draft keeps its topic.
 
-#### DR-01 | P2 | it | DEFERRED | A report sent after its window was closed and reopened does not come back
+#### DR-01 | P2 | it | XFAIL-S | A report sent after its window was closed and reopened does not come back
 - Status when built: XFAIL-S.
 - Given: form A with a typed report, stored in the test defaults; form B made as the reopened window.
 - When: A's send succeeds (`dropSentDraft`), then a switch in B is changed.
@@ -640,7 +640,7 @@ Typed text survives, sent text does not come back, a draft keeps its topic.
 - Today: stored again and sendable twice.
 - Discriminates: the second form; one form alone is covered.
 
-#### DR-02 | P1 | it | DEFERRED | A restored draft for a switched-off topic is not sent, moved or overwritten
+#### DR-02 | P1 | it | GUARD | A restored draft for a switched-off topic is not sent, moved or overwritten
 - Status when built: GUARD.
 - Given: a draft with text for topic A, saved; A switched off; a new app model restores it.
 - When: it picks a default topic, Send is called, then `compose --topic B --text other`.
@@ -664,7 +664,7 @@ Every text translated and readable; command output stays English.
 - Then: no cut, overlapping or English text apart from names and code; any finding names the view and text.
 - Evidence: fixed widths in `SettingsView.swift`, `GuideContent.swift` and fixed-size buttons in `RecentPanel.swift`; no script can judge clipping in them.
 
-#### ZH-03 | P2 | unit | DEFERRED | Command answers are English whatever the app's language
+#### ZH-03 | P2 | unit | GUARD | Command answers are English whatever the app's language
 - Status when built: GUARD.
 - Given: `Texts.bundle` set to a bundle that turns every looked-up text into a Chinese marker.
 - When: `rules steps`, `settings list`, `status`, a refusal and a saved-off note are produced.
