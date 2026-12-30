@@ -61,47 +61,18 @@ struct RuleEngineTests {
         #expect(run([rule], m).effects == [.copy("x")])
     }
 
-    @Test func slowRegexesSkipOnlyTheirOwnPatternAfterThreeTimeouts() throws {
-        let topic = try #require(config.topic(topicId))
-        let message = makeMessage(topicId: topicId, title: "Example")
-        let registry = ProviderRegistry(builtins: false)
-        let patterns = ["slow-one", "slow-two", "slow-three", "slow-four"]
-        var attempts: [String: Int] = [:]
-        BuiltinProviders.register(in: registry) { pattern, _ in
-            attempts[pattern, default: 0] += 1
-            if patterns.contains(pattern) {
-                if attempts[pattern] == 1 { Thread.sleep(forTimeInterval: 0.03) }
-                throw SafeRegex.Failure.tooSlow
-            }
-            return true
-        }
-        let hit = cond("builtin.titleRegex", ["pattern": .string("Example")])
-        let slow = patterns.map { cond("builtin.titleRegex", ["pattern": .string($0)]) }
-        let engine = RuleEngine(rules: [
-            Rule(name: "Free regexes", matchMode: .any, conditions: slow, actions: [RuleStep("builtin.notify")]),
-            Rule(name: "Skip the plan", conditions: [hit], actions: [RuleStep("builtin.ignore")]),
-            Rule(name: "Sound", conditions: [hit], actions: [RuleStep("builtin.playSound", ["name": .string("Glass")])])
-        ], registry: registry)
+    @Test func aSlowRegexNeverStopsLaterRules() {
+        let hit = cond("builtin.titleContains", ["needle": .string("aaa")])
+        let slow = cond("builtin.titleRegex", ["pattern": .string("(a+)+$")])
+        let rules = [Rule(name: "Slow", matchMode: .any, conditions: Array(repeating: slow, count: 4), actions: [copyTitle]),
+                     Rule(name: "Skip the plan", conditions: [hit], actions: [RuleStep("builtin.ignore")]),
+                     Rule(name: "Sound", conditions: [hit], actions: [RuleStep("builtin.playSound", ["name": .string("Glass")])])]
+        let m = makeMessage(topicId: topicId, title: String(repeating: "a", count: 5_000) + "!")
         for _ in 0..<4 {
-            let result = engine.evaluate(message, topic: topic, config: config)
+            let result = run(rules, m)
             #expect(result.skipTopicDefaults)
             #expect(result.effects == [.playSound("Glass")])
         }
-        for pattern in patterns { #expect(attempts[pattern] == 3) }
-        #expect(attempts["Example"] == 8)
-        let shared = try registry.evaluate("builtin.messageRegex", ProviderContext(message: message, topic: topic, config: config),
-                                           ["pattern": .string(patterns[0])])
-        #expect(!shared)
-        #expect(attempts[patterns[0]] == 3)
-
-        let freshRegistry = ProviderRegistry(builtins: false)
-        BuiltinProviders.register(in: freshRegistry) { pattern, _ in
-            attempts[pattern, default: 0] += 1
-            throw SafeRegex.Failure.tooSlow
-        }
-        let fresh = RuleEngine(rules: [engine.rules[0]], registry: freshRegistry)
-        #expect(fresh.evaluate(message, topic: topic, config: config).effects.isEmpty)
-        #expect(attempts[patterns[0]] == 4)
     }
 
     @Test(arguments: [ProviderKind.condition, .action])

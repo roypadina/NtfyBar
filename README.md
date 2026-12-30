@@ -204,8 +204,8 @@ refused or failed, and 2 means wrong usage. Command output goes to stdout and re
 Only you can grant permission to read or send messages in **Settings › Topics › Command line**. In **Settings ›
 General › Command line**, you can allow protected changes such as shortening history or silencing alerts. Only
 you can change a topic's private name, server or command, change a server's address, sign out, or remove topics
-and servers in Settings. Use **Settings › Rules** to enable rules with steps that run, open or send something,
-and **Settings › Plugins** to install plugins or grant consent and permissions. Only you can turn on usage data in
+and servers in Settings. Use **Settings › Rules** to enable rules with steps that run, open or send something
+or with a regular expression, and **Settings › Plugins** to install plugins or grant consent and permissions. Only you can turn on usage data in
 **Settings › General**, clear **History**, and press **Send** on a draft in **Publish**.
 
 A program that runs as you can still read and change NtfyBar's files itself.

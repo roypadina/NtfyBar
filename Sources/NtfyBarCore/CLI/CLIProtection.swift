@@ -114,7 +114,7 @@ extension CLI {
                     onlyUser("Add this topic in Settings › Topics.")
                 }
                 if host != .generatedTopic(id: topic.id, name: topic.topic) { requiresSwitch("topic name") }
-                if rules.contains(where: { $0.applies(to: topic.id) && ruleClass($0).kind == .user }) {
+                if rules.contains(where: { $0.applies(to: topic.id) && automates($0) }) {
                     requiresSwitch("topic automation")
                 }
                 continue
@@ -135,7 +135,7 @@ extension CLI {
                 case "enabled":
                     if !topic.enabled || topic.copyToClipboard || topic.copyAttachment || topic.downloadAttachments || topic.command != nil || topic.runLatestCommand != nil || topic.popup.card != nil
                         || HotkeyAction.allCases.contains(where: { topic.hotkey($0) != nil })
-                        || rules.contains(where: { $0.applies(to: topic.id) && ruleClass($0).kind == .user }) {
+                        || rules.contains(where: { $0.applies(to: topic.id) && automates($0) }) {
                         requiresSwitch("enabled")
                     }
                 case _ where key.key.hasSuffix(".show"):
@@ -248,11 +248,13 @@ extension CLI {
 
     static func stepClass(_ step: RuleStep, kind: ProviderKind) -> (kind: RuleKind, reason: String?) {
         switch (kind, step.providerId) {
-        case (.condition, "builtin.priority"), (.condition, "builtin.titleContains"), (.condition, "builtin.titleRegex"),
-             (.condition, "builtin.messageContains"), (.condition, "builtin.messageRegex"), (.condition, "builtin.hasTag"),
+        case (.condition, "builtin.priority"), (.condition, "builtin.titleContains"),
+             (.condition, "builtin.messageContains"), (.condition, "builtin.hasTag"),
              (.condition, "builtin.hasClick"), (.condition, "builtin.hasAttachment"), (.condition, "builtin.isJSON"),
              (.action, "builtin.notify"), (.action, "builtin.playSound"):
             return (.free, nil)
+        // A slow pattern holds up the app, and how long shows what a message says. So the user reads it first.
+        case (.condition, "builtin.titleRegex"), (.condition, "builtin.messageRegex"): return (.user, "has a regular expression")
         case (.action, "builtin.popup") where step.params["buttonLabel"] == nil && step.params["buttonURL"] == nil:
             return (.free, nil)
         case (.action, "builtin.ignore"): return (.protected, "skips the topic's plan")
@@ -262,6 +264,12 @@ extension CLI {
         case (.action, "builtin.copy"): return (.user, "copies to the clipboard")
         default: return (.user, "has a plugin or unknown step")
         }
+    }
+
+    /// More than showing something: a regular expression alone does not count.
+    private static func automates(_ rule: Rule) -> Bool {
+        rule.conditions.contains { !["builtin.titleRegex", "builtin.messageRegex"].contains($0.providerId) && stepClass($0, kind: .condition).kind == .user }
+            || rule.actions.contains { stepClass($0, kind: .action).kind == .user }
     }
 
     static func ruleClass(_ rule: Rule) -> (kind: RuleKind, why: [String]) {

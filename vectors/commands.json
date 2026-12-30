@@ -2486,6 +2486,223 @@
       ]
     },
     {
+      "name": "A rule with a regular expression is prepared switched off, and new topics stay free",
+      "state": {
+        "config": {
+          "servers": [
+            {
+              "id": "11111111-0000-0000-0000-000000000000",
+              "url": "https://ntfy.example",
+              "auth": {
+                "type": "none"
+              }
+            }
+          ],
+          "publish": {
+            "title": "Example",
+            "deviceTag": "ntfybar-mac"
+          },
+          "topics": [
+            {
+              "id": "22222222-0000-0000-0000-000000000000",
+              "serverId": "11111111-0000-0000-0000-000000000000",
+              "topic": "example-secret",
+              "label": "Notes",
+              "alerts": {},
+              "enabled": false
+            }
+          ],
+          "commands": {}
+        },
+        "rules": [
+          {
+            "id": "66666666-0000-0000-0000-000000000000",
+            "name": "Own pattern",
+            "enabled": true,
+            "topicIds": [],
+            "matchMode": "all",
+            "conditions": [
+              {
+                "id": "77777777-0000-0000-0000-000000000000",
+                "providerId": "builtin.titleRegex",
+                "params": {
+                  "pattern": "[0-9]+"
+                }
+              }
+            ],
+            "actions": [
+              {
+                "id": "88888888-0000-0000-0000-000000000000",
+                "providerId": "builtin.notify",
+                "params": {}
+              }
+            ],
+            "skipTopicDefaults": false
+          }
+        ],
+        "now": "2026-12-30T07:00:00Z",
+        "timeZone": "UTC",
+        "version": "1.2.3",
+        "computerName": "Example",
+        "defaultDeviceTag": "ntfybar-mac",
+        "live": {
+          "steps": [
+            {
+              "id": "builtin.titleRegex",
+              "kind": "condition",
+              "name": "Title matches regex",
+              "params": [
+                {
+                  "key": "pattern",
+                  "label": "Pattern",
+                  "kind": "text"
+                }
+              ],
+              "required": [
+                "pattern"
+              ]
+            },
+            {
+              "id": "builtin.notify",
+              "kind": "action",
+              "name": "Show notification"
+            }
+          ]
+        },
+        "ids": [
+          "33333333-0000-0000-0000-000000000000",
+          "44444444-0000-0000-0000-000000000000",
+          "55555555-0000-0000-0000-000000000000"
+        ]
+      },
+      "steps": [
+        {
+          "args": [
+            "rules",
+            "steps",
+            "--json"
+          ],
+          "out": "[\n  {\n    \"available\": true,\n    \"class\": \"user\",\n    \"id\": \"builtin.titleRegex\",\n    \"kind\": \"condition\",\n    \"name\": \"Title matches regex\",\n    \"params\": [\n      {\n        \"choices\": null,\n        \"key\": \"pattern\",\n        \"required\": true,\n        \"type\": \"text\"\n      }\n    ],\n    \"plugin\": null,\n    \"untrusted\": {}\n  },\n  {\n    \"available\": true,\n    \"class\": \"free\",\n    \"id\": \"builtin.notify\",\n    \"kind\": \"action\",\n    \"name\": \"Show notification\",\n    \"params\": [],\n    \"plugin\": null,\n    \"untrusted\": {}\n  }\n]\n",
+          "err": "",
+          "exit": 0
+        },
+        {
+          "args": [
+            "rules",
+            "add",
+            "-",
+            "--json"
+          ],
+          "out": "{\n  \"changes\": [\n    {\n      \"key\": \"rules.33333333-0000-0000-0000-000000000000\",\n      \"new\": {\n        \"actions\": 1,\n        \"class\": \"user\",\n        \"conditions\": 1,\n        \"enabled\": false,\n        \"id\": \"33333333-0000-0000-0000-000000000000\",\n        \"matchMode\": \"all\",\n        \"name\": \"Example\",\n        \"skipTopicDefaults\": false,\n        \"topicIds\": [\n          \"22222222-0000-0000-0000-000000000000\"\n        ],\n        \"why\": [\n          \"has a regular expression\"\n        ]\n      },\n      \"old\": null\n    }\n  ],\n  \"notes\": [\n    \"Saved switched off: it has a regular expression. The user can switch it on in Settings › Rules.\"\n  ]\n}\n",
+          "err": "",
+          "exit": 0,
+          "input": "{\"id\": \"33333333-0000-0000-0000-000000000000\", \"name\": \"Example\", \"enabled\": true, \"topicIds\": [\"22222222-0000-0000-0000-000000000000\"], \"matchMode\": \"all\", \"conditions\": [{\"id\": \"44444444-0000-0000-0000-000000000000\", \"providerId\": \"builtin.titleRegex\", \"params\": {\"pattern\": \"[0-9]+\"}}], \"actions\": [{\"id\": \"55555555-0000-0000-0000-000000000000\", \"providerId\": \"builtin.notify\", \"params\": {}}], \"skipTopicDefaults\": false}"
+        },
+        {
+          "args": [
+            "rules",
+            "on",
+            "Example",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"protected\",\"message\":\"Switch on a rule with a user step in Settings › Rules.\"}}\n",
+          "exit": 1
+        },
+        {
+          "args": [
+            "topics",
+            "set",
+            "Notes",
+            "enabled",
+            "on",
+            "--json"
+          ],
+          "out": "{\n  \"changes\": [\n    {\n      \"key\": \"enabled\",\n      \"new\": true,\n      \"old\": false\n    }\n  ],\n  \"notes\": []\n}\n",
+          "err": "",
+          "exit": 0
+        }
+      ],
+      "rulesAfter": [
+        {
+          "id": "66666666-0000-0000-0000-000000000000",
+          "name": "Own pattern",
+          "enabled": true,
+          "topicIds": [],
+          "matchMode": "all",
+          "conditions": [
+            {
+              "id": "77777777-0000-0000-0000-000000000000",
+              "providerId": "builtin.titleRegex",
+              "params": {
+                "pattern": "[0-9]+"
+              }
+            }
+          ],
+          "actions": [
+            {
+              "id": "88888888-0000-0000-0000-000000000000",
+              "providerId": "builtin.notify",
+              "params": {}
+            }
+          ],
+          "skipTopicDefaults": false
+        },
+        {
+          "id": "33333333-0000-0000-0000-000000000000",
+          "name": "Example",
+          "enabled": false,
+          "topicIds": [
+            "22222222-0000-0000-0000-000000000000"
+          ],
+          "matchMode": "all",
+          "conditions": [
+            {
+              "id": "44444444-0000-0000-0000-000000000000",
+              "providerId": "builtin.titleRegex",
+              "params": {
+                "pattern": "[0-9]+"
+              }
+            }
+          ],
+          "actions": [
+            {
+              "id": "55555555-0000-0000-0000-000000000000",
+              "providerId": "builtin.notify",
+              "params": {}
+            }
+          ],
+          "skipTopicDefaults": false
+        }
+      ],
+      "configAfter": {
+        "servers": [
+          {
+            "id": "11111111-0000-0000-0000-000000000000",
+            "url": "https://ntfy.example",
+            "auth": {
+              "type": "none"
+            }
+          }
+        ],
+        "publish": {
+          "title": "Example",
+          "deviceTag": "ntfybar-mac"
+        },
+        "topics": [
+          {
+            "id": "22222222-0000-0000-0000-000000000000",
+            "serverId": "11111111-0000-0000-0000-000000000000",
+            "topic": "example-secret",
+            "label": "Notes",
+            "alerts": {},
+            "enabled": true
+          }
+        ],
+        "commands": {}
+      }
+    },
+    {
       "name": "Protected rule is prepared switched off, then on is refused",
       "state": {
         "config": {
