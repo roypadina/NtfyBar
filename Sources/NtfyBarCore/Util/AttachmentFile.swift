@@ -67,6 +67,7 @@ public enum AttachmentFile {
         let end = ext.isEmpty || ext.utf8.count > 16 ? "" : "." + ext
         var stem = name.dropLast(end.count).prefix(120 - end.count)
         while stem.utf8.count + end.utf8.count > 200 { stem.removeLast() }
+        if stem.isEmpty { stem = "attachment" }  // one letter with hundreds of marks: never a hidden ".type"
         return stem + end
     }
 

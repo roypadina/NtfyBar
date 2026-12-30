@@ -28,7 +28,7 @@ enum CLISettingType {
         case .sound: .array([.null] + (state.live?.sounds ?? []).map(JSONValue.string))
         case .hotkey: .string("A shortcut such as ctrl+opt+s, or null.")
         case .time: .string("HH:MM in local time.")
-        case .folder: .string("A folder below your home or on another volume, or null. Hidden folders, Library and the app data folder are excluded.")
+        case .folder: .string("A folder below your home or on another volume, or null. Hidden folders, Library, Applications and the app data folder are excluded.")
         case .tag: .string("Nonempty text without spaces or commas.")
         }
     }

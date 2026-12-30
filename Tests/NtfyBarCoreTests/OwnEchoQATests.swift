@@ -170,4 +170,43 @@ final class OwnEchoQATests: QACase {
         XCTAssertEqual(older.ownMessages, [])
         evidence("then-loaded.txt", "damaged: \(damaged.lastEventTime) \(damaged.ownMessages.map { $0.id ?? "-" })\nolder: \(older.lastEventTime) \(older.ownMessages.count) entries")
     }
+
+    /// Sends `text` with `tags` and loses the answer; then the server gives it back as `echo` after a restart.
+    private func sentBack(_ text: String, title: String = "Demo", tags: [String], echo: (OwnRig) -> String) async throws -> (sent: [String], notified: [String]) {
+        let rig = OwnRig(dir: sandbox.appendingPathComponent(UUID().uuidString))
+        rig.serve { _ in [.status(502), .end] }
+        let (first, _) = try rig.launch()
+        _ = try? await first.publish(PublishRequest(topicId: rig.topics[0].id, title: title, message: text, tags: tags), rateKey: nil)
+        XCTAssertEqual(first.ownEchoCount, 1, "HARNESS: nothing remembered")
+        first.stop()
+        rig.serve([.line(echo(rig))]) { _ in [.status(502), .end] }
+        let (e, log) = try rig.launch()
+        e.start()
+        defer { e.stop() }
+        let stored = await eventually { e.history.count() == 1 }
+        XCTAssert(stored, "HARNESS: not stored")
+        evidence("then-effects.txt", "tags \(tags): notified \(log.notified), sent \(rig.sent(e))")
+        return (rig.sent(e), log.notified)
+    }
+
+    func test_OW08_emptyTagsAndTagsWithACommaAreKnownAgain() async throws {
+        let empty = try await sentBack("lunch?", tags: ["", " "]) { $0.line("echo", "lunch?", title: "Demo", tags: []) }
+        XCTAssertEqual(empty.sent, ["echo"])
+        XCTAssertEqual(empty.notified, [])
+        let comma = try await sentBack("lunch?", tags: ["a, b"]) { $0.line("echo", "lunch?", title: "Demo", tags: ["a", "b"]) }
+        XCTAssertEqual(comma.sent, ["echo"])
+        XCTAssertEqual(comma.notified, [])
+    }
+
+    func test_OW09_aTextWithBackslashNIsKnownAgain() async throws {
+        let got = try await sentBack("one\\ntwo", tags: ["ntfybar-mac"]) { $0.line("echo", "one\ntwo", title: "Demo", tags: ["ntfybar-mac"]) }
+        XCTAssertEqual(got.sent, ["echo"])
+        XCTAssertEqual(got.notified, [])
+    }
+
+    func test_OW10_aServerClockHalfAnHourOffDoesNotHideTheEcho() async throws {
+        let got = try await sentBack("lunch?", tags: ["ntfybar-mac"]) { $0.line("echo", "lunch?", title: "Demo", tags: ["ntfybar-mac"], after: 1800) }
+        XCTAssertEqual(got.sent, ["echo"])
+        XCTAssertEqual(got.notified, [])
+    }
 }

@@ -541,6 +541,20 @@ What this Mac sent is not announced again; what others sent always is.
 
 Received files, the download folder and files sent from Publish.
 
+
+#### OW-08 | P1 | it | GUARD | A sent message with empty tags, or a tag with a comma, is known again
+- Given: a publish with tags `["", " "]`, and one with `["a, b"]` (a plugin passes them raw); the answer is lost.
+- When: the server gives the message back with its own tag list (none; `a`, `b`).
+- Then: it is in Sent, nothing is announced. Fails without the split and filter in `Engine.publish`.
+
+#### OW-09 | P2 | it | GUARD | A sent text with a written backslash-n is known again
+- Given: a text that holds `\\n` as two characters; ntfy makes a line break of it.
+- Then: it is in Sent, nothing is announced. Fails without the replacement in `Engine.words`.
+
+#### OW-10 | P2 | it | GUARD | A server clock that is half an hour off does not hide the echo
+- Given: the answer is lost, the echo carries a time 30 minutes ahead and comes within two minutes.
+- Then: it is in Sent, nothing is announced.
+
 #### FL-01 | P1 | it | GUARD | A file with a long non-Latin name is saved
 - Status when built: XFAIL-S.
 - Given: an attachment named with 100 Chinese characters and `.pdf` (over 255 bytes).
@@ -602,6 +616,11 @@ Received files, the download folder and files sent from Publish.
 ### MP — Mute, pause and the sign-in notice
 
 Timed silence ends on time; the refused sign-in is told once.
+
+
+#### FL-08 | P1 | unit | GUARD | A cut file name is never a hidden file
+- Given: a name of one letter with 300 combining marks and `.zshrc`.
+- Then: the saved name does not start with a dot and keeps its extension. Fails without the fallback in `AttachmentFile.shortened`.
 
 #### MP-01 | P1 | it | GUARD | A pause set by command ends by itself, also after a restart
 - Status when built: GUARD.

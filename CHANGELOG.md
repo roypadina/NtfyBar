@@ -29,7 +29,7 @@ uses [Semantic Versioning](https://semver.org/).
 ### Fixed
 - **A message in Publish keeps its topic.** When its topic was switched off or removed, a message brought back after a quit went to another topic. NtfyBar now asks you to pick one.
 - **What you sent stays yours after a restart.** A message sent shortly before NtfyBar quit, or while it was offline, came back as a new incoming one, with its notification and commands. NtfyBar now remembers what it sent until it is back, also when it quit in the middle of a send, when the server answered with an error although it had taken the message, and when the same words go out twice at once.
-- **Files with very long names are saved** and keep their type, also with names in other scripts.
+- A downloaded file with a very long name keeps its type, so it still opens.
 - A download no longer fails when its name in the folder belongs to a link whose file is gone.
 
 ## [1.17.0] - 2026-12-29

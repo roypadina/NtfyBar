@@ -172,10 +172,16 @@ struct CLIRedactor {
     }
 
     func text(_ value: String) -> String {
+        let result = shortened(value)
+        // Invisible characters or a line break inside a name hide it here and are gone in the answer.
+        for seen in [CLIOutput.clean(result, multiline: true), CLIOutput.clean(result)] where seen != result {
+            if case let safe = shortened(seen), safe != seen { return safe }
+        }
+        return result
+    }
+
+    private func shortened(_ value: String) -> String {
         guard !pairs.isEmpty else { return value }
-        // Invisible characters inside a name would hide it here and be gone in the answer.
-        let seen = CLIOutput.clean(value, multiline: true)
-        if seen != value, case let safe = text(seen), safe != seen { return safe }
         var rest = CLI.asciiLower(value)[...]
         var original = value[...]
         var result = ""

@@ -47,4 +47,12 @@ final class FileNamesQATests: QACase {
         guard case let .success(file) = result else { return XCTFail("not saved: \(result)") }
         XCTAssertEqual(file.lastPathComponent, "a (2).txt")
     }
+
+    func test_FL08_aCutNameIsNeverAHiddenFile() {
+        let name = "a" + String(repeating: "\u{301}", count: 300) + ".zshrc"
+        let cut = AttachmentFile.sanitizedName(name)
+        evidence("then-name.txt", "\(name.utf8.count) bytes -> \(cut)")
+        XCTAssertFalse(cut.hasPrefix("."), cut)
+        XCTAssert(cut.hasSuffix(".zshrc"), cut)
+    }
 }

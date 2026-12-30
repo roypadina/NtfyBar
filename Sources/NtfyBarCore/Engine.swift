@@ -704,7 +704,9 @@ public final class Engine {
         }
         // Written down before it goes out: the stream may echo it before the POST returns an id, and the app may end in between.
         let own = StreamState.OwnMessage(at: now(), words: Self.words(topicId: req.topicId, title: req.title, message: req.message),
-                                         tags: req.tags.map { $0.trimmingCharacters(in: .whitespaces) })
+                                         // As the server gives them back: split at commas, trimmed, no empty ones.
+                                         tags: req.tags.flatMap { $0.split(separator: ",") }
+                                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
         pruneOwn()
         state.ownMessages.append(own)
         saveState()
@@ -833,8 +835,9 @@ public final class Engine {
 
     private static func words(topicId: UUID, title: String?, message: String) -> String {
         // ntfy trims the message, so a clipboard text ending in "\n" must still match its echo.
-        // It trims the title too.
-        let text = [topicId.uuidString, title ?? "", message].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.joined(separator: "\u{1F}")
+        // It trims the title too, and makes a line break of a written "\n".
+        let text = [topicId.uuidString, title ?? "", message.replacingOccurrences(of: "\\n", with: "\n")]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.joined(separator: "\u{1F}")
         return Marketplace.sha256Hex(Data(text.utf8))
     }
 

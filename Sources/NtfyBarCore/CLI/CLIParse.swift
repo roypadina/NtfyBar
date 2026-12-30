@@ -250,7 +250,7 @@ public enum CLI {
               Settings › Topics: edit a topic's command, time limit and failure notice, or try a test message.
               Settings › Rules: preview a rule. Publish remembers the last topic.
             Use settings set system.launchAtLogin on or off to manage Open at Login.
-            A download folder must be below your home or on another volume, outside hidden folders, Library and app data.
+            A download folder must be below your home or on another volume, outside hidden folders, Library, Applications and app data.
             Publish titles are limited to 200 characters.
               Open the Guide and Send Feedback from the app's menu.
             """
