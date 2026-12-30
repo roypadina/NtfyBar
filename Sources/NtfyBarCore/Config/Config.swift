@@ -584,9 +584,6 @@ public struct Config: Codable, Equatable, Sendable {
 
     public func server(_ id: UUID) -> ServerConfig? { servers.first { $0.id == id } }
     public func topic(_ id: UUID) -> TopicConfig? { topics.first { $0.id == id } }
-    public func topicsCalled(_ name: String) -> [TopicConfig] {
-        topics.filter { $0.enabled && ($0.topic == name || (!$0.label.isEmpty && $0.label.caseInsensitiveCompare(name) == .orderedSame)) }
-    }
 
     func publishTarget(_ id: UUID) -> (TopicConfig, ServerConfig)? {
         guard let topic = topic(id), TopicConfig.isValidTopicName(topic.topic),

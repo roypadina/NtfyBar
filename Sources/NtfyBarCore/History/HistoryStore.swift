@@ -356,6 +356,21 @@ public final class HistoryStore {
         return query("SELECT \(Self.columns) FROM messages WHERE \(clause) ORDER BY time DESC, rowid DESC LIMIT \(max(0, limit))", args)
     }
 
+    public func commandMessages(_ query: CLIMessageQuery) -> [Message] {
+        guard !query.topicIDs.isEmpty else { return [] }
+        let placeholders = query.topicIDs.map { _ in "?" }.joined(separator: ",")
+        var conditions = ["topic_id IN (\(placeholders))"]
+        var values: [SQLValue] = query.topicIDs.map { .text($0.uuidString) }
+        if query.unreadOnly { conditions.append("read = 0") }
+        if let since = query.since {
+            conditions.append("time >= ?")
+            values.append(.int(Int64(ceil(since.timeIntervalSince1970))))
+        }
+        values.append(.int(Int64(query.limit + 1)))
+        let sql = "SELECT \(Self.columns) FROM messages WHERE \(conditions.joined(separator: " AND ")) ORDER BY time DESC, rowid DESC LIMIT ?"
+        return self.query(sql, values)
+    }
+
     public func unread() -> [UnreadCount] {
         var out: [UnreadCount] = []
         each("SELECT topic_id, priority, COUNT(*) FROM messages WHERE read = 0 AND sent = 0 GROUP BY topic_id, priority", []) { stmt in

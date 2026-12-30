@@ -8,7 +8,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 - **Send files from Finder.** Right-click files and choose **Send with NtfyBar** (under Services). Publish opens with them filled in; nothing goes out before you click Send. Settings › General › Sending says where to switch it on or off.
-- **Send from Terminal.** The app's own program takes `--send <files>`, which opens Publish with them, and `--topic "<label or name>" --send <files>`, which sends them at once.
+- **Command line.** Check status, change settings and prepare messages from Terminal. Choose which topics commands can read or send to in Settings.
+- **Send files from Terminal.** `--send <files>` opens Publish. With `--topic <id or label>` the files go out at once only if you allowed commands to send to that topic.
 - **Sender name and device tag in Settings › General.** So far they were only in `config.json`.
 - **Choose the download folder** in Settings › General, and open it with **Open Downloads** in the bell's menu.
 - **Test Connection** for a server: asks it with the sign-in in the fields, without saving, and says what is wrong.

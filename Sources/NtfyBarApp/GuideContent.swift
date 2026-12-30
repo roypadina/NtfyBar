@@ -101,6 +101,10 @@ enum GuideApp {
                   title: "One notification for several files",
                   text: "Files that arrive together now show one notification, with Open folder. A downloaded picture appears in its popup. Settings › General › Received files chooses the folder, and the bell's menu opens it.",
                   picture: "A notification that says 3 files saved, above the setting for the download folder.", art: .savedFiles),
+        GuidePage(news: "command-line", introduced: "NEXT",
+                  title: "Use NtfyBar from Terminal",
+                  text: "Find the setup line in Settings › General › Command line. Use ntfybar to check status, change settings or prepare a message. Allow commands to read or send messages in Settings › Topics › Command line.",
+                  picture: "A terminal showing the status command above the topic's two command permissions.", art: .commandLine),
         GuidePage(news: "fixes", introduced: "1.15.1", updated: "1.17.0", changed: "Lists the fixes in this update",
                   title: "Fixes in this update",
                   text: "A report you have not sent keeps its choices: once you untick Include app and Mac details, it stays unticked after a quit. The text and the choices are kept at every edit, so a crash loses nothing either.",
@@ -109,7 +113,7 @@ enum GuideApp {
 }
 
 /// One picture per page; a What's New page adds its case here and its view in `GuidePicture`.
-enum GuideArt: CaseIterable { case menuBar, recentPanel, topics, plan, popup, shortcuts, plugins, history, styles, styleCases, groupBlock, language, sendFiles, savedFiles }
+enum GuideArt: CaseIterable { case menuBar, recentPanel, topics, plan, popup, shortcuts, plugins, history, styles, styleCases, groupBlock, language, sendFiles, savedFiles, commandLine }
 
 /// One page's picture: NtfyBar's own views (popup, History row, sidebar row, pill) with made-up, fixed data, or a
 /// drawn copy of a menu or form with the app's real labels. Never the user's config, inert, fits 512 × 250.
@@ -132,6 +136,7 @@ struct GuidePicture: View {
         case .language: language
         case .sendFiles: sendFiles
         case .savedFiles: savedFiles
+        case .commandLine: commandLine
         }
     }
 
@@ -324,6 +329,25 @@ struct GuidePicture: View {
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
             .padding(.top, 18)
         }
+    }
+
+    private var commandLine: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "terminal")
+                Text(verbatim: "ntfybar status --json").font(PDType.code)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+            PDGroup(localized("Command line")) {
+                PDToggle(localized("Commands may read its messages"), isOn: .constant(false))
+                PDToggle(localized("Commands may send to it"), isOn: .constant(true))
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: 420)
+        .allowsHitTesting(false)
     }
 
     private var savedFiles: some View {

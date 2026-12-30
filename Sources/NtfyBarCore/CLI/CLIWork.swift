@@ -56,8 +56,7 @@ extension CLI {
         func refuse(_ code: String, _ message: String) -> CLIAnswer {
             CLIOutput.error(CLIProblem(code, message), json: json, redactor: redactor)
         }
-        switch (work, result) {
-        case let (_, .refused(reason)):
+        func refused(_ reason: WorkRefusal) -> CLIAnswer {
             switch reason {
             case .busy: return refuse("busy", "NtfyBar is busy. Try again.")
             case .failed: return refuse("failed", "The command failed.")
@@ -67,6 +66,9 @@ extension CLI {
             case .quietHours: return refuse("protected", "Quiet hours changed. Check Settings › General.")
             case .publishBusy: return refuse("busy", "Publish already has a draft or is sending. Finish it first.")
             }
+        }
+        switch (work, result) {
+        case let (_, .refused(reason)): return refused(reason)
         case let (.test, .test(result)):
             let label: String = switch result {
             case .ok: "ok"
@@ -78,13 +80,15 @@ extension CLI {
             case .httpError: "error"
             }
             return done(.object(["ok": .bool(result == .ok), "result": .string(label)]), exit: result == .ok ? 0 : 1)
-        case let (.send(request), .send(sent, uncertain)):
+        case let (.send(request), .send(sent, uncertain, reason)):
             let count = min(max(0, sent), request.count)
             let topic = request.topicID.flatMap(state.config.topic)
-            return done(.object([
+            var answer = done(.object([
                 "sent": CLIOutput.number(count), "of": CLIOutput.number(request.count), "uncertain": .bool(uncertain),
                 "topic": request.topicID.map { .string($0.uuidString) } ?? .null, "label": topic.map { .string($0.label) } ?? .null
-            ]), exit: count == request.count && !uncertain ? 0 : 1)
+            ]), exit: count == request.count && !uncertain && reason == nil ? 0 : 1)
+            if let reason, !answer.out.isEmpty { answer.err = refused(reason).err }
+            return answer
         case let (.compose(request), .compose(opened)):
             guard opened else { return refuse("busy", "Publish already has a draft or is sending. Finish it first.") }
             let value: JSONValue = .object(["opened": .bool(true)])

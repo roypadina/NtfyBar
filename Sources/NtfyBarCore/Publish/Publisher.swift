@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 extension QuietHours {
@@ -35,10 +36,10 @@ public struct RateLimiter: Sendable {
         self.window = window
     }
 
-    public mutating func allow(_ key: String, at now: Date) -> Bool {
+    public mutating func allow(_ key: String, at now: Date, count: Int = 1) -> Bool {
         var h = hits[key, default: []].filter { now.timeIntervalSince($0) < window }
-        guard h.count < limit else { hits[key] = h; return false }
-        h.append(now)
+        guard count <= limit - h.count else { hits[key] = h; return false }
+        h.append(contentsOf: repeatElement(now, count: count))
         hits[key] = h
         return true
     }
@@ -89,7 +90,7 @@ public enum Outgoing: Equatable, Sendable {
     /// Text up to 4000 B goes as JSON (with a Copy button up to 2000 B); longer text goes byte-exact
     /// as `clip.txt`. Files and images go as attachments named after the file. Checks every item
     /// (count, size, readable) before anything is uploaded.
-    public static func requests(_ items: [Outgoing], base: PublishRequest) throws -> [PublishRequest] {
+    public static func requests(_ items: [Outgoing], base: PublishRequest, excluding directory: URL? = nil) throws -> [PublishRequest] {
         guard items.filter({ if case .text = $0 { false } else { true } }).count <= maxFiles else { throw PublishError.tooManyFiles }
         return try items.map { item in
             var r = base
@@ -105,10 +106,20 @@ public enum Outgoing: Equatable, Sendable {
                 }
             case let .file(url):
                 let name = url.lastPathComponent
-                let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-                guard values?.isRegularFile == true, let size = values?.fileSize else { throw PublishError.unreadableFile(name) }
-                guard size <= maxFileBytes else { throw PublishError.fileTooLarge(name) }
-                guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { throw PublishError.unreadableFile(name) }
+                let data: Data
+                if let directory {
+                    data = try withCommandFile(url, excluding: directory) { file in
+                        let bytes = try file.read(upToCount: maxFileBytes + 1) ?? Data()
+                        guard bytes.count <= maxFileBytes else { throw PublishError.fileTooLarge(name) }
+                        return bytes
+                    }
+                } else {
+                    let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                    guard values?.isRegularFile == true, let size = values?.fileSize else { throw PublishError.unreadableFile(name) }
+                    guard size <= maxFileBytes else { throw PublishError.fileTooLarge(name) }
+                    guard let bytes = try? Data(contentsOf: url, options: .mappedIfSafe) else { throw PublishError.unreadableFile(name) }
+                    data = bytes
+                }
                 r.file = PublishFile(name: name, data: data)
                 r.message = name
             case let .image(png):
@@ -119,6 +130,30 @@ public enum Outgoing: Equatable, Sendable {
             return r
         }
     }
+
+    public static func isCommandFile(_ url: URL, excluding directory: URL) -> Bool {
+        (try? withCommandFile(url, excluding: directory) { _ in true }) == true
+    }
+
+    private static func withCommandFile<T>(_ url: URL, excluding directory: URL, read: (FileHandle) throws -> T) throws -> T {
+        let name = url.lastPathComponent
+        let fd = open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { throw PublishError.unreadableFile(name) }
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? file.close() }
+        var info = stat()
+        var path = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              fcntl(fd, F_GETPATH, &path) == 0,
+              let root = realpath(directory.path, nil) else { throw PublishError.unreadableFile(name) }
+        defer { free(root) }
+        let real = String(cString: path)
+        let excluded = String(cString: root)
+        guard real != excluded, !real.hasPrefix(excluded + "/") else { throw PublishError.unreadableFile(name) }
+        guard info.st_size <= maxFileBytes else { throw PublishError.fileTooLarge(name) }
+        return try read(file)
+    }
+
 }
 
 /// Publishes one message: JSON to the server root (ntfy requires the root URL for JSON bodies),

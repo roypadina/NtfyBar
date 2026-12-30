@@ -15,6 +15,13 @@ public struct Command: Equatable, Sendable {
     let operands: [String]
     let options: [String: String]
 
+    /// The receiving process parses the same options but gets paths in the caller's filesystem context.
+    public func arguments(withFiles files: [String]) -> [String] {
+        [verb] + (subcommand.map { [$0] } ?? []) + options.keys.sorted().map { key in
+            key == "json" ? "--json" : "--" + key + "=" + options[key, default: ""]
+        } + ["--"] + files
+    }
+
     public var isVersion: Bool { verb == "--version" }
     public var mayStartApp: Bool { verb == "--send" }
 }
@@ -25,8 +32,22 @@ public enum Parsed: Equatable, Sendable {
 }
 
 public enum CLI {
+    public static func recognizes(_ first: String) -> Bool {
+        let verb = asciiLower(first)
+        return groups[verb] != nil || syntax(verb, nil) != nil
+            || ["--help", "--topic"].contains(verb) || verb.hasPrefix("--topic=")
+    }
+
+    public static func wantsJSON(_ args: [String]) -> Bool {
+        args.prefix(while: { $0 != "--" }).contains { asciiLower($0) == "--json" }
+    }
+
+    public static func failure(_ problem: CLIProblem, json: Bool) -> CLIAnswer {
+        CLIOutput.error(problem, json: json)
+    }
+
     public static func parse(_ args: [String]) -> Parsed {
-        let json = args.prefix(while: { $0 != "--" }).contains { asciiLower($0) == "--json" }
+        let json = wantsJSON(args)
         do { return try parseCommand(args) }
         catch let problem as CLIProblem { return .answer(CLIOutput.error(problem, json: json)) }
         catch { return .answer(CLIOutput.error(usage(nil), json: json)) }

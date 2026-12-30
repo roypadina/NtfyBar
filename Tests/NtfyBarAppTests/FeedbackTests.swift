@@ -86,6 +86,8 @@ final class UsageDataTests: XCTestCase {
         var topic = TopicConfig(serverId: c.servers[0].id, topic: "secret-topic-name", label: "Private Builds")
         topic.command = CommandSettings(command: "say hi")
         topic.runLatestHotkey = "ctrl+opt+cmd+l"
+        c.commands.allowProtected = true
+        topic.commandsReadFor = c.commandIdentity(for: topic)
         c.topics = [topic]
         let settings = UsageSettings.snapshot(config: c, rules: 2, plugins: 1, openAtLogin: true, notificationsAllowed: true)
         let report = UsageData.report(installDate: Date(timeIntervalSinceNow: -10 * 86400), settings: settings,
@@ -99,8 +101,12 @@ final class UsageDataTests: XCTestCase {
                                             "plansImportant", "popups", "topicsSilent", "sounds", "stickyPopups", "popupOverFull",
                                             "popupTopRight", "popupButtonsOff", "pluginCard", "copyAttachment", "cmdFailAlertOff",
                                             "cmdTimeout", "latestCommand", "hotkeyCopy", "hotkeyRun", "hotkeySend", "retentionCustom",
-                                            "quietHoursTimes", "publishCustom", "pluginsOff", "pluginMarkets", "pluginFolders"])
+                                            "quietHoursTimes", "publishCustom", "pluginsOff", "pluginMarkets", "pluginFolders",
+                                            "commandsProtected", "commandsRead", "commandsSend"])
         XCTAssertEqual(settings["selfHosted"], "true")
+        XCTAssertEqual(settings["commandsProtected"], "yes")
+        XCTAssertEqual(settings["commandsRead"], "yes")
+        XCTAssertEqual(settings["commandsSend"], "no")
         XCTAssertEqual(settings["serverAuth"], "true")
         XCTAssertEqual(settings["topicCommands"], "true")
         XCTAssertEqual(settings["hotkeys"], "1-2")

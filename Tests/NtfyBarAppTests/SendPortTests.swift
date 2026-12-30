@@ -6,158 +6,152 @@ import NtfyBarCore
 
 @MainActor
 struct SendPortTests {
-    private let name = "ntfybar.test.\(UUID().uuidString)"
-    private let command = SendCommand(topic: "Notes", files: ["/example/photo.jpg"])
+    private let name = "ntfybar.test." + UUID().uuidString
+    private let expected = CLIAnswer(out: "done\n")
 
-    @Test func clientFollowsTheSendAndADuplicateIDDoesNotSendAgain() async throws {
-        var calls: [SendCommand] = []
-        let expected = SendResult(ok: true, text: "Sent")
-        let port = try #require(SendPort(name: name) { command in
-            calls.append(command)
-            try? await Task.sleep(for: .milliseconds(350))
+    @Test func duplicateSharesTheTicketAndAnswerUntilItExpires() async throws {
+        var calls = 0
+        let clock = PortClock()
+        let expected = expected
+        let port = try #require(SendPort(name: name, now: { clock.now }) { command, input in
+            #expect(command.verb == "status")
+            #expect(input == nil)
+            calls += 1
+            try? await Task.sleep(for: .milliseconds(100))
             return expected
         })
         defer { port.stop() }
-        port.start()
-        let (name, command, id) = (name, command, UUID())
-        async let first = onOwnThread { SendPort.send(command, id: id, on: name) }
-        async let retry = onOwnThread { SendPort.send(command, id: id, on: name) }
-        let replies = try await [first, retry]
-        #expect(replies == [expected, expected])
-        #expect(calls == [command])
+        let (name, id) = (name, UUID())
+        async let first = offMain { SendPort.send(["status"], id: id, on: name) }
+        async let second = offMain { SendPort.send(["status"], id: id, on: name) }
+        #expect(try await [first, second] == [expected, expected])
+        #expect(calls == 1)
+        clock.now = Date().addingTimeInterval(601)
+        #expect(try await offMain { SendPort.send(["status"], id: id, on: name) } == expected)
+        #expect(calls == 2)
     }
 
-    @Test func portReportsFailedSendsAndKeepsOnlyTheLastFiftyResults() async throws {
+    @Test func boundsChecksVersionAndRejectsExpiredInput() async throws {
         var calls = 0
-        let expected = SendResult(ok: false, text: "Send failed")
-        let port = try #require(SendPort(name: name) { _ in
+        let port = try #require(SendPort(name: name) { _, _ in
             calls += 1
-            return expected
+            return CLIAnswer(out: String(repeating: "z", count: 4_000_000))
         })
         defer { port.stop() }
-        port.start()
-        let (name, command, firstID) = (name, command, UUID())
-        let firstTicket = try await onOwnThread {
+        let name = name
+        try await offMain {
             let remote = try #require(CFMessagePortCreateRemote(nil, name as CFString))
-            let first = try #require(SendPort.exchange(1, data: JSONEncoder().encode(SendPort.Request(id: firstID, command: command)), on: remote, timeout: 20))
-            guard case .accepted(let ticket) = first else { throw PortTestError.expectedTicket }
-            #expect(SendPort.send(command, id: firstID, on: name) == expected)
-            return ticket
-        }
-        let lastID = UUID()
-        let last = try await onOwnThread {
-            let remote = try #require(CFMessagePortCreateRemote(nil, name as CFString))
-            for i in 0..<50 {
-                #expect(SendPort.send(command, id: i == 49 ? lastID : UUID(), on: name) == expected)
+            let bad = SendPort.Request(v: 9, id: UUID(), args: ["status"], input: nil, expires: .distantFuture)
+            let late = SendPort.Request(id: UUID(), args: ["status"], input: nil, expires: .distantPast)
+            let requests = [(try JSONEncoder().encode(bad), "Restart NtfyBar."),
+                            (try JSONEncoder().encode(late), "busy"),
+                            (Data(repeating: 32, count: 4_000_001), "The input is too large")]
+            for (bytes, message) in requests {
+                let reply = try #require(SendPort.exchange(SendPort.submit, data: bytes, on: remote, timeout: 2))
+                guard case .finished(let answer) = reply else { Issue.record("Expected a failure"); continue }
+                #expect(answer.exit == 1)
+                #expect(answer.err.contains(message))
             }
-            return SendPort.exchange(2, data: try JSONEncoder().encode(firstTicket), on: remote, timeout: 20)
+            #expect(SendPort.send(["status", "--json"], on: name).err.contains("The answer is too large. Use --limit"))
         }
-        #expect(last == .error("The send request was not found."))
-        #expect(try await onOwnThread { SendPort.send(command, id: firstID, on: name) } ==
-                SendResult(ok: false, text: "The send request was not found."))
-        #expect(try await onOwnThread { SendPort.send(command, id: lastID, on: name) } == expected)
+        #expect(calls == 1)
+    }
+
+    @Test func keepsOnlyFiftyAnswersAndCompletesWithoutTheClient() async throws {
+        var calls = 0
+        let port = try #require(SendPort(name: name) { _, _ in
+            calls += 1
+            return CLIAnswer(out: "done")
+        })
+        defer { port.stop() }
+        let (name, id) = (name, UUID())
+        try await offMain {
+            let remote = try #require(CFMessagePortCreateRemote(nil, name as CFString))
+            let request = SendPort.Request(id: id, args: ["status"], input: nil, expires: .distantFuture)
+            let bytes = try JSONEncoder().encode(request)
+            let first = try #require(SendPort.exchange(SendPort.submit, data: bytes, on: remote, timeout: 2))
+            guard case .accepted(let ticket) = first else { Issue.record("Expected acceptance"); return }
+            // The first client never polls. A retry with the same ID still gets the answer.
+            #expect(SendPort.send(["status"], id: id, on: name).out == "done")
+            #expect(SendPort.exchange(SendPort.submit, data: bytes, on: remote, timeout: 2) == first)
+            for _ in 0..<50 { #expect(SendPort.send(["status"], on: name).exit == 0) }
+            let absent = SendPort.exchange(SendPort.poll, data: try JSONEncoder().encode(ticket), on: remote, timeout: 2)
+            #expect(absent == .forgotten)
+        }
         #expect(calls == 51)
     }
 
-    @Test func malformedOversizedAndUnknownPortMessagesGetErrors() async throws {
-        let port = try #require(SendPort(name: name) { _ in
-            Issue.record("Invalid requests must not run a send")
-            return SendResult(ok: true, text: "")
+    @Test func acceptedClientTellsTheUserWhenTheHostDisappears() async throws {
+        let (started, signal) = AsyncStream<Void>.makeStream()
+        let port = try #require(SendPort(name: name) { _, _ in
+            signal.yield()
+            try? await Task.sleep(for: .milliseconds(350))
+            return CLIAnswer()
         })
-        defer { port.stop() }
-        port.start()
         let name = name
-        try await onOwnThread {
-            let remote = try #require(CFMessagePortCreateRemote(nil, name as CFString))
-            let invalid = SendPort.Request(id: UUID(), command: SendCommand(topic: nil, files: ["photo.jpg"]))
-            let late = SendPort.Request(id: UUID(), command: SendCommand(topic: nil, files: ["/example/photo.jpg"]), expires: .distantPast)
-            for (message, data) in [(1, Data()), (1, try JSONEncoder().encode(invalid)), (1, try JSONEncoder().encode(late)),
-                                    (2, Data("null".utf8)), (3, Data("0".utf8)),
-                                    (1, Data(repeating: 32, count: 1_048_577))] as [(Int32, Data)] {
-                let reply = SendPort.exchange(message, data: data, on: remote, timeout: 20)
-                #expect(reply == .error("Invalid send request."))
-            }
-        }
-    }
-
-    @Test func aSendWhoseAppClosesIsReportedAsOpen() async throws {
-        let (sending, started) = AsyncStream.makeStream(of: Void.self)
-        let port = try #require(SendPort(name: name) { _ in
-            started.yield()
-            try? await Task.sleep(for: .seconds(5))
-            return SendResult(ok: true, text: "Sent")
-        })
-        port.start()
-        let (name, command) = (name, command)
-        async let client = onOwnThread { SendPort.send(command, on: name, timeout: 20) }
-        for await _ in sending { break }
-        try await Task.sleep(for: .milliseconds(400))  // the number is on its way back
+        async let answer = offMain { SendPort.send(["status", "--json"], on: name, timeout: 2) }
+        for await _ in started { break }
         port.stop()
-        #expect(try await client == SendResult(ok: false, text: "NtfyBar stopped answering. Check whether the files went out before you send them again."))
+        #expect(try await answer.err.contains("NtfyBar took this and did not answer. Look before you try again."))
     }
 
-    @Test func missingPortTimesOutAndOversizedClientRequestFailsBeforeLaunch() async throws {
-        let (name, command) = (name, command)
-        let result = try await onOwnThread { SendPort.send(command, on: name, timeout: 0.03) }
-        #expect(result == SendResult(ok: false, text: "NtfyBar's send port did not respond."))
-        let oversized = SendCommand(topic: nil, files: ["/" + String(repeating: "a", count: 1_048_576)])
-        let rejected = try await onOwnThread {
-            SendPort.send(oversized, on: name) { Issue.record("Oversized requests must not launch the app") }
+    @Test func clientDoesNotLaunchAnOversizedRequestAndCanWaitForLaunch() async throws {
+        let name = name
+        let oversized = String(repeating: "x", count: 4_000_000)
+        let failed = try await offMain {
+            SendPort.send(["status", oversized], on: name, launch: { _ = Issue.record("Oversized input started the app") })
         }
-        #expect(rejected == SendResult(ok: false, text: "The send request is too large."))
-    }
-
-    @Test func clientWaitsForAnAppToStartAndReportsLaunchFailure() async throws {
-        let (name, command) = (name, command)
-        let failed = try await onOwnThread {
-            SendPort.send(command, on: name) { throw PortTestError.launchFailed }
+        #expect(failed.err.contains("The input is too large"))
+        let requested = DispatchSemaphore(value: 0)
+        async let sent = offMain {
+            SendPort.send(["--send", "/example/file"], on: name, timeout: 2, launch: { requested.signal() })
         }
-        #expect(failed == SendResult(ok: false, text: "Couldn't start NtfyBar."))
-
-        let launching = DispatchSemaphore(value: 0)
-        async let client = onOwnThread { SendPort.send(command, on: name, timeout: 20) { launching.signal() } }
-        let launchCalled = await withCheckedContinuation { continuation in
-            DispatchQueue.global().async {
-                continuation.resume(returning: launching.wait(timeout: .now() + 20) == .success)
-            }
-        }
-        #expect(launchCalled)
-        let expected = SendResult(ok: true, text: "Opened Publish.")
-        let port = try #require(SendPort(name: name) { _ in expected })
+        let didRequest = try await offMain { requested.wait(timeout: .now() + 2) == .success }
+        #expect(didRequest)
+        let port = try #require(SendPort(name: name) { command, _ in
+            #expect(command.mayStartApp)
+            return CLIAnswer(out: "opened")
+        })
         defer { port.stop() }
-        port.start()
-        #expect(try await client == expected)
+        #expect(try await sent.out == "opened")
     }
 
-    @Test func entryDescribesSendOptionsAndPreparesABackgroundLaunchWithCleanEnvironment() {
-        let bundle = URL(fileURLWithPath: "/example/NtfyBar.app")
-        let normal = Entry.sendLaunch(bundleURL: bundle, environment: ["EXAMPLE": "value"])
-        #expect(normal.executableURL?.path == "/usr/bin/open")
-        #expect(normal.environment == [:])
-        #expect(normal.arguments == ["-g", "-a", bundle.path, "--env", "NTFYBAR_SEND_LAUNCH=1"])
-        let isolated = Entry.sendLaunch(bundleURL: bundle, environment: ["NTFYBAR_TEST": "1", "NTFYBAR_CONFIG_DIR": "/example/profile"])
-        #expect(isolated.environment == [:])
-        #expect(isolated.arguments == (normal.arguments ?? []) + ["-n", "--env", "NTFYBAR_CONFIG_DIR=/example/profile", "--env", "NTFYBAR_TEST=1"])
-        #expect(Entry.usage.contains("[--topic <label or name>] --send <file>…"))
+    @Test func aPortThatNeverAcceptsIsBusy() async throws {
+        let name = name
+        let port = try #require(SendPort(name: name, ready: { false }) { _, _ in
+            Issue.record("An unready app must not run a command")
+            return CLIAnswer()
+        })
+        defer { port.stop() }
+        let answer = try await offMain { SendPort.send(["status", "--json"], on: name, timeout: 0.15) }
+        #expect(answer.exit == 1 && answer.err.contains("\"busy\""))
     }
 
-    @Test func portNamesIsolateTestProfiles() {
-        let bundle = "com.example.ntfybar"
-        let normal = SendPort.name(bundleIdentifier: bundle, environment: [:])
-        let first = SendPort.name(bundleIdentifier: bundle, environment: ["NTFYBAR_TEST": "1", "NTFYBAR_CONFIG_DIR": "/example/first"])
-        let second = SendPort.name(bundleIdentifier: bundle, environment: ["NTFYBAR_TEST": "1", "NTFYBAR_CONFIG_DIR": "/example/second"])
-        #expect(normal == "com.example.ntfybar.send")
-        #expect(first.hasPrefix(normal + "."))
-        #expect(first != second)
+    @Test func distinguishesAbsentBusyAndAcceptedSilence() async throws {
+        let name = name
+        #expect(try await offMain { SendPort.send(["status"], on: name).exit } == 3)
+        #expect(try await offMain { SendPort.send(["status", "--json"], on: name, isRunning: { true }).err }.contains("\"busy\""))
+        let port = try #require(SendPort(name: name) { _, _ in
+            try? await Task.sleep(for: .milliseconds(350))
+            return CLIAnswer()
+        })
+        defer { port.stop() }
+        let answer = try await offMain { SendPort.send(["status"], on: name, timeout: 0.15) }
+        #expect(answer.exit == 1)
+        #expect(answer.err.contains("NtfyBar took this and did not answer. Look before you try again."))
+        #expect(SendPort.timeout(for: ["send", "--topic", "Notes", "--text", "hello"]) == 600)
+        #expect(SendPort.timeout(for: ["compose", "--topic", "Notes", "file.txt"]) == 600)
+        #expect(SendPort.timeout(for: ["servers", "test", "A"]) == 20)
+        #expect(SendPort.timeout(for: ["pause"]) == 10)
     }
 }
 
-/// The client blocks. In a Task it would hold one of the few threads that every other test shares.
-private func onOwnThread<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
-    let result: Result<T, Error> = await withCheckedContinuation { done in
-        Thread { done.resume(returning: Result(catching: work)) }.start()
-    }
-    return try result.get()
+@MainActor private final class PortClock {
+    var now = Date()
 }
 
-private enum PortTestError: Error { case expectedTicket, launchFailed }
+func offMain<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
+    try await withCheckedThrowingContinuation { continuation in
+        DispatchQueue.global().async { continuation.resume(with: Result(catching: body)) }
+    }
+}

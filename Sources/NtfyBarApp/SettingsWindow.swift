@@ -86,6 +86,7 @@ struct SettingsRoot: View {
 final class SettingsEdits {
     /// Counts the window's opens: it is kept while closed, so its pages don't appear anew.
     var opens = 0
+    var commandSystemChanges = 0
     var topicId: UUID?
     var serverId: UUID?
     var ruleId: UUID?

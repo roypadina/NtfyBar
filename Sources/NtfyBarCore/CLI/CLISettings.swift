@@ -1,6 +1,17 @@
 import Foundation
 
 extension CLI {
+    public static func finishSystem(key: String, requested: JSONValue, reported: JSONValue, answer: CLIAnswer,
+                                    command: Command, state: CLIState) -> CLIAnswer {
+        guard requested != reported else { return answer }
+        let failure = CLIOutput.error(CLIProblem("failed", "The system didn't change this setting."),
+                                      json: command.json, redactor: state.redactor())
+        var result = CLIOutput.done(.object(["system." + key: reported]), json: command.json,
+                                    redactor: state.redactor(), exit: failure.exit)
+        result.err = failure.err
+        return result
+    }
+
     static func settings(_ command: Command, input: String?, state: CLIState, context: CLIContext) throws -> Outcome {
         let stored = CLICatalog.settings
         let catalog = stored + CLICatalog.system(state)

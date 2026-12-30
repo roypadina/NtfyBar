@@ -13,7 +13,10 @@ struct SendingSettings: View {
             PDField(localized("Sender name"),
                     text: Binding(get: { model.engine.config.publish.title }, set: { model.saveSenderName($0) }),
                     prompt: localized("none"), caption: localized("The title over what this Mac sends."))
-            PDField(localized("Device tag"), text: $deviceTag, prompt: "ntfybar-mac",
+            PDField(localized("Device tag"), text: Binding(get: { deviceTag }, set: {
+                        deviceTag = $0
+                        model.saveDeviceTag($0)
+                    }), prompt: "ntfybar-mac",
                     caption: localized("One word that marks what comes from this Mac. Give every device its own."),
                     problem: Self.validDeviceTag(deviceTag) == nil ? localized("One word, no commas. Not saved yet.") : "")
             PDLine(localized("Send from Finder"),
@@ -25,7 +28,7 @@ struct SendingSettings: View {
             }
         }
         .onOpen(edits) { deviceTag = model.engine.config.publish.deviceTag }
-        .onChange(of: deviceTag) { _, tag in model.saveDeviceTag(tag) }
+        .onChange(of: model.engine.config.publish.deviceTag) { _, value in deviceTag = value }
     }
 
     static func validDeviceTag(_ text: String) -> String? {

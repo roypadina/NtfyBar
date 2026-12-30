@@ -156,17 +156,10 @@ Removing a rule or a server, or uninstalling a plugin, asks first.
 - **From Finder:** right-click files and choose **Send with NtfyBar** (under **Services**). Publish opens with the files;
   nothing goes out before you click **Send**. Not there? Switch it on in System Settings › Keyboard › Keyboard Shortcuts… ›
   Services › Files and Folders.
-- **From Terminal,** with the app's own program:
-
-  ```sh
-  # opens Publish with the files
-  /Applications/NtfyBar.app/Contents/MacOS/NtfyBar --send notes.txt photo.png
-  # sends them at once; the topic by its label or its name
-  /Applications/NtfyBar.app/Contents/MacOS/NtfyBar --topic "Notes" --send notes.txt
-  ```
-
-  NtfyBar is started in the background if it isn't running. The command ends with 0 when the files went out (or Publish
-  opened), 1 when they didn't and 2 for a wrong option.
+- **From Terminal:** `ntfybar --send notes.txt photo.png` opens Publish. `ntfybar --topic Notes --send notes.txt`
+  sends immediately only if you opened that topic for commands. Use its ID or label. For a topic without send
+  permission, the command opens Publish for review and exits 1. This file shortcut can start NtfyBar in the background.
+  See [Command line](#command-line) for setup and exit codes.
 - Text up to 4,000 bytes is a normal message, and up to 2,000 bytes it also gets a **Copy** button in
   the ntfy phone app. Longer text is sent byte-exact as the file `clip.txt`. Files over 100 MB are
   refused before upload.
@@ -177,6 +170,38 @@ Removing a rule or a server, or uninstalling a plugin, asks first.
 - Receiving long text: on a topic set to copy or download, a `clip.txt` or `attachment.txt` (plain
   text up to 1 MB — how long text arrives from NtfyBar or the ntfy app) is copied and shown as text,
   not as a file. Any other `.txt` stays a file.
+
+### Command line
+
+Open **Settings › General › Command line** to see whether `ntfybar` is linked to this copy of the app. If it
+is missing, copy the line there and run it in Terminal. For the standard install location:
+
+```sh
+ln -s "/Applications/NtfyBar.app/Contents/MacOS/NtfyBar" /usr/local/bin/ntfybar
+```
+
+You can also call the program inside the app bundle directly. Run `ntfybar --help` for the full list.
+
+```sh
+ntfybar status --json
+ntfybar settings set bellOpens panel
+ntfybar topics mute Notes --for 2h
+ntfybar messages list --topic Notes --limit 10 --json
+ntfybar compose --topic Notes --text "Draft for review"
+```
+
+Use an ID, an ID prefix of at least four characters, or a label for a topic. Status and saved settings can be
+read with the app closed. Commands that need it return exit 3 when it is closed. Exit 0 means done, 1 means
+refused or failed, and 2 means wrong usage. Command output goes to stdout and reasons go to stderr.
+
+Only you can grant permission to read or send messages in **Settings › Topics › Command line**. In **Settings ›
+General › Command line**, you can allow protected changes such as shortening history or silencing alerts. Only
+you can change a topic's private name, server or command, change a server's address, sign out, or remove topics
+and servers in Settings. Use **Settings › Rules** to enable rules with steps that run, open or send something,
+and **Settings › Plugins** to install plugins or grant consent and permissions. Only you can turn on usage data in
+**Settings › General**, clear **History**, and press **Send** on a draft in **Publish**.
+
+A program that runs as you can still read and change NtfyBar's files itself.
 
 ### Popup styles
 

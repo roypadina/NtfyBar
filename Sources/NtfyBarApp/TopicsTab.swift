@@ -145,6 +145,33 @@ final class TopicEdit: SettingsEdits.KeptEdit {
         for priority in TopicConfig.priorities where (priority >= threshold) == important { draft.alerts[String(priority)] = band }
     }
 
+    static func commandPermissionTopic(_ topic: TopicConfig) -> TopicConfig {
+        var normalized = topic
+        normalized.topic = normalized.topic.trimmingCharacters(in: .whitespacesAndNewlines)
+        return normalized
+    }
+
+    func commandPermission(_ field: WritableKeyPath<TopicConfig, String?>, config: Config) -> Bool {
+        draft[keyPath: field].map { $0 == config.commandIdentity(for: Self.commandPermissionTopic(draft)) } ?? false
+    }
+
+    func setCommandPermission(_ field: WritableKeyPath<TopicConfig, String?>, on: Bool, config: Config) {
+        draft[keyPath: field] = on ? config.commandIdentity(for: Self.commandPermissionTopic(draft)) : nil
+    }
+
+    func commandPermissionChanged(config: Config) -> Bool {
+        (draft.commandsReadFor != nil && !commandPermission(\.commandsReadFor, config: config))
+            || (draft.commandsSendFor != nil && !commandPermission(\.commandsSendFor, config: config))
+    }
+
+    static func clearStaleCommandPermissions(_ topic: inout TopicConfig, config: Config) -> Bool {
+        let staleRead = topic.commandsReadFor != nil && !config.commandsMayRead(topic)
+        let staleSend = topic.commandsSendFor != nil && !config.commandsMaySend(topic)
+        if staleRead { topic.commandsReadFor = nil }
+        if staleSend { topic.commandsSendFor = nil }
+        return staleRead || staleSend
+    }
+
     struct ValidationError: Error {
         let message: String
     }
@@ -165,7 +192,7 @@ struct TopicEditor: View {
     private var mode: TopicConfig.PlanShape { edit.mode }
 
     private static let timeouts = [0, 5, 10, 15, 20, 30, 60, 120, 300]
-    private static let sounds = ["Basso", "Blow", "Bottle", "Frog", "Funk", "Glass", "Hero", "Morse", "Ping", "Pop", "Purr", "Sosumi",
+    static let sounds = ["Basso", "Blow", "Bottle", "Frog", "Funk", "Glass", "Hero", "Morse", "Ping", "Pop", "Purr", "Sosumi",
                                  "Submarine", "Tink"]
 
     var body: some View {
@@ -187,6 +214,17 @@ struct TopicEditor: View {
                     }
                     PDToggle(localized("Enabled"), isOn: $edit.draft.enabled)
                     if !edit.isNew, let saved = engine.config.topic(draft.id) { muteRow(saved) }
+                }
+
+                PDGroup(localized("Command line")) {
+                    Group {
+                        PDToggle(localized("Commands may read its messages"), isOn: permissionBinding(\.commandsReadFor))
+                        PDToggle(localized("Commands may send to it"), isOn: permissionBinding(\.commandsSendFor))
+                    }
+                    .disabled(engine.config.commandIdentity(for: TopicEdit.commandPermissionTopic(draft)) == nil)
+                    if edit.commandPermissionChanged(config: engine.config) {
+                        PDBlock { PDCaption(localized("Command permissions turn off when the topic name or server changes.")) }
+                    }
                 }
 
                 if mode == .custom {
@@ -457,7 +495,12 @@ struct TopicEditor: View {
         Binding(get: { draft.popup.card?.params ?? [:] }, set: { edit.draft.popup.card?.params = $0 })
     }
 
-    private func save() {
+    private func permissionBinding(_ key: WritableKeyPath<TopicConfig, String?>) -> Binding<Bool> {
+        Binding(get: { edit.commandPermission(key, config: engine.config) },
+                set: { edit.setCommandPermission(key, on: $0, config: engine.config) })
+    }
+
+    func save() {
         func normalized(_ draft: TopicConfig) -> TopicConfig {
             var topic = draft
             topic.topic = topic.topic.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -472,6 +515,7 @@ struct TopicEditor: View {
             return topic
         }
         var topic = normalized(draft)
+        var permissionsCleared = false
         do {
             try engine.update { c in
                 let index = c.topics.firstIndex { $0.id == topic.id }
@@ -485,6 +529,7 @@ struct TopicEditor: View {
                 guard !c.topics.contains(where: { $0.id != topic.id && $0.serverId == topic.serverId && $0.topic == topic.topic }) else {
                     throw TopicEdit.ValidationError(message: localized("You already subscribe to this topic on this server."))
                 }
+                permissionsCleared = TopicEdit.clearStaleCommandPermissions(&topic, config: c)
                 var check = c
                 check.topics.removeAll { $0.id == topic.id }
                 check.topics.append(topic)
@@ -504,7 +549,7 @@ struct TopicEditor: View {
         let custom = edit.mode == .custom
         edit.follow(topic)
         if custom { edit.mode = .custom }  // the table stays open, also when its rows are alike
-        edit.say(done: localized("Saved"))
+        edit.say(done: permissionsCleared ? localized("Saved. Command permissions were turned off.") : localized("Saved"))
         onDone(topic.id)
     }
 

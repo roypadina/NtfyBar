@@ -38,3 +38,8 @@ jobs:
       # RELEASE=1: universal, ad-hoc signed app + zip, the same artifact the Homebrew cask installs.
       - name: Package
         run: RELEASE=1 Scripts/package_app.sh
+
+      - name: Command line in zsh and bash
+        run: |
+          NTFYBAR_HOME="$(mktemp -d "$(/usr/bin/getconf DARWIN_USER_TEMP_DIR)ntfybar-cli.XXXXXXXX")" \
+            bash Tests/Agents/cli.sh "$PWD/dist/NtfyBar.app/Contents/MacOS/NtfyBar"

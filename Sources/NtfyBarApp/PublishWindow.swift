@@ -55,6 +55,10 @@ final class PublishDraft {
     var text: String { message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : message }
     var batch: Batch { Batch(text: text, files: files) }
 
+    func isEmpty(defaultTitle: String) -> Bool {
+        message.isEmpty && files.isEmpty && title == defaultTitle && tags.isEmpty && priority == 3
+    }
+
     var stored: Drafts.Publish? {
         guard !message.isEmpty || !files.isEmpty else { return nil }
         return .init(message: message, files: files.map { $0.url.path }, title: title, tags: tags, priority: priority, topicId: topicId)
@@ -85,7 +89,7 @@ final class PublishDraft {
         failed = false
         status = localized("Sending…")
         model.engine.performPending {
-            let result = await model.send(batch.items, topicId: topicId, title: title, tags: tags, priority: priority) { self.remove(batch, sent: $0) }
+            let result = await model.send(batch.items, topicId: topicId, title: title, tags: tags, priority: priority, excludingDataFiles: true) { self.remove(batch, sent: $0) }
             self.finish(batch, result: result)
         }
     }

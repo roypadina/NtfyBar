@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// state.json. Per-server stream bookmark: the newest message time seen, so reconnects ask for `since=<it>`.
@@ -169,6 +170,17 @@ public struct ConfigStore: Sendable {
         return true
     }
 
+    /// Apply recorded origins without repairing or rewriting a command snapshot.
+    func applyLoginOrigins(in data: Data, config: inout Config, known: [String: StreamState.SavedLogin]) {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let servers = object["servers"] as? [[String: Any]] else { return }
+        for i in config.servers.indices where servers.indices.contains(i) && servers[i]["loginFor"] == nil {
+            let server = config.servers[i]
+            guard let login = known[server.id.uuidString], login.digest == server.savedLogin?.digest else { continue }
+            config.servers[i].loginFor = login.origin
+        }
+    }
+
     /// Fills in a missing `loginFor`: the address on record while the login is the same, else the present one.
     func recordLoginOrigins(in data: Data, config: inout Config, known: [String: StreamState.SavedLogin]) throws -> Data {
         guard config.servers.contains(where: { $0.auth != .none }),
@@ -197,6 +209,47 @@ public struct ConfigStore: Sendable {
             throw CocoaError(.fileWriteFileExists, userInfo: [NSURLErrorKey: url])
         }
         try write(data, to: url)
+        return data
+    }
+
+    func commandBytes(at url: URL) throws -> Data? {
+        do { return try Data(contentsOf: url) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            // A dangling link is an unreadable file, not permission to create its target.
+            if (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) == nil { return nil }
+            throw CLIProblem("failed", "\(url.lastPathComponent) can't be read.")
+        }
+        catch { throw CLIProblem("failed", "\(url.lastPathComponent) can't be read.") }
+    }
+
+    func checkCommandSnapshot(config: Data?, rules: Data?) throws {
+        guard (try? commandBytes(at: configURL) == config) == true,
+              (try? commandBytes(at: rulesURL) == rules) == true else {
+            throw CLIProblem("busy", "NtfyBar's settings changed. Try again.")
+        }
+    }
+
+    func saveCommandSnapshot<T: Encodable>(_ value: T, to url: URL, config: Data?, rules: Data?) throws -> Data {
+        let data = try Self.encoder.encode(value)
+        let target = url.resolvingSymlinksInPath()
+        let staging = target.deletingLastPathComponent().appendingPathComponent(".command-" + UUID().uuidString)
+        let fd = open(staging.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        defer { unlink(staging.path) }
+        let written = data.withUnsafeBytes { bytes in
+            guard let start = bytes.baseAddress else { return true }
+            var offset = 0
+            while offset < bytes.count {
+                let count = Darwin.write(fd, start + offset, bytes.count - offset)
+                if count < 0, errno == EINTR { continue }
+                guard count > 0 else { return false }
+                offset += count
+            }
+            return true
+        }
+        guard close(fd) == 0, written else { throw CocoaError(.fileWriteUnknown) }
+        try checkCommandSnapshot(config: config, rules: rules)
+        guard rename(staging.path, target.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
         return data
     }
 

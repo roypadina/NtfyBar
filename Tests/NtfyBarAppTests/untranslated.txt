@@ -166,3 +166,32 @@ TopicsTab.swift	Test message from NtfyBar Settings.
 TopicsTab.swift	Tink
 TopicsTab.swift	say "$NTFY_TITLE"
 RecentPanel.swift	Unread
+
+# English CLI protocol messages, a log entry, and the literal command in the guide.
+AppModel.swift	Couldn't register the command line port.
+AppModel.swift	NtfyBar is busy. Try again.
+CommandLineClient.swift	Couldn't read the input.
+CommandLineClient.swift	Couldn't run the NtfyBar program.
+CommandLineClient.swift	Couldn't write the export. Use a new file.
+CommandLineClient.swift	NTFYBAR_HOME must be a folder inside the temporary directory.
+CommandLineClient.swift	The command failed.
+CommandLineClient.swift	The input is too large
+CommandLineClient.swift	The input must be UTF-8.
+CommandLineClient.swift	This debug command needs NTFYBAR_HOME.
+CommandLineHost.swift	The command failed.
+ConfigStore.swift	% can't be read.
+ConfigStore.swift	NtfyBar's settings changed. Try again.
+Engine.swift	% can't be read.
+Engine.swift	A sign-in can't be read. Check Settings › Servers.
+Engine.swift	Couldn't save NtfyBar's settings.
+Engine.swift	config.json can't be read.
+GuideContent.swift	ntfybar status --json
+SendPort.swift	Invalid command request.
+SendPort.swift	NtfyBar is busy. Try again.
+SendPort.swift	NtfyBar is not running. Open it and try again.
+SendPort.swift	NtfyBar took this and did not answer. Look before you try again.
+SendPort.swift	Restart NtfyBar.
+SendPort.swift	The answer is too large. Use --limit
+SendPort.swift	The input is too large
+SendPort.swift	Couldn't start NtfyBar.
+Engine.swift	command line

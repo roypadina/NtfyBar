@@ -94,9 +94,9 @@ enum Renderer {
                 view = AnyView(FeedbackForm(model: FeedbackFormModel(app: app, kind: .bug)).frame(width: 500, height: 500).background(windowBackground))
             } else if tab == "topics-tall", let t = topic {  // the whole editor, unscrolled
                 view = AnyView(TopicEditor(model: model, engine: model.engine, edit: TopicEdit(t), onRemove: {}) { _ in }
-                    .frame(width: 523, height: 1700).windowLook())
+                    .frame(width: 523, height: 1850).windowLook())
             } else if tab == "general-tall" {
-                view = AnyView(GeneralTab(model: model, engine: model.engine, notifier: model.notifier, edits: edits).frame(width: 700, height: 1500).windowLook())
+                view = AnyView(GeneralTab(model: model, engine: model.engine, notifier: model.notifier, edits: edits).frame(width: 700, height: 1650).windowLook())
             } else if tab == "rules-tall", let r = model.engine.rules.rules.first {
                 view = AnyView(RuleEditor(engine: model.engine, edit: RuleEdit(r), onRemove: {}) { _ in }.frame(width: 523, height: 900)
                     .windowLook())

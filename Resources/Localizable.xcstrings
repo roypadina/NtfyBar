@@ -566,26 +566,6 @@
         }
       }
     },
-    "--topic belongs before --send." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "--topic 必须放在 --send 之前。"
-          }
-        }
-      }
-    },
-    "--topic needs a topic." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "--topic 后需要指定主题。"
-          }
-        }
-      }
-    },
     "1 days" : {
       "localizations" : {
         "zh-Hans" : {
@@ -821,6 +801,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "按需选择弹窗样式"
+          }
+        }
+      }
+    },
+    "A terminal showing the status command above the topic's two command permissions." : {
+      "comment" : "Guide page, picture",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上方是终端中的状态命令，下方是主题的两项命令权限。"
           }
         }
       }
@@ -1187,6 +1179,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已允许"
+          }
+        }
+      }
+    },
+    "Allows commands to silence alerts, shorten history, and change automation you set up." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许命令静音提醒、缩短历史记录保留时间，以及更改你设置的自动化。"
           }
         }
       }
@@ -1913,6 +1915,46 @@
         }
       }
     },
+    "Command line" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "命令行"
+          }
+        }
+      }
+    },
+    "Command permissions turn off when the topic name or server changes." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改主题名称或服务器时，命令权限会关闭。"
+          }
+        }
+      }
+    },
+    "Commands may read its messages" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许命令读取此主题的消息"
+          }
+        }
+      }
+    },
+    "Commands may send to it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许命令向此主题发送消息"
+          }
+        }
+      }
+    },
     "Compare the message priority (1 min … 5 urgent)." : {
       "localizations" : {
         "zh-Hans" : {
@@ -2223,6 +2265,16 @@
         }
       }
     },
+    "Copy this line for Terminal" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制此命令以在终端中运行"
+          }
+        }
+      }
+    },
     "Copy to clipboard" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2377,16 +2429,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法发送：剪贴板为空"
-          }
-        }
-      }
-    },
-    "Couldn't start NtfyBar." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法启动 NtfyBar。"
           }
         }
       }
@@ -3057,6 +3099,18 @@
         }
       }
     },
+    "Find the setup line in Settings › General › Command line. Use ntfybar to check status, change settings or prepare a message. Allow commands to read or send messages in Settings › Topics › Command line." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在「设置 › 通用 › 命令行」中找到安装命令。用 ntfybar 查看状态、更改设置或准备消息。在「设置 › 主题 › 命令行」中允许命令读取或发送消息。"
+          }
+        }
+      }
+    },
     "Finder's menu for two files, with Send with NtfyBar chosen." : {
       "comment" : "Guide page, picture",
       "extractionState" : "manual",
@@ -3641,16 +3695,6 @@
         }
       }
     },
-    "Invalid send request." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "发送请求无效。"
-          }
-        }
-      }
-    },
     "Island" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3787,6 +3831,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "收起"
+          }
+        }
+      }
+    },
+    "Let commands change protected settings" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许命令更改受保护的设置"
           }
         }
       }
@@ -4277,16 +4331,6 @@
         }
       }
     },
-    "More than one topic has that name. Choose one in Publish." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "有多个主题使用该名称。请在“发布”中选择一个。"
-          }
-        }
-      }
-    },
     "More: Pause Notifications, Settings, Quit" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4681,26 +4725,6 @@
         }
       }
     },
-    "No topic is on. Add one or turn one on in Settings." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "没有启用的主题。请在“设置”中添加或启用一个主题。"
-          }
-        }
-      }
-    },
-    "No topic with that name is on. Choose one in Publish." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已启用的主题中没有与该名称匹配的主题。请在“发布”中选择一个。"
-          }
-        }
-      }
-    },
     "No topics in the panel" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4847,16 +4871,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有可显示的消息"
-          }
-        }
-      }
-    },
-    "Nothing was sent" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未发送任何内容"
           }
         }
       }
@@ -5105,16 +5119,6 @@
         }
       }
     },
-    "NtfyBar stopped answering. Check whether the files went out before you send them again." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "NtfyBar 已停止响应。请先确认文件是否已发送，再决定是否重新发送。"
-          }
-        }
-      }
-    },
     "NtfyBar stops listening to it and deletes its message history." : {
       "localizations" : {
         "zh-Hans" : {
@@ -5131,16 +5135,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NtfyBar 弹窗"
-          }
-        }
-      }
-    },
-    "NtfyBar's send port did not respond." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "NtfyBar 的发送端口没有响应。"
           }
         }
       }
@@ -5589,16 +5583,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在浏览器中打开网页链接（仅限 HTTP 和 HTTPS）。链接可能会把消息正文传到目标网站。"
-          }
-        }
-      }
-    },
-    "Opened Publish." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已打开“发布”窗口。"
           }
         }
       }
@@ -6713,16 +6697,6 @@
         }
       }
     },
-    "Run --send from the NtfyBar app bundle." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请使用 NtfyBar App 包内的程序运行 --send。"
-          }
-        }
-      }
-    },
     "Run Shortcut" : {
       "localizations" : {
         "zh-Hans" : {
@@ -6849,6 +6823,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已保存"
+          }
+        }
+      }
+    },
+    "Saved. Command permissions were turned off." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存。命令权限已关闭。"
           }
         }
       }
@@ -8315,36 +8299,6 @@
         }
       }
     },
-    "The send request is too large." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "发送请求过大。"
-          }
-        }
-      }
-    },
-    "The send request was not found." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "找不到该发送请求。"
-          }
-        }
-      }
-    },
-    "The send result is too large." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "发送结果过大。"
-          }
-        }
-      }
-    },
     "The sender sets the priority (ntfy header Priority: 1–5). For important messages these rows replace the ones above." : {
       "localizations" : {
         "zh-Hans" : {
@@ -8893,16 +8847,6 @@
         }
       }
     },
-    "Unknown start option." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未知的启动选项。"
-          }
-        }
-      }
-    },
     "Unmute" : {
       "localizations" : {
         "zh-Hans" : {
@@ -9099,6 +9043,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请使用 24 小时制，格式为 HH:MM，例如 20:00。设置尚未保存。"
+          }
+        }
+      }
+    },
+    "Use NtfyBar from Terminal" : {
+      "comment" : "Guide page, title",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在终端中使用 NtfyBar"
           }
         }
       }
@@ -10053,6 +10009,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此主题不允许该操作"
+          }
+        }
+      }
+    },
+    "ntfybar is linked to this app." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ntfybar 已链接到此应用。"
+          }
+        }
+      }
+    },
+    "ntfybar is missing. Run this line in Terminal." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未找到 ntfybar。请在终端中运行此命令。"
           }
         }
       }

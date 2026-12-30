@@ -249,7 +249,7 @@ public struct CLIMessageQuery: Equatable, Sendable {
 
 public enum WorkResult: Sendable {
     case test(ConnectionResult)
-    case send(sent: Int, uncertain: Bool)
+    case send(sent: Int, uncertain: Bool, reason: WorkRefusal? = nil)
     case compose(opened: Bool)
     /// The host filters and orders by the query and may return one extra matching item.
     case messages([Message], more: Bool)

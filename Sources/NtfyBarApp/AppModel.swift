@@ -21,7 +21,7 @@ final class AppModel {
 
     private convenience init() {
         do {
-            let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.0"
+            let version = CommandLineClient.version
             self.init(engine: try Engine(bundledPlugins: Bundle.main.resourceURL?.appendingPathComponent("BundledPlugins"), appVersion: version))
         } catch {
             let alert = NSAlert()
@@ -189,38 +189,18 @@ final class AppModel {
         engine.config.publish.lastTopicId.flatMap { engine.config.topic($0) }.flatMap { $0.enabled ? $0 : nil }
     }
 
-    func receiveSend(_ command: SendCommand,
-                     show: @MainActor (AppModel, [URL], Bool) -> Void = { PublishWindow.show(model: $0, files: $1, skippedFolders: $2) }) async -> SendResult {
-        let files = command.files.map { URL(fileURLWithPath: $0) }
+    func receiveFinderFiles(_ files: [URL],
+                            show: @MainActor (AppModel, [URL], Bool) -> Void = { PublishWindow.show(model: $0, files: $1, skippedFolders: $2) }) {
         let attachments = files.filter { url in
             var directory = ObjCBool(false)
             return !FileManager.default.fileExists(atPath: url.path, isDirectory: &directory) || !directory.boolValue
         }
         let skippedFolders = attachments.count != files.count
         guard !attachments.isEmpty else {
-            let text = skippedFolders ? PublishDraft.folderNotice : localized("No files to send.")
-            if skippedFolders { notifier.post(NotificationText(title: text, body: ""), category: nil) }
-            return SendResult(ok: false, text: text)
-        }
-        if let name = command.topic {
-            let topics = engine.config.topicsCalled(name)
-            if let topic = topics.first, topics.count == 1 {
-                let result = await send(attachments.map(Outgoing.file), topicId: topic.id, title: engine.config.publish.title,
-                                        tags: [], priority: 3)
-                let text = skippedFolders ? result.text + "\n" + PublishDraft.folderNotice : result.text
-                return SendResult(ok: result.ok, text: text)
-            }
-            // Without the name: on a public server it is all that protects a topic.
-            let notice = NotificationText(title: localized("Nothing was sent"),
-                body: !engine.config.topics.contains(where: \.enabled) ? localized("No topic is on. Add one or turn one on in Settings.")
-                    : topics.isEmpty ? localized("No topic with that name is on. Choose one in Publish.")
-                    : localized("More than one topic has that name. Choose one in Publish."))
-            show(self, attachments, skippedFolders)
-            notifier.post(notice, category: nil)
-            return SendResult(ok: false, text: notice.title + "\n" + notice.body)
+            if skippedFolders { notifier.post(NotificationText(title: PublishDraft.folderNotice, body: ""), category: nil) }
+            return
         }
         show(self, attachments, skippedFolders)
-        return SendResult(ok: true, text: localized("Opened Publish."))
     }
 
     /// Files on the pasteboard (one message each), else a picture as PNG, else text.
@@ -252,10 +232,11 @@ final class AppModel {
     /// A user-initiated send, described for a notification or the window's status line:
     /// "Sent to “Clipboard” · 2 files" or "Couldn't send: <reason>".
     func send(_ items: [Outgoing], topicId: UUID, title: String, tags: [String], priority: Int,
-              onSent: @MainActor (Int) -> Void = { _ in }) async -> (ok: Bool, text: String, sent: Int) {
+              excludingDataFiles: Bool = false, onSent: @MainActor @Sendable (Int) -> Void = { _ in }) async -> (ok: Bool, text: String, sent: Int) {
         let result: (ok: Bool, text: String, sent: Int)
         do {
-            let sent = try await engine.send(items, topicId: topicId, title: title, tags: tags, priority: priority, onSent: onSent)
+            let sent = try await engine.send(items, topicId: topicId, title: title, tags: tags, priority: priority,
+                                             excludingDataFiles: excludingDataFiles, onSent: onSent)
             let files = items.filter { if case .text = $0 { false } else { true } }.count
             let label = label(for: topicId)
             let text = switch files {
@@ -315,6 +296,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var activity: NSObjectProtocol?
     private var sendPort: SendPort?
     private var waitingToTerminate = false
+    private var commandHost: CommandLineHost?
 
     private func reply(_ app: NSApplication) {
         guard waitingToTerminate else { return }
@@ -326,6 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if waitingToTerminate { return .terminateLater }
+        commandHost = nil
         let model = AppModel.shared
         let engine = model.engine
         model.saveDrafts()
@@ -353,17 +336,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
-        // Single instance: a second copy (e.g. launched again from /Applications) just leaves.
         guard let id = Bundle.main.bundleIdentifier else { return }
         let environment = ProcessInfo.processInfo.environment
+        let name = SendPort.name(bundleIdentifier: id, environment: environment.filter { $0.key == "NTFYBAR_CONFIG_DIR" })
+        sendPort = SendPort(name: name, ready: { [weak self] in self?.commandHost != nil && self?.waitingToTerminate == false }) { [weak self] command, input in
+            guard let host = self?.commandHost else {
+                return SendPort.failure("busy", "NtfyBar is busy. Try again.", json: command.json)
+            }
+            return await host.run(command, input: input)
+        }
+        if sendPort == nil {
+            Log.app.error("Couldn't register the command line port.")
+            if SendPort.isRegistered(name) { exit(0) }
+        }
         if (environment["NTFYBAR_CONFIG_DIR"] ?? "").isEmpty,
            NSRunningApplication.runningApplications(withBundleIdentifier: id)
-            .contains(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }) {
-            exit(0)
-        }
-        let name = SendPort.name(bundleIdentifier: id, environment: environment)
-        sendPort = SendPort(name: name) { await AppModel.shared.receiveSend($0) }
-        if sendPort == nil, SendPort.isRegistered(name) { exit(0) }
+            .contains(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }) { exit(0) }
     }
 
     /// Opening the app again (Finder, Raycast) while its icon is hidden by the notch or a full menu bar.
@@ -389,10 +377,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let model = AppModel.shared
             model.restoreDrafts()
             model.start()
-            sendPort?.start()
+            commandHost = CommandLineHost.live(model)
             if Bundle.main.bundleIdentifier != nil {
                 NSApp.servicesProvider = FinderSendService { files in
-                    Task { await model.receiveSend(SendCommand(topic: nil, files: files.map(\.path))) }
+                    model.receiveFinderFiles(files)
                 }
             }
             StatusItem.shared.install(model: model)

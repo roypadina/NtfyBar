@@ -23,7 +23,7 @@ struct GeneralTab: View {
 
     var body: some View {
         PDPane {
-            PDGroup(localized("Startup")) { LaunchAtLoginToggle() }
+            PDGroup(localized("Startup")) { LaunchAtLoginToggle().id(edits.commandSystemChanges) }
             PDGroup(localized("Menu bar"), caption: localized("Panel lists your recent messages. A right click or Control-click on the bell opens the other one. A topic left out of the panel isn't counted on the bell either; its popups and History stay.")) {
                 PDPicker(localized("Clicking the bell opens"), selection: configBinding(engine, \.bellOpens)) {
                     Text("Panel").tag(BellOpens.panel)
@@ -73,9 +73,9 @@ struct GeneralTab: View {
                 PDToggle(localized("Cap the priority of messages NtfyBar sends"), isOn: configBinding(engine, \.quietHours.enabled))
                 PDLine(localized("Hours"), problem: validTimes ? "" : localized("Use 24-hour HH:MM, for example 20:00. Not saved yet.")) {
                     HStack(spacing: 6) {
-                        TextField("Start", text: $start, prompt: example("20:00")).labelsHidden().multilineTextAlignment(.center).pdField(width: 64)
+                        TextField("Start", text: Binding(get: { start }, set: { start = $0; saveQuietHours() }), prompt: example("20:00")).labelsHidden().multilineTextAlignment(.center).pdField(width: 64)
                         Text("to").foregroundStyle(Theme.look.secondaryInk)
-                        TextField("End", text: $end, prompt: example("09:00")).labelsHidden().multilineTextAlignment(.center).pdField(width: 64)
+                        TextField("End", text: Binding(get: { end }, set: { end = $0; saveQuietHours() }), prompt: example("09:00")).labelsHidden().multilineTextAlignment(.center).pdField(width: 64)
                     }
                 }
                 PDPicker(localized("Highest priority during quiet hours"), selection: configBinding(engine, \.quietHours.maxPriority)) {
@@ -83,11 +83,14 @@ struct GeneralTab: View {
                 }
             }
             SendingSettings(model: model, edits: edits)
+            CommandLineSettingsGroup(engine: engine, edits: edits)
             ReceivedFilesSettings(model: model, engine: engine)
             if !UsageData.endpoint().isEmpty {  // builds without a relay send nothing, so no switch either
                 PDGroup(localized("Usage Data"), caption: localized("Once a day: app version, macOS version, how the app was installed, its update settings, which features are on, counts such as notifications shown, launches and Settings opened, and which of my other apps are installed, with a random ID that isn't tied to you or your Mac. Never topics, servers, messages or rules. Turning this off deletes the ID.")) {
-                    PDToggle(localized("Share anonymous usage data"), isOn: $usageData)
-                        .onChange(of: usageData) { _, on in UsageData.enabled = on }
+                    PDToggle(localized("Share anonymous usage data"), isOn: Binding(get: { usageData }, set: {
+                        UsageData.enabled = $0
+                        usageData = UsageData.enabled
+                    }))
                 }
             }
             PDGroup(localized("Files")) {
@@ -116,8 +119,9 @@ struct GeneralTab: View {
         .onChange(of: engine.config.alertStyles) { _, styles in
             if PopupPanel.isPreviewShowing { PopupPanel.showPreview(PopupPanel.lastPreview, styles: styles) }
         }
-        .onChange(of: start) { _, _ in saveQuietHours() }
-        .onChange(of: end) { _, _ in saveQuietHours() }
+        .onChange(of: engine.config.quietHours.start) { _, value in start = value }
+        .onChange(of: engine.config.quietHours.end) { _, value in end = value }
+        .onChange(of: edits.commandSystemChanges) { _, _ in usageData = UsageData.enabled }
     }
 
     private func showLog() {
@@ -159,6 +163,59 @@ struct GeneralTab: View {
             case .denied: PDPill(localized("Off"), symbol: "exclamationmark.triangle.fill", role: .turn)
             default: Text("Not decided yet").foregroundStyle(Theme.look.secondaryInk)
             }
+        }
+    }
+}
+
+struct CommandLineSettingsGroup: View {
+    let engine: Engine
+    let edits: SettingsEdits
+    @State private var installed = false
+    private var executable: String {
+        Bundle.main.executablePath ?? "/Applications/NtfyBar.app/Contents/MacOS/NtfyBar"
+    }
+
+    private func findCommand() -> Bool {
+        guard let target = CommandLineClient.realPath(executable) else { return false }
+        return ["/usr/local/bin", "/opt/homebrew/bin", NSHomeDirectory() + "/.local/bin"].contains { directory in
+            let path = directory + "/ntfybar"
+            return (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) != nil
+                && CommandLineClient.realPath(path) == target
+        }
+    }
+
+    private var installLine: String {
+        let quoted = executable.reduce(into: "") { result, character in
+            if ["\\", "\"", "$", "`"].contains(character) { result.append("\\") }
+            result.append(character)
+        }
+        return "ln -s \"\(quoted)\" /usr/local/bin/ntfybar"
+    }
+
+    var body: some View {
+        PDGroup(localized("Command line")) {
+            PDToggle(localized("Let commands change protected settings"),
+                     caption: localized("Allows commands to silence alerts, shorten history, and change automation you set up."),
+                     isOn: configBinding(engine, \.commands.allowProtected))
+            PDBlock {
+                VStack(alignment: .leading, spacing: PDSpace.gap) {
+                    PDCaption(installed ? localized("ntfybar is linked to this app.") : localized("ntfybar is missing. Run this line in Terminal."))
+                    if !installed {
+                        HStack {
+                            Text(verbatim: installLine).font(PDType.code).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                            Spacer(minLength: 4)
+                            Button(localized("Copy")) {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(installLine, forType: .string)
+                            }.pdButton(small: true, tip: localized("Copy this line for Terminal"))
+                        }
+                    }
+                }
+            }
+        }
+        .onOpen(edits) { installed = findCommand() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            installed = findCommand()
         }
     }
 }

@@ -283,6 +283,62 @@ public final class Engine {
         applyStreams()
     }
 
+    /// One synchronous transaction. Command reads never use the repairing Settings loader.
+    @discardableResult
+    public func commandChange(_ run: (Config, [Rule], Data?) throws -> Outcome) throws -> Outcome {
+        let configBytes = try store.commandBytes(at: store.configURL)
+        let rulesBytes = try store.commandBytes(at: store.rulesURL)
+        var snapshot = try Self.commandDecode(Config.self, bytes: configBytes, file: "config.json") ?? Config()
+        let ruleSnapshot = try Self.commandDecode(RulesFile.self, bytes: rulesBytes, file: "rules.json") ?? RulesFile()
+        if configBytes == lastConfigData { snapshot = config }  // preserve generated IDs and recorded login origins
+        else if let configBytes {
+            guard try store.keepsRunningConfig(config, madeUpIds: madeUpIds, decoded: snapshot, data: configBytes) else {
+                throw CLIProblem("failed", "config.json can't be read.")
+            }
+            store.applyLoginOrigins(in: configBytes, config: &snapshot, known: state.logins)
+        }
+        let outcome = try run(snapshot, ruleSnapshot.rules, configBytes)
+        do {
+            switch outcome {
+            case let .saveConfig(next, _):
+                guard next != snapshot else { return outcome }
+                var signIns = CLIState(config: snapshot, version: "")
+                if let configBytes { try signIns.inspectSignIns(configData: configBytes) }
+                guard signIns.unreadableSignIns.isEmpty else {
+                    throw CLIProblem("failed", "A sign-in can't be read. Check Settings › Servers.")
+                }
+                lastConfigData = try store.saveCommandSnapshot(next, to: store.configURL, config: configBytes, rules: rulesBytes)
+                let old = config
+                config = next
+                madeUpIds = []
+                rememberLogins(replacing: old)
+                if old.plugins != next.plugins { reloadPlugins() }
+                applyStreams()
+            case let .saveRules(next, _):
+                guard next != ruleSnapshot.rules else { return outcome }
+                var updated = ruleSnapshot
+                updated.rules = next
+                lastRulesData = try store.saveCommandSnapshot(updated, to: store.rulesURL, config: configBytes, rules: rulesBytes)
+                rules = updated
+                dispatcher.rules.rules = next
+            case .system:
+                try store.checkCommandSnapshot(config: configBytes, rules: rulesBytes)
+            case .answer, .work: break
+            }
+        } catch let problem as CLIProblem {
+            throw problem
+        } catch {
+            throw CLIProblem("failed", "Couldn't save NtfyBar's settings.")
+        }
+        return outcome
+    }
+
+    private static func commandDecode<T: Decodable>(_ type: T.Type, bytes: Data?, file: String) throws -> T? {
+        guard let bytes else { return nil }
+        do { return try ConfigStore.decoder.decode(type, from: bytes) }
+        catch { throw CLIProblem("failed", "\(file) can't be read.") }
+    }
+
     private static func madeUpIds(_ config: Config, in data: Data) -> Set<UUID> {
         let text = String(decoding: data, as: UTF8.self).uppercased()
         return Set((config.servers.map(\.id) + config.topics.map(\.id)).filter { !text.contains($0.uuidString) })
@@ -635,9 +691,10 @@ public final class Engine {
         return false
     }
 
-    private func publish(_ req: PublishRequest, topic: TopicConfig, server: ServerConfig) async throws -> String? {
+    private func publish(_ req: PublishRequest, topic: TopicConfig, server: ServerConfig,
+                         priorityOverride: Int? = nil, logFailure: Bool = true) async throws -> String? {
         // Quiet hours apply to when the message will arrive.
-        let priority = config.quietHours.cap(req.priority, at: now().addingTimeInterval(Double(req.delay ?? 0)))
+        let priority = priorityOverride ?? config.quietHours.cap(req.priority, at: now().addingTimeInterval(Double(req.delay ?? 0)))
         if req.delay != nil {
             // A scheduled message is meant to come back and run rules (e.g. a snooze): no loop guard.
             return try await publisher.publish(req, server: server, topic: topic.topic, priority: priority)
@@ -664,13 +721,13 @@ public final class Engine {
             }
             return id
         } catch {
-            let unsure = switch error as? PublishError { case .transport?, .http(500...)?: true; default: false }
+            let unsure = Self.publishUncertain(error)
             if unsure {  // no answer, or a server or proxy in trouble: it may have arrived all the same
                 var late = own
                 late.at = now()
                 settle(late)
             } else { settle(nil) }
-            Log.publish.error("publish failed: \(String(describing: error), privacy: .public)")
+            if logFailure { Log.publish.error("publish failed: \(String(describing: error), privacy: .public)") }
             throw error
         }
     }
@@ -680,13 +737,13 @@ public final class Engine {
     /// Every item is checked before the first upload. Returns how many messages went out; `onSent` gets that number after each one.
     @discardableResult
     public func send(_ items: [Outgoing], topicId: UUID, title: String?, tags: [String], priority: Int,
-                     onSent: @MainActor (Int) -> Void = { _ in }) async throws -> Int {
+                     excludingDataFiles: Bool = false, onSent: @MainActor (Int) -> Void = { _ in }) async throws -> Int {
         pendingWork += 1
         defer { pendingWork -= 1 }
         let tags = ([config.publish.deviceTag] + tags).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         let base = PublishRequest(topicId: topicId, title: title?.isEmpty == false ? title : nil, message: "",
                                   priority: min(5, max(1, priority)), tags: tags)
-        let requests = try Outgoing.requests(items, base: base)
+        let requests = try Outgoing.requests(items, base: base, excluding: excludingDataFiles ? store.directory : nil)
         for (i, r) in requests.enumerated() {
             do { try await publish(r, rateKey: nil) } catch let e as PublishError where i > 0 {
                 throw PublishError.partial(sent: i, of: requests.count, cause: e)
@@ -695,6 +752,70 @@ public final class Engine {
         }
         if config.publish.lastTopicId != topicId { try? update { $0.publish.lastTopicId = topicId } }
         return requests.count
+    }
+
+    private static func publishUncertain(_ error: Error) -> Bool {
+        switch error as? PublishError { case .transport?, .http(500...)?: true; default: false }
+    }
+
+    /// A command reserves its entire batch before sending. Each request uses the latest on-disk permission.
+    public func sendCommand(_ batch: CLISend) async -> WorkResult {
+        pendingWork += 1
+        defer { pendingWork -= 1 }
+        guard let id = batch.topicID, let identity = batch.identity else { return .send(sent: 0, uncertain: false, reason: .topicChanged) }
+        let files = batch.files.map { URL(fileURLWithPath: $0) }
+        let items = (batch.text.map { [Outgoing.text($0)] } ?? []) + files.map(Outgoing.file)
+        guard publishLimiter.allow("command line", at: now(), count: items.count) else {
+            return .send(sent: 0, uncertain: false, reason: .rateLimited)
+        }
+
+        var sent = 0
+        var initialQuiet: (active: Bool, cap: Int)?
+        for item in items {
+            guard !isTerminating, !Task.isCancelled else { return .send(sent: sent, uncertain: false, reason: .failed) }
+            var target: (Config, TopicConfig, ServerConfig)?
+            do {
+                try commandChange { config, _, _ in
+                    if let topic = config.topic(id), topic.enabled, config.commandsMaySend(topic),
+                       config.commandIdentity(for: topic) == identity, let server = config.server(topic.serverId) {
+                        target = (config, topic, server)
+                    }
+                    return .answer(CLIAnswer())
+                }
+            } catch { return .send(sent: sent, uncertain: false, reason: .failed) }
+            guard let (config, topic, server) = target else {
+                return .send(sent: sent, uncertain: false, reason: .topicChanged)
+            }
+            let quiet = config.quietHours
+            let at = now()
+            let active = quiet.enabled && quiet.contains(at)
+            let cap = quiet.cap(batch.priority, at: at)
+            if let initialQuiet, active && (!initialQuiet.active || cap < initialQuiet.cap) {
+                return .send(sent: sent, uncertain: false, reason: .quietHours)
+            }
+            initialQuiet = initialQuiet ?? (active, cap)
+            var base = PublishRequest(topicId: id, title: batch.title ?? config.publish.title, message: "",
+                                      priority: cap, tags: ([config.publish.deviceTag] + batch.tags)
+                                        .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+            if base.title?.isEmpty == true { base.title = nil }
+            do {
+                let request = try Outgoing.requests([item], base: base, excluding: store.directory)[0]
+                _ = try await publish(request, topic: topic, server: server, priorityOverride: cap, logFailure: false)
+                sent += 1
+            } catch {
+                let reason: WorkRefusal = switch error as? PublishError {
+                case .unreadableFile?, .fileTooLarge?: .invalidFiles
+                default: .failed
+                }
+                return .send(sent: sent, uncertain: Self.publishUncertain(error), reason: reason)
+            }
+        }
+        _ = try? commandChange { config, _, _ in
+            var next = config
+            next.publish.lastTopicId = id
+            return .saveConfig(next, CLIAnswer())
+        }
+        return .send(sent: sent, uncertain: false)
     }
 
     public func enqueuePublish(_ request: PublishRequest, rateKey: String) {
