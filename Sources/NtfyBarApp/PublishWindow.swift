@@ -70,8 +70,9 @@ final class PublishDraft {
         commandTopic = true
     }
 
+    /// A message that has its topic never moves to another one by itself: the user picks a new one.
     func selectDefaultTopic(_ preferred: UUID?, enabled: [UUID]) {
-        guard !commandTopic, !enabled.contains(where: { $0 == topicId }) else { return }
+        guard !commandTopic, !enabled.contains(where: { $0 == topicId }), topicId == nil || (message.isEmpty && files.isEmpty) else { return }
         topicId = preferred ?? enabled.first
     }
 
@@ -164,8 +165,8 @@ struct PublishView: View {
             Section {
                 Picker("Topic", selection: $draft.topicId) {
                     if topics.isEmpty {
-                        Text("No topics — add one in Settings").tag(draft.commandTopic ? draft.topicId : nil)
-                    } else if draft.commandTopic && !topics.contains(where: { $0.id == draft.topicId }) {
+                        Text("No topics — add one in Settings").tag(draft.topicId)
+                    } else if !topics.contains(where: { $0.id == draft.topicId }) {
                         Text("Select a topic").tag(draft.topicId)
                     }
                     ForEach(topics) { t in Text(t.localizedLabel).tag(Optional(t.id)) }

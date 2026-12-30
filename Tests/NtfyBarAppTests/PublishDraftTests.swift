@@ -70,6 +70,22 @@ struct PublishDraftTests {
         #expect(draft.priority == 5)
     }
 
+    @Test func aMessageNeverMovesToAnotherTopicByItself() {
+        let own = UUID(), other = UUID()
+        let draft = PublishDraft(title: "Example")
+        draft.selectDefaultTopic(own, enabled: [own, other])
+        #expect(draft.topicId == own)
+        draft.message = "For one topic"
+        draft.selectDefaultTopic(other, enabled: [other])
+        #expect(draft.topicId == own)
+        draft.message = ""
+        draft.selectDefaultTopic(other, enabled: [other])
+        #expect(draft.topicId == other)
+        let fromFinder = PublishDraft(title: "Example", files: [first])
+        fromFinder.selectDefaultTopic(nil, enabled: [other])
+        #expect(fromFinder.topicId == other)
+    }
+
     @Test func publishKeepsReplacementTextAndReaddedFile() {
         let draft = PublishDraft(title: "Example", message: "Old text", files: [first])
         let batch = draft.batch
