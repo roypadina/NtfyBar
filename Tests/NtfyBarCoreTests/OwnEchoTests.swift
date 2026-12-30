@@ -81,6 +81,30 @@ struct OwnEchoTests {
         #expect(await eventually { Set(notified()) == ["theirs", "later", "never"] })
     }
 
+    /// Several files in one send, cut off in the second: both are ours, the same file from another device is not.
+    @Test func filesOfOneSendAreKnownAfterACrashInTheMiddle() async throws {
+        serve { n in n == 1 ? [.status(200), .line(#"{"id":"own1"}"#), .end] : [.delay(30), .status(200), .end] }
+        let (e, _) = try launch()
+        let folder = tempDir()
+        let files = try ["a.txt", "b.txt", "c.txt"].map { name in
+            let url = folder.appendingPathComponent(name)
+            try Data(name.utf8).write(to: url)
+            return Outgoing.file(url)
+        }
+        let (id, at) = (topicId, host)
+        let sending = Task { try await e.send(files, topicId: id, title: "Demo Mac", tags: [], priority: 3) }
+        defer { sending.cancel() }
+        #expect(await eventually { StubProtocol.requests(at).filter { $0.httpMethod == "PUT" }.count == 2 })
+        func file(_ id: String, _ name: String, tag: String = "ntfybar-mac") -> String {
+            ntfyLine(id: id, time: Int64(start.timeIntervalSince1970) + 1, topic: topic, title: "Demo Mac", message: name,
+                     extra: ["tags": [tag], "attachment": ["name": name, "url": "https://\(at)/file/\(id).txt", "type": "text/plain", "size": 5]])
+        }
+        let (again, notified) = try await reconnect([file("own1", "a.txt"), file("own2", "b.txt"), file("theirs", "b.txt", tag: "other-mac"), file("never", "c.txt")])
+        defer { again.stop() }
+        #expect(sent(again) == ["own1", "own2"])
+        #expect(await eventually { Set(notified()) == ["theirs", "never"] })
+    }
+
     /// No answer does not say that nothing arrived; a refusal does.
     @Test func aLostAnswerKeepsWaitingAndARefusalDoesNot() async throws {
         serve { n in n == 1 ? [.fail] : [.status(403), .end] }
