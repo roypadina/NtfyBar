@@ -322,6 +322,8 @@ public struct TopicConfig: Codable, Equatable, Identifiable, Sendable {
     public var mutedUntil: Date? = nil
     /// Listed in the bell's panel and counted on the bell. History and popups don't look at it.
     public var inPanel = true
+    public var commandsReadFor: String?
+    public var commandsSendFor: String?
 
     public func isMuted(at now: Date) -> Bool { mutedUntil.map { $0 > now } ?? false }
 
@@ -337,7 +339,7 @@ public struct TopicConfig: Codable, Equatable, Identifiable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, serverId, topic, label, enabled, alerts, popup, copyToClipboard, downloadAttachments, copyAttachment, command, retention, processMissed
-        case copyLatestHotkey, runLatestHotkey, sendClipboardHotkey, runLatestCommand, mutedUntil, inPanel
+        case copyLatestHotkey, runLatestHotkey, sendClipboardHotkey, runLatestCommand, mutedUntil, inPanel, commandsReadFor, commandsSendFor
     }
     /// Pre-1.4 keys: read to expand into `alerts`, never written.
     private enum LegacyKeys: String, CodingKey { case notify, popup, soundOverride }
@@ -362,6 +364,8 @@ public struct TopicConfig: Codable, Equatable, Identifiable, Sendable {
         runLatestCommand = c.value(.runLatestCommand, nil)
         mutedUntil = c.value(.mutedUntil, nil)
         inPanel = c.value(.inPanel, true)
+        commandsReadFor = c.value(.commandsReadFor, nil)
+        commandsSendFor = c.value(.commandsSendFor, nil)
         if c.contains(.alerts) {
             let read: [String: AlertBand] = c.value(.alerts, [:])
             // Only "1"…"5", every one present, so the file always round-trips with all five.
@@ -527,6 +531,7 @@ public struct Config: Codable, Equatable, Sendable {
     public var servers: [ServerConfig] = [ServerConfig(url: "https://ntfy.sh")]
     public var topics: [TopicConfig] = []
     public var plugins = PluginSettings()
+    public var commands = CommandLineSettings()
     public var quietHours = QuietHours()
     public var launchAtLogin = true
     public var didRegisterLoginItem = false
@@ -550,7 +555,7 @@ public struct Config: Codable, Equatable, Sendable {
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case servers, topics, plugins, quietHours, launchAtLogin, didRegisterLoginItem, pausedUntil, publish, downloadDir, alertStyles, groupRows, bellOpens, schemaVersion
+        case servers, topics, plugins, commands, quietHours, launchAtLogin, didRegisterLoginItem, pausedUntil, publish, downloadDir, alertStyles, groupRows, bellOpens, schemaVersion
     }
 
     public init(from decoder: Decoder) throws {
@@ -559,6 +564,7 @@ public struct Config: Codable, Equatable, Sendable {
         servers = try c.decodeIfPresent([ServerConfig].self, forKey: .servers) ?? d.servers
         topics = try c.decodeIfPresent([TopicConfig].self, forKey: .topics) ?? []
         plugins = c.value(.plugins, PluginSettings())
+        commands = c.value(.commands, CommandLineSettings())
         quietHours = c.value(.quietHours, QuietHours())
         launchAtLogin = c.value(.launchAtLogin, true)
         didRegisterLoginItem = c.value(.didRegisterLoginItem, false)

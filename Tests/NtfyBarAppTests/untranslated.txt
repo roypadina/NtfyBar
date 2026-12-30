@@ -2,6 +2,16 @@ EmojiData.swift	*
 Entry.swift	*
 HistoryStore.swift	*
 Renderer.swift	*
+CLI.swift	*
+CLICatalog.swift	*
+CLIOutput.swift	*
+CLIParse.swift	*
+CLIProtection.swift	*
+CLIRules.swift	*
+CLISettings.swift	*
+CLIState.swift	*
+CLITopics.swift	*
+CLIWork.swift	*
 AccessoryWindows.swift	keepFront: took activation back from % % ms after showing %
 AccessoryWindows.swift	the update window
 AppModel.swift	Live ntfy subscriptions
