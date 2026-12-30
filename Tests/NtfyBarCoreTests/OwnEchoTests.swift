@@ -11,9 +11,8 @@ struct OwnEchoTests {
     private final class Clock: @unchecked Sendable { var now = Date() }
     private let clock = Clock()
 
-    /// A new engine on the same folder is what a restart is. Without `stop()` before it, it is a crash.
-    private func launch() throws -> (Engine, () -> [String]) {
-        let store = ConfigStore(directory: dir)
+    private func launch(in folder: URL? = nil) throws -> (Engine, () -> [String]) {
+        let store = ConfigStore(directory: folder ?? dir)
         if !FileManager.default.fileExists(atPath: store.configURL.path) {
             var c = Config()
             c.servers = [ServerConfig(url: "https://\(host)")]
@@ -44,7 +43,10 @@ struct OwnEchoTests {
 
     private func reconnect(_ lines: [String]) async throws -> (Engine, () -> [String]) {
         serve(lines) { _ in [.status(500), .end] }
-        let (e, notified) = try launch()
+        // The files as they are now. Without `stop()` before it, it is a crash, and the first engine, alive in this process, must not share them.
+        let copy = tempDir().appendingPathComponent("restarted")
+        try FileManager.default.copyItem(at: dir, to: copy)
+        let (e, notified) = try launch(in: copy)
         e.start()
         #expect(await eventually { e.history.count() == lines.count })
         return (e, notified)
