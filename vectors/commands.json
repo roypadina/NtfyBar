@@ -5497,9 +5497,93 @@
             "--json"
           ],
           "out": "",
-          "err": "{\"error\":{\"code\":\"invalid\",\"message\":\"Use at most 200 rules in one file.\"}}\n",
+          "err": "{\"error\":{\"code\":\"invalid\",\"message\":\"Commands can add rules up to 200 in total.\"}}\n",
           "exit": 1,
           "input": "[{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"}]"
+        }
+      ]
+    },
+    {
+      "name": "Stored and new rules together have a limit",
+      "state": {
+        "config": {
+          "servers": [
+            {
+              "id": "11111111-0000-0000-0000-000000000000",
+              "url": "https://ntfy.example",
+              "auth": {
+                "type": "none"
+              }
+            }
+          ],
+          "publish": {
+            "title": "Example",
+            "deviceTag": "ntfybar-mac"
+          },
+          "topics": [
+            {
+              "id": "22222222-0000-0000-0000-000000000000",
+              "serverId": "11111111-0000-0000-0000-000000000000",
+              "topic": "example-secret",
+              "label": "Notes",
+              "alerts": {}
+            }
+          ]
+        },
+        "rules": [
+          {
+            "id": "66666666-0000-0000-0000-000000000000",
+            "name": "Stored",
+            "enabled": true,
+            "topicIds": [],
+            "matchMode": "all",
+            "conditions": [],
+            "actions": [],
+            "skipTopicDefaults": false
+          }
+        ],
+        "now": "2026-12-30T07:00:00Z",
+        "timeZone": "UTC",
+        "version": "1.2.3",
+        "computerName": "Example",
+        "defaultDeviceTag": "ntfybar-mac",
+        "live": {
+          "steps": [
+            {
+              "id": "builtin.titleContains",
+              "kind": "condition",
+              "name": "Title contains",
+              "params": [
+                {
+                  "key": "needle",
+                  "label": "Text",
+                  "kind": "text"
+                }
+              ]
+            }
+          ]
+        },
+        "ids": [
+          "AAAA0001-0000-0000-0000-000000000000",
+          "AAAA0002-0000-0000-0000-000000000000",
+          "AAAA0003-0000-0000-0000-000000000000",
+          "AAAA0004-0000-0000-0000-000000000000",
+          "AAAA0005-0000-0000-0000-000000000000",
+          "AAAA0006-0000-0000-0000-000000000000"
+        ]
+      },
+      "steps": [
+        {
+          "args": [
+            "rules",
+            "add",
+            "-",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"invalid\",\"message\":\"Commands can add rules up to 200 in total.\"}}\n",
+          "exit": 1,
+          "input": "[{\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}, {\"name\": \"x\"}]"
         }
       ]
     },

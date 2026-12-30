@@ -301,7 +301,7 @@ public enum CLI {
             Only the user, in the app
               Settings › Rules: preview a rule or switch on a rule with a user step.
               Edit Name, Topics, Match, Conditions, Actions and Topic plan there. The rule id is fixed.
-            Limits are 200 rules per file, 20 steps per rule, 200 characters per name and 2,000 per text parameter.
+            Limits are 200 rules in total, 20 steps per rule, 200 characters per name and 2,000 per text parameter.
             The rule name and text parameters together may use at most 4,000 characters.
             Use rules on and off to change whether a rule is enabled.
             """

@@ -11,7 +11,7 @@ extension CLI {
             let json = try readJSON(input)
             let entries = json.array ?? [json]
             guard !entries.isEmpty else { throw CLIProblem("invalid", "Give at least one rule.") }
-            guard entries.count <= 200 else { throw CLIProblem("invalid", "Use at most 200 rules in one file.") }
+            guard state.rules.count + entries.count <= 200 else { throw CLIProblem("invalid", "Commands can add rules up to 200 in total.") }
             var updated = state.rules
             var notes: [String] = []
             var changes: [Change] = []
