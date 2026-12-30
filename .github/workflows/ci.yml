@@ -16,8 +16,19 @@ jobs:
       - name: Show Swift version
         run: swift --version
 
+      # A test that stands still would hold the runner for hours: say where it waits, then stop.
       - name: Test
-        run: swift test
+        timeout-minutes: 15
+        run: |
+          swift test & tests=$!
+          (
+            sleep 480
+            for p in $(pgrep -f 'swiftpm-testing-helper|xctest'); do sample "$p" 2 | head -n 900; done
+            kill "$tests"
+          ) & watchdog=$!
+          code=0; wait "$tests" || code=$?
+          kill "$watchdog" 2>/dev/null || true
+          exit "$code"
 
       # Every shown text is looked up and has its translation (AGENTS.md). swift test knows it from the sources, this from the compiler.
       - name: Texts

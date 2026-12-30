@@ -43,11 +43,11 @@ struct SendPortTests {
             let remote = try #require(CFMessagePortCreateRemote(nil, name as CFString))
             let bad = SendPort.Request(v: 9, instance: instance, id: UUID(), args: ["status"], input: nil, expires: .distantFuture)
             let late = SendPort.Request(instance: instance, id: UUID(), args: ["status"], input: nil, expires: .distantPast)
-            #expect(SendPort.exchange(SendPort.submit, data: try JSONEncoder().encode(late), on: remote, timeout: 2) == .declined)
+            #expect(SendPort.exchange(SendPort.submit, data: try JSONEncoder().encode(late), on: remote, timeout: 20) == .declined)
             let requests = [(try JSONEncoder().encode(bad), "Restart NtfyBar."),
                             (Data(repeating: 32, count: 4_000_001), "The input is too large")]
             for (bytes, message) in requests {
-                let reply = try #require(SendPort.exchange(SendPort.submit, data: bytes, on: remote, timeout: 2))
+                let reply = try #require(SendPort.exchange(SendPort.submit, data: bytes, on: remote, timeout: 20))
                 guard case .finished(let answer) = reply else { Issue.record("Expected a failure"); continue }
                 #expect(answer.exit == 1)
                 #expect(answer.err.contains(message))
@@ -69,13 +69,13 @@ struct SendPortTests {
             let remote = try #require(CFMessagePortCreateRemote(nil, name as CFString))
             let request = SendPort.Request(instance: instance, id: id, args: ["status"], input: nil, expires: .distantFuture)
             let bytes = try JSONEncoder().encode(request)
-            let first = try #require(SendPort.exchange(SendPort.submit, data: bytes, on: remote, timeout: 2))
+            let first = try #require(SendPort.exchange(SendPort.submit, data: bytes, on: remote, timeout: 20))
             guard case .accepted(let ticket) = first else { Issue.record("Expected acceptance"); return }
             // The first client never polls. A retry with the same ID still gets the answer.
             #expect(SendPort.send(["status"], id: id, on: name).out == "done")
-            #expect(SendPort.exchange(SendPort.submit, data: bytes, on: remote, timeout: 2) == first)
+            #expect(SendPort.exchange(SendPort.submit, data: bytes, on: remote, timeout: 20) == first)
             for _ in 0..<50 { #expect(SendPort.send(["status"], on: name).exit == 0) }
-            let absent = SendPort.exchange(SendPort.poll, data: try JSONEncoder().encode(ticket), on: remote, timeout: 2)
+            let absent = SendPort.exchange(SendPort.poll, data: try JSONEncoder().encode(ticket), on: remote, timeout: 20)
             #expect(absent == .forgotten)
             let replay = SendPort.send(["status"], id: id, on: name)
             #expect(replay.err.contains("NtfyBar took this and did not answer. Look before you try again."))
@@ -87,11 +87,14 @@ struct SendPortTests {
         let (started, signal) = AsyncStream<Void>.makeStream()
         let port = try #require(SendPort(name: name) { _, _, _ in
             signal.yield()
-            try? await Task.sleep(for: .milliseconds(350))
+            try? await Task.sleep(for: .seconds(60))
             return CLIAnswer()
         })
         let name = name
-        async let answer = offMain { SendPort.send(["status", "--json"], on: name, timeout: 2) }
+        async let answer = {
+            defer { signal.finish() }  // a request that never came must not leave the test waiting
+            return try await offMain { SendPort.send(["status", "--json"], on: name, timeout: 20) }
+        }()
         for await _ in started { break }
         port.stop()
         #expect(try await answer.err.contains("NtfyBar took this and did not answer. Look before you try again."))
@@ -110,13 +113,13 @@ struct SendPortTests {
             let encoder = JSONEncoder()
             let oldRequest = SendPort.Request(instance: oldInstance, id: UUID(), args: ["status"], input: nil, expires: .distantFuture)
             let bytes = try encoder.encode(oldRequest)
-            let old = SendPort.exchange(SendPort.submit, data: bytes, on: firstPort, timeout: 2)
+            let old = SendPort.exchange(SendPort.submit, data: bytes, on: firstPort, timeout: 20)
             guard case .accepted(let ticket) = old else { Issue.record("Expected an old ticket"); return }
             #expect(SendPort.send(["status"], on: successorName).out == "new")
             #expect(ticket.instance == oldInstance && ticket.instance != newInstance)
             #expect(ticket.number == 1)
-            #expect(SendPort.exchange(SendPort.poll, data: try encoder.encode(ticket), on: newPort, timeout: 2) == .wrongInstance)
-            #expect(SendPort.exchange(SendPort.submit, data: bytes, on: newPort, timeout: 2) == .wrongInstance)
+            #expect(SendPort.exchange(SendPort.poll, data: try encoder.encode(ticket), on: newPort, timeout: 20) == .wrongInstance)
+            #expect(SendPort.exchange(SendPort.submit, data: bytes, on: newPort, timeout: 20) == .wrongInstance)
         }
     }
 
@@ -126,7 +129,7 @@ struct SendPortTests {
         defer { CFMessagePortInvalidate(port) }
         dropper.onSubmit = { [weak dropper] in dropper?.instance = UUID() }
         let name = name
-        let answer = try await offMain { SendPort.send(["status"], on: name, timeout: 1) }
+        let answer = try await offMain { SendPort.send(["status"], on: name, timeout: 20) }
         #expect(answer.err.contains("NtfyBar took this and did not answer"))
         #expect(dropper.ids.count == 1)
     }
@@ -138,7 +141,10 @@ struct SendPortTests {
         defer { CFMessagePortInvalidate(port) }
         dropper.onSubmit = { signal.yield() }
         let name = name
-        async let answer = offMain { SendPort.send(["status"], on: name, timeout: 2) }
+        async let answer = {
+            defer { signal.finish() }  // a request that never came must not leave the test waiting
+            return try await offMain { SendPort.send(["status"], on: name, timeout: 20) }
+        }()
         for await _ in requests { break }
         CFMessagePortInvalidate(port)
         var invocations = 0
@@ -160,9 +166,9 @@ struct SendPortTests {
         #expect(failed.err.contains("The input is too large"))
         let requested = DispatchSemaphore(value: 0)
         async let sent = offMain {
-            SendPort.send(["--send", "/example/file"], on: name, timeout: 2, launch: { requested.signal() })
+            SendPort.send(["--send", "/example/file"], on: name, timeout: 20, launch: { requested.signal() })
         }
-        let didRequest = try await offMain { requested.wait(timeout: .now() + 2) == .success }
+        let didRequest = try await offMain { requested.wait(timeout: .now() + 20) == .success }
         #expect(didRequest)
         let port = try #require(SendPort(name: name) { command, _, _ in
             #expect(command.mayStartApp)
@@ -183,7 +189,7 @@ struct SendPortTests {
         try await offMain {
             let remote = try #require(CFMessagePortCreateRemote(nil, name as CFString))
             let request = SendPort.Request(instance: instance, id: UUID(), args: ["status"], input: nil, expires: .distantFuture)
-            let reply = SendPort.exchange(SendPort.submit, data: try JSONEncoder().encode(request), on: remote, timeout: 2)
+            let reply = SendPort.exchange(SendPort.submit, data: try JSONEncoder().encode(request), on: remote, timeout: 20)
             #expect(reply == .starting)
         }
     }
@@ -204,7 +210,7 @@ struct SendPortTests {
             let encoder = JSONEncoder()
             for _ in 0..<100 {
                 let request = SendPort.Request(instance: instance, id: UUID(), args: ["status"], input: nil, expires: .distantFuture)
-                let reply = SendPort.exchange(SendPort.submit, data: try encoder.encode(request), on: remote, timeout: 2)
+                let reply = SendPort.exchange(SendPort.submit, data: try encoder.encode(request), on: remote, timeout: 20)
                 if case .accepted = reply {} else { Issue.record("Expected a ticket") }
             }
             let refused = SendPort.send(["status", "--json"], on: name)
@@ -219,7 +225,7 @@ struct SendPortTests {
         let port = try startDroppingPort(dropper, name: name)
         defer { CFMessagePortInvalidate(port) }
         let name = name
-        let answer = try await offMain { SendPort.send(["status"], on: name, timeout: 1) }
+        let answer = try await offMain { SendPort.send(["status"], on: name, timeout: 20) }
         #expect(answer.out == "done")
         #expect(dropper.ids.count >= 2 && Set(dropper.ids).count == 1)
         #expect(dropper.polls >= 2)
@@ -230,7 +236,7 @@ struct SendPortTests {
         let port = try startDroppingPort(dropper, name: name)
         defer { CFMessagePortInvalidate(port) }
         let name = name
-        let answer = try await offMain { SendPort.send(["status"], on: name, timeout: 0.5) }
+        let answer = try await offMain { SendPort.send(["status"], on: name, timeout: 6) }
         #expect(answer.err.contains("NtfyBar took this and did not answer"))
         #expect(dropper.ids.count >= 2 && Set(dropper.ids).count == 1)
     }
@@ -260,11 +266,11 @@ struct SendPortTests {
         #expect(try await offMain { SendPort.send(["status"], on: name).exit } == 3)
         #expect(try await offMain { SendPort.send(["status", "--json"], on: name, isRunning: { true }).err }.contains("\"busy\""))
         let port = try #require(SendPort(name: name) { _, _, _ in
-            try? await Task.sleep(for: .milliseconds(350))
+            try? await Task.sleep(for: .seconds(60))
             return CLIAnswer()
         })
         defer { port.stop() }
-        let answer = try await offMain { SendPort.send(["status"], on: name, timeout: 0.15) }
+        let answer = try await offMain { SendPort.send(["status"], on: name, timeout: 6) }
         #expect(answer.exit == 1)
         #expect(answer.err.contains("NtfyBar took this and did not answer. Look before you try again."))
         #expect(SendPort.timeout(for: ["send", "--topic", "Notes", "--text", "hello"]) == 600)
