@@ -236,7 +236,7 @@ struct SendPortTests {
         let port = try startDroppingPort(dropper, name: name)
         defer { CFMessagePortInvalidate(port) }
         let name = name
-        let answer = try await offMain { SendPort.send(["status"], on: name, timeout: 6) }
+        let answer = try await offMain { SendPort.send(["status"], on: name, timeout: 20) }  // a busy CI once held the main thread for 7
         #expect(answer.err.contains("NtfyBar took this and did not answer"))
         #expect(dropper.ids.count >= 2 && Set(dropper.ids).count == 1)
     }
@@ -270,7 +270,7 @@ struct SendPortTests {
             return CLIAnswer()
         })
         defer { port.stop() }
-        let answer = try await offMain { SendPort.send(["status"], on: name, timeout: 6) }
+        let answer = try await offMain { SendPort.send(["status"], on: name, timeout: 20) }  // a busy CI once held the main thread for 7
         #expect(answer.exit == 1)
         #expect(answer.err.contains("NtfyBar took this and did not answer. Look before you try again."))
         #expect(SendPort.timeout(for: ["send", "--topic", "Notes", "--text", "hello"]) == 600)
