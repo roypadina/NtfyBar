@@ -107,9 +107,9 @@ struct OwnEchoTests {
         #expect(await eventually { Set(notified()) == ["theirs", "never"] })
     }
 
-    /// No answer does not say that nothing arrived; a refusal does.
-    @Test func aLostAnswerKeepsWaitingAndARefusalDoesNot() async throws {
-        serve { n in n == 1 ? [.fail] : [.status(403), .end] }
+    /// No answer does not say that nothing arrived, and neither does a server or proxy in trouble; a refusal does.
+    @Test(arguments: [0, 500, 502, 504]) func aLostAnswerKeepsWaitingAndARefusalDoesNot(status: Int) async throws {
+        serve { n in n > 1 ? [.status(403), .end] : status == 0 ? [.fail] : [.status(status), .end] }
         let (e, _) = try launch()
         for text in ["lost", "refused"] {
             await #expect(throws: PublishError.self) { try await e.send([.text(text)], topicId: topicId, title: "Demo Mac", tags: [], priority: 3) }
@@ -118,6 +118,69 @@ struct OwnEchoTests {
         defer { again.stop() }
         #expect(sent(again) == ["own1"])
         #expect(await eventually { notified() == ["theirs"] })
+    }
+
+    /// The echo of one is taken for the other while the server has not answered; both stay ours, in whatever order the rest comes.
+    @Test(arguments: [["answer1", "answer2", "echo1"], ["answer2", "answer1", "echo1"], ["answer2", "echo1", "answer1"], ["echo1", "answer1", "answer2"]])
+    func twoEqualSendsAtOnceAreBothKnown(order: [String]) async throws {
+        let gate = Gate(), at = host, id = topicId
+        let (open, echo1, echo2) = (openLine(time: Int64(start.timeIntervalSince1970), topic: topic), line("own1", "same"), line("own2", "same"))
+        StubProtocol.register(host) { req, _ in
+            guard req.httpMethod == "GET" else {
+                let n = StubProtocol.requests(at).filter { $0.httpMethod == "POST" }.count
+                return [.until { gate.isOpen("answer\(n)") }, .status(200), .line(#"{"id":"own\#(n)"}"#), .end]
+            }
+            return [.status(200), .line(open), .until { gate.isOpen("echo2") }, .line(echo2), .until { gate.isOpen("echo1") }, .line(echo1)]
+        }
+        let (e, notified) = try launch()
+        e.start()
+        defer { e.stop() }
+        #expect(await eventually { e.streamStates.values.first == .connected })
+        var answered = 0
+        for n in 1...2 {
+            clock.now = clock.now.addingTimeInterval(0.5)
+            Task { try await e.send([.text("same")], topicId: id, title: "Demo Mac", tags: [], priority: 3); answered += 1 }
+            #expect(await eventually { StubProtocol.requests(at).filter { $0.httpMethod == "POST" }.count == n })
+        }
+        gate.open("echo2")
+        #expect(await eventually { e.history.count() == 1 })
+        for step in order {
+            let (before, stored) = (answered, e.history.count())
+            gate.open(step)
+            #expect(await eventually { step == "echo1" ? e.history.count() == stored + 1 : answered == before + 1 })
+        }
+        #expect(sent(e) == ["own1", "own2"])
+        #expect(notified().isEmpty)
+        #expect(e.ownEchoCount == 0)
+    }
+
+    private final class Gate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var names: Set<String> = []
+        func open(_ name: String) { lock.withLock { _ = names.insert(name) } }
+        func isOpen(_ name: String) -> Bool { lock.withLock { names.contains(name) } }
+    }
+
+    /// A reconnect replays what is stored already: it must not use up the entry of the same words sent again.
+    @Test func aReplayDoesNotStandInForANewSend() async throws {
+        let gate = Gate()
+        let (open, first, second) = (openLine(time: Int64(start.timeIntervalSince1970), topic: topic), line("own1", "same"), line("own2", "same"))
+        StubProtocol.register(host) { req, _ in
+            guard req.httpMethod == "GET" else { return gate.isOpen("second") ? [.until { gate.isOpen("answer") }, .status(200), .line(#"{"id":"own2"}"#), .end] : [.status(200), .line(#"{"id":"own1"}"#), .end] }
+            return [.status(200), .line(open), .line(first), .until { gate.isOpen("second") }, .delay(0.2), .line(first), .line(second)]
+        }
+        let (e, notified) = try launch()
+        try await e.send([.text("same")], topicId: topicId, title: "Demo Mac", tags: [], priority: 3)
+        e.start()
+        defer { e.stop() }
+        #expect(await eventually { e.history.count() == 1 })
+        gate.open("second")
+        let id = topicId
+        Task { try await e.send([.text("same")], topicId: id, title: "Demo Mac", tags: [], priority: 3) }
+        #expect(await eventually { e.history.count() == 2 })
+        gate.open("answer")
+        #expect(sent(e) == ["own1", "own2"])
+        #expect(notified().isEmpty)
     }
 
     @Test func theFileHoldsNoTextAndForgetsAfterAWeek() async throws {

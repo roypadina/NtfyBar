@@ -55,6 +55,8 @@ public final class Engine {
     @ObservationIgnored public let commands = CommandQueue()
     @ObservationIgnored private let publisher: Publisher
     @ObservationIgnored private var publishLimiter = RateLimiter(limit: 10, window: 60)
+    /// Echoes known by their words, before the server's answer gave the id.
+    @ObservationIgnored private var echoedByWords: [String] = []
 
     @ObservationIgnored private var isTerminating = false
     @ObservationIgnored private var pendingWork = 0
@@ -646,18 +648,24 @@ public final class Engine {
         pruneOwn()
         state.ownMessages.append(own)
         saveState()
+        /// The entry of this send. Gone when its echo came first, or when the echo of an equal send took it: then that one's entry stands in.
         func settle(_ new: StreamState.OwnMessage?) {
-            // Gone when its echo came first.
-            guard let i = state.ownMessages.firstIndex(of: own) else { return }
+            guard let i = state.ownMessages.firstIndex(of: own)
+                    ?? state.ownMessages.firstIndex(where: { $0.id == nil && $0.words == own.words && $0.tags == own.tags }) else { return }
             if let new { state.ownMessages[i] = new } else { state.ownMessages.remove(at: i) }
             saveState()
         }
         do {
             let id = try await publisher.publish(req, server: server, topic: topic.topic, priority: priority)
-            if let id { settle(.init(at: own.at, id: "\(req.topicId.uuidString)/\(id)")) }
+            if let id {
+                let known = "\(req.topicId.uuidString)/\(id)"
+                // Its echo was here already and took an entry with these words. One that is left belongs to an equal send.
+                if let i = echoedByWords.firstIndex(of: known) { echoedByWords.remove(at: i) } else { settle(.init(at: own.at, id: known)) }
+            }
             return id
         } catch {
-            if case PublishError.transport = error {  // no answer: it may have arrived all the same
+            let unsure = switch error as? PublishError { case .transport?, .http(500...)?: true; default: false }
+            if unsure {  // no answer, or a server or proxy in trouble: it may have arrived all the same
                 var late = own
                 late.at = now()
                 settle(late)
@@ -713,6 +721,7 @@ public final class Engine {
         pruneOwn()
         guard !state.ownMessages.isEmpty else { return nil }
         if let i = state.ownMessages.firstIndex(where: { $0.id == m.id }) { return i }
+        guard history.message(topicId: m.topicId, id: m.ntfy.id) == nil else { return nil }  // a replay after a reconnect
         let words = Self.words(topicId: m.topicId, title: m.title, message: m.body)
         return state.ownMessages.firstIndex { own in
             guard own.words == words, m.tags.isEmpty || Set(own.tags).isSubset(of: m.tags) else { return false }
@@ -939,7 +948,7 @@ public final class Engine {
         }
         advanceCursor(serverId: serverId, time: r.message.time)
         if let echo {
-            state.ownMessages.remove(at: echo)
+            if state.ownMessages.remove(at: echo).id == nil { echoedByWords = echoedByWords.suffix(99) + [m.id] }
             saveStateSoon()
         }
         guard result == .inserted else { return }  // replay of a message we already have
