@@ -8,9 +8,11 @@ public struct Drafts: Codable {
         public var tags: String
         public var priority: Int
         public var topicId: UUID?
+        public var commandTopic: Bool?
 
-        public init(message: String, files: [String], title: String, tags: String, priority: Int, topicId: UUID?) {
+        public init(message: String, files: [String], title: String, tags: String, priority: Int, topicId: UUID?, commandTopic: Bool? = nil) {
             (self.message, self.files, self.title, self.tags, self.priority, self.topicId) = (message, files, title, tags, priority, topicId)
+            self.commandTopic = commandTopic
         }
     }
 

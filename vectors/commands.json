@@ -4837,6 +4837,1048 @@
           "skipTopicDefaults": false
         }
       ]
+    },
+    {
+      "name": "ISO times reject trailing characters",
+      "state": {
+        "config": {
+          "servers": [
+            {
+              "id": "11111111-0000-0000-0000-000000000000",
+              "url": "https://ntfy.example",
+              "auth": {
+                "type": "none"
+              }
+            }
+          ],
+          "publish": {
+            "title": "Example",
+            "deviceTag": "ntfybar-mac"
+          },
+          "topics": [
+            {
+              "id": "22222222-0000-0000-0000-000000000000",
+              "serverId": "11111111-0000-0000-0000-000000000000",
+              "topic": "example-secret",
+              "label": "Notes",
+              "alerts": {}
+            }
+          ]
+        },
+        "rules": [],
+        "now": "2026-12-30T07:00:00Z",
+        "timeZone": "UTC",
+        "version": "1.2.3",
+        "computerName": "Example",
+        "defaultDeviceTag": "ntfybar-mac",
+        "live": {}
+      },
+      "steps": [
+        {
+          "args": [
+            "pause",
+            "--until",
+            "2026-12-30T08:00:00Zexample",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"invalid\",\"message\":\"Use a future time in HH:MM or ISO 8601 with a time zone.\"}}\n",
+          "exit": 1
+        },
+        {
+          "args": [
+            "messages",
+            "list",
+            "--since",
+            "2026-12-30T06:00:00.125+00:00example",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"invalid\",\"message\":\"Use a duration such as 24h or a time in HH:MM or ISO 8601 with a time zone.\"}}\n",
+          "exit": 1
+        },
+        {
+          "args": [
+            "pause",
+            "--until",
+            "2026-12-30T08:00:00+01:30",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"invalid\",\"message\":\"Use a future time in HH:MM or ISO 8601 with a time zone.\"}}\n",
+          "exit": 1
+        }
+      ]
+    },
+    {
+      "name": "Settings export skips values that need redaction",
+      "state": {
+        "config": {
+          "servers": [
+            {
+              "id": "11111111-0000-0000-0000-000000000000",
+              "url": "https://ntfy.example",
+              "auth": {
+                "type": "none"
+              }
+            }
+          ],
+          "publish": {
+            "title": "example-secret",
+            "deviceTag": "ntfybar-mac"
+          },
+          "topics": [
+            {
+              "id": "22222222-0000-0000-0000-000000000000",
+              "serverId": "11111111-0000-0000-0000-000000000000",
+              "topic": "example-secret",
+              "label": "Notes",
+              "alerts": {},
+              "runLatestHotkey": "ctrl+opt+s"
+            },
+            {
+              "id": "22222223-0000-0000-0000-000000000000",
+              "serverId": "11111111-0000-0000-0000-000000000000",
+              "topic": "ctrl",
+              "label": "Other",
+              "alerts": {}
+            }
+          ]
+        },
+        "rules": [],
+        "now": "2026-12-30T07:00:00Z",
+        "timeZone": "UTC",
+        "version": "1.2.3",
+        "computerName": "Example",
+        "defaultDeviceTag": "ntfybar-mac",
+        "live": {}
+      },
+      "steps": [
+        {
+          "args": [
+            "settings",
+            "export",
+            "-",
+            "--json"
+          ],
+          "out": "{\n  \"format\": \"ntfybar-settings\",\n  \"notes\": [\n    \"Skipped publish.title because its value is private.\",\n    \"Skipped topics.22222222-0000-0000-0000-000000000000.runLatestHotkey because its value is private.\"\n  ],\n  \"settings\": {\n    \"alertStyles.default\": \"thread\",\n    \"alertStyles.high\": \"hairline\",\n    \"alertStyles.low\": \"thread\",\n    \"alertStyles.urgent\": \"hairline\",\n    \"bellOpens\": \"panel\",\n    \"downloadDir\": null,\n    \"groupRows\": \"clickToExpand\",\n    \"publish.deviceTag\": \"ntfybar-mac\",\n    \"quietHours.enabled\": true,\n    \"quietHours.end\": \"09:00\",\n    \"quietHours.maxPriority\": 4,\n    \"quietHours.start\": \"20:00\"\n  },\n  \"topics\": [\n    {\n      \"id\": \"22222222-0000-0000-0000-000000000000\",\n      \"settings\": {\n        \"alerts.1.show\": \"notification\",\n        \"alerts.1.sound\": null,\n        \"alerts.1.timeoutSec\": 20,\n        \"alerts.2.show\": \"notification\",\n        \"alerts.2.sound\": null,\n        \"alerts.2.timeoutSec\": 20,\n        \"alerts.3.show\": \"notification\",\n        \"alerts.3.sound\": null,\n        \"alerts.3.timeoutSec\": 20,\n        \"alerts.4.show\": \"notification\",\n        \"alerts.4.sound\": null,\n        \"alerts.4.timeoutSec\": 20,\n        \"alerts.5.show\": \"notification\",\n        \"alerts.5.sound\": null,\n        \"alerts.5.timeoutSec\": 20,\n        \"copyAttachment\": false,\n        \"copyLatestHotkey\": null,\n        \"copyToClipboard\": false,\n        \"downloadAttachments\": false,\n        \"enabled\": true,\n        \"inPanel\": true,\n        \"popup.level\": \"floating\",\n        \"popup.position\": \"topCenter\",\n        \"popup.showCopy\": true,\n        \"popup.showOpen\": true,\n        \"processMissed\": false,\n        \"retention.count\": 500,\n        \"retention.days\": 30,\n        \"sendClipboardHotkey\": null\n      }\n    },\n    {\n      \"id\": \"22222223-0000-0000-0000-000000000000\",\n      \"settings\": {\n        \"alerts.1.show\": \"notification\",\n        \"alerts.1.sound\": null,\n        \"alerts.1.timeoutSec\": 20,\n        \"alerts.2.show\": \"notification\",\n        \"alerts.2.sound\": null,\n        \"alerts.2.timeoutSec\": 20,\n        \"alerts.3.show\": \"notification\",\n        \"alerts.3.sound\": null,\n        \"alerts.3.timeoutSec\": 20,\n        \"alerts.4.show\": \"notification\",\n        \"alerts.4.sound\": null,\n        \"alerts.4.timeoutSec\": 20,\n        \"alerts.5.show\": \"notification\",\n        \"alerts.5.sound\": null,\n        \"alerts.5.timeoutSec\": 20,\n        \"copyAttachment\": false,\n        \"copyLatestHotkey\": null,\n        \"copyToClipboard\": false,\n        \"downloadAttachments\": false,\n        \"enabled\": true,\n        \"inPanel\": true,\n        \"popup.level\": \"floating\",\n        \"popup.position\": \"topCenter\",\n        \"popup.showCopy\": true,\n        \"popup.showOpen\": true,\n        \"processMissed\": false,\n        \"retention.count\": 500,\n        \"retention.days\": 30,\n        \"runLatestHotkey\": null,\n        \"sendClipboardHotkey\": null\n      }\n    }\n  ],\n  \"version\": 1\n}\n",
+          "err": "",
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "name": "Replacing an existing sign-in is visible without its value",
+      "state": {
+        "config": {
+          "servers": [
+            {
+              "id": "11111111-0000-0000-0000-000000000000",
+              "url": "https://ntfy.example",
+              "auth": {
+                "type": "token",
+                "token": "VECTOR_OLD_SIGN_IN"
+              }
+            }
+          ],
+          "publish": {
+            "title": "Example",
+            "deviceTag": "ntfybar-mac"
+          },
+          "topics": [
+            {
+              "id": "22222222-0000-0000-0000-000000000000",
+              "serverId": "11111111-0000-0000-0000-000000000000",
+              "topic": "example-secret",
+              "label": "Notes",
+              "alerts": {}
+            }
+          ],
+          "commands": {
+            "allowProtected": true
+          }
+        },
+        "rules": [],
+        "now": "2026-12-30T07:00:00Z",
+        "timeZone": "UTC",
+        "version": "1.2.3",
+        "computerName": "Example",
+        "defaultDeviceTag": "ntfybar-mac",
+        "live": {}
+      },
+      "steps": [
+        {
+          "args": [
+            "servers",
+            "login",
+            "1111",
+            "--token-stdin",
+            "--json"
+          ],
+          "out": "{\n  \"changes\": [\n    {\n      \"key\": \"signIn\",\n      \"new\": \"replaced\",\n      \"old\": \"set\"\n    }\n  ],\n  \"notes\": [\n    \"Sign-in saved.\"\n  ]\n}\n",
+          "err": "",
+          "exit": 0,
+          "input": "VECTOR_NEW_SIGN_IN"
+        }
+      ],
+      "configAfter": {
+        "servers": [
+          {
+            "id": "11111111-0000-0000-0000-000000000000",
+            "url": "https://ntfy.example",
+            "auth": {
+              "type": "token",
+              "token": "VECTOR_NEW_SIGN_IN"
+            }
+          }
+        ],
+        "publish": {
+          "title": "Example",
+          "deviceTag": "ntfybar-mac"
+        },
+        "topics": [
+          {
+            "id": "22222222-0000-0000-0000-000000000000",
+            "serverId": "11111111-0000-0000-0000-000000000000",
+            "topic": "example-secret",
+            "label": "Notes",
+            "alerts": {}
+          }
+        ],
+        "commands": {
+          "allowProtected": true
+        }
+      }
+    },
+    {
+      "name": "Sign-in text in a user label stays visible",
+      "state": {
+        "config": {
+          "servers": [
+            {
+              "id": "11111111-0000-0000-0000-000000000000",
+              "url": "https://ntfy.example",
+              "auth": {
+                "type": "token",
+                "token": "VECTOR_SIGN_IN"
+              }
+            }
+          ],
+          "publish": {
+            "title": "Example",
+            "deviceTag": "ntfybar-mac"
+          },
+          "topics": [
+            {
+              "id": "22222222-0000-0000-0000-000000000000",
+              "serverId": "11111111-0000-0000-0000-000000000000",
+              "topic": "example-secret",
+              "label": "Label VECTOR_SIGN_IN",
+              "alerts": {}
+            }
+          ]
+        },
+        "rules": [],
+        "now": "2026-12-30T07:00:00Z",
+        "timeZone": "UTC",
+        "version": "1.2.3",
+        "computerName": "Example",
+        "defaultDeviceTag": "ntfybar-mac",
+        "live": {}
+      },
+      "steps": [
+        {
+          "args": [
+            "topics",
+            "list",
+            "--json"
+          ],
+          "out": "[\n  {\n    \"commandsMayRead\": false,\n    \"commandsMaySend\": false,\n    \"enabled\": true,\n    \"id\": \"22222222-0000-0000-0000-000000000000\",\n    \"label\": \"Label VECTOR_SIGN_IN\",\n    \"muted\": false,\n    \"mutedUntil\": null,\n    \"name\": \"exa…\",\n    \"server\": \"11111111-0000-0000-0000-000000000000\",\n    \"state\": null,\n    \"unread\": 0\n  }\n]\n",
+          "err": "",
+          "exit": 0
+        },
+        {
+          "args": [
+            "servers",
+            "list",
+            "--json"
+          ],
+          "out": "[\n  {\n    \"address\": \"https://ntfy.example\",\n    \"id\": \"11111111-0000-0000-0000-000000000000\",\n    \"needsSignIn\": false,\n    \"signIn\": {\n      \"kind\": \"token\",\n      \"set\": true\n    },\n    \"state\": null,\n    \"topics\": 1\n  }\n]\n",
+          "err": "",
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "name": "New titles labels and rules have size limits",
+      "state": {
+        "config": {
+          "servers": [
+            {
+              "id": "11111111-0000-0000-0000-000000000000",
+              "url": "https://ntfy.example",
+              "auth": {
+                "type": "none"
+              }
+            }
+          ],
+          "publish": {
+            "title": "Example",
+            "deviceTag": "ntfybar-mac"
+          },
+          "topics": [
+            {
+              "id": "22222222-0000-0000-0000-000000000000",
+              "serverId": "11111111-0000-0000-0000-000000000000",
+              "topic": "example-secret",
+              "label": "Notes",
+              "alerts": {}
+            }
+          ]
+        },
+        "rules": [],
+        "now": "2026-12-30T07:00:00Z",
+        "timeZone": "UTC",
+        "version": "1.2.3",
+        "computerName": "Example",
+        "defaultDeviceTag": "ntfybar-mac",
+        "live": {
+          "steps": [
+            {
+              "id": "builtin.titleContains",
+              "kind": "condition",
+              "name": "Title contains",
+              "params": [
+                {
+                  "key": "needle",
+                  "label": "Text",
+                  "kind": "text"
+                }
+              ]
+            }
+          ]
+        },
+        "ids": [
+          "AAAA0001-0000-0000-0000-000000000000",
+          "AAAA0002-0000-0000-0000-000000000000",
+          "AAAA0003-0000-0000-0000-000000000000",
+          "AAAA0004-0000-0000-0000-000000000000",
+          "AAAA0005-0000-0000-0000-000000000000",
+          "AAAA0006-0000-0000-0000-000000000000"
+        ]
+      },
+      "steps": [
+        {
+          "args": [
+            "topics",
+            "add",
+            "--label",
+            "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"invalid\",\"message\":\"Use at most 200 characters for the topic label.\"}}\n",
+          "exit": 1
+        },
+        {
+          "args": [
+            "topics",
+            "set",
+            "Notes",
+            "label",
+            "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"invalid\",\"message\":\"Use at most 200 characters for the topic label.\"}}\n",
+          "exit": 1
+        },
+        {
+          "args": [
+            "settings",
+            "set",
+            "publish.title",
+            "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"invalid\",\"message\":\"Use at most 200 characters for the publish title.\"}}\n",
+          "exit": 1
+        },
+        {
+          "args": [
+            "settings",
+            "import",
+            "-",
+            "--yes",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"invalid\",\"message\":\"Use at most 200 characters for the publish title.\"}}\n",
+          "exit": 1,
+          "input": "{\"format\": \"ntfybar-settings\", \"version\": 1, \"settings\": {\"publish.title\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}}"
+        },
+        {
+          "args": [
+            "rules",
+            "add",
+            "-",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"invalid\",\"message\":\"Use at most 200 characters for the rule name.\"}}\n",
+          "exit": 1,
+          "input": "{\"name\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}"
+        },
+        {
+          "args": [
+            "rules",
+            "add",
+            "-",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"invalid\",\"message\":\"Use at most 2,000 characters for a rule step's text parameter.\"}}\n",
+          "exit": 1,
+          "input": "{\"name\": \"Example\", \"conditions\": [{\"providerId\": \"builtin.titleContains\", \"params\": {\"needle\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}}]}"
+        },
+        {
+          "args": [
+            "rules",
+            "add",
+            "-",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"invalid\",\"message\":\"Use at most 20 steps per rule.\"}}\n",
+          "exit": 1,
+          "input": "{\"name\":\"Example\",\"conditions\":[{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"x\"}},{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"x\"}},{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"x\"}},{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"x\"}},{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"x\"}},{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"x\"}},{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"x\"}},{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"x\"}},{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"x\"}},{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"x\"}},{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"x\"}},{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"x\"}},{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"x\"}},{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"x\"}},{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"x\"}},{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"x\"}},{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"x\"}},{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"x\"}},{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"x\"}},{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"x\"}},{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"x\"}}]}"
+        },
+        {
+          "args": [
+            "rules",
+            "add",
+            "-",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"invalid\",\"message\":\"Use at most 200 rules in one file.\"}}\n",
+          "exit": 1,
+          "input": "[{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"},{\"name\":\"x\"}]"
+        }
+      ]
+    },
+    {
+      "name": "Enabling a topic with text automation is protected",
+      "state": {
+        "config": {
+          "servers": [
+            {
+              "id": "11111111-0000-0000-0000-000000000000",
+              "url": "https://ntfy.example",
+              "auth": {
+                "type": "none"
+              }
+            }
+          ],
+          "publish": {
+            "title": "Example",
+            "deviceTag": "ntfybar-mac"
+          },
+          "topics": [
+            {
+              "id": "22222222-0000-0000-0000-000000000000",
+              "serverId": "11111111-0000-0000-0000-000000000000",
+              "topic": "example-secret",
+              "label": "Notes",
+              "alerts": {},
+              "enabled": false,
+              "copyToClipboard": true
+            }
+          ]
+        },
+        "rules": [],
+        "now": "2026-12-30T07:00:00Z",
+        "timeZone": "UTC",
+        "version": "1.2.3",
+        "computerName": "Example",
+        "defaultDeviceTag": "ntfybar-mac",
+        "live": {}
+      },
+      "steps": [
+        {
+          "args": [
+            "topics",
+            "set",
+            "Notes",
+            "enabled",
+            "on",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"protected\",\"message\":\"enabled is protected. The user can allow this in Settings › General › Let commands change protected settings.\"}}\n",
+          "exit": 1
+        }
+      ]
+    },
+    {
+      "name": "Enabling a topic with attachments automation is protected",
+      "state": {
+        "config": {
+          "servers": [
+            {
+              "id": "11111111-0000-0000-0000-000000000000",
+              "url": "https://ntfy.example",
+              "auth": {
+                "type": "none"
+              }
+            }
+          ],
+          "publish": {
+            "title": "Example",
+            "deviceTag": "ntfybar-mac"
+          },
+          "topics": [
+            {
+              "id": "22222222-0000-0000-0000-000000000000",
+              "serverId": "11111111-0000-0000-0000-000000000000",
+              "topic": "example-secret",
+              "label": "Notes",
+              "alerts": {},
+              "enabled": false,
+              "copyAttachment": true
+            }
+          ]
+        },
+        "rules": [],
+        "now": "2026-12-30T07:00:00Z",
+        "timeZone": "UTC",
+        "version": "1.2.3",
+        "computerName": "Example",
+        "defaultDeviceTag": "ntfybar-mac",
+        "live": {}
+      },
+      "steps": [
+        {
+          "args": [
+            "topics",
+            "set",
+            "Notes",
+            "enabled",
+            "on",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"protected\",\"message\":\"enabled is protected. The user can allow this in Settings › General › Let commands change protected settings.\"}}\n",
+          "exit": 1
+        }
+      ]
+    },
+    {
+      "name": "Enabling a topic with downloads automation is protected",
+      "state": {
+        "config": {
+          "servers": [
+            {
+              "id": "11111111-0000-0000-0000-000000000000",
+              "url": "https://ntfy.example",
+              "auth": {
+                "type": "none"
+              }
+            }
+          ],
+          "publish": {
+            "title": "Example",
+            "deviceTag": "ntfybar-mac"
+          },
+          "topics": [
+            {
+              "id": "22222222-0000-0000-0000-000000000000",
+              "serverId": "11111111-0000-0000-0000-000000000000",
+              "topic": "example-secret",
+              "label": "Notes",
+              "alerts": {},
+              "enabled": false,
+              "downloadAttachments": true
+            }
+          ]
+        },
+        "rules": [],
+        "now": "2026-12-30T07:00:00Z",
+        "timeZone": "UTC",
+        "version": "1.2.3",
+        "computerName": "Example",
+        "defaultDeviceTag": "ntfybar-mac",
+        "live": {}
+      },
+      "steps": [
+        {
+          "args": [
+            "topics",
+            "set",
+            "Notes",
+            "enabled",
+            "on",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"protected\",\"message\":\"enabled is protected. The user can allow this in Settings › General › Let commands change protected settings.\"}}\n",
+          "exit": 1
+        }
+      ]
+    },
+    {
+      "name": "Sending clipboard shortcut cannot be set by a command",
+      "state": {
+        "config": {
+          "servers": [
+            {
+              "id": "11111111-0000-0000-0000-000000000000",
+              "url": "https://ntfy.example",
+              "auth": {
+                "type": "none"
+              }
+            }
+          ],
+          "publish": {
+            "title": "Example",
+            "deviceTag": "ntfybar-mac"
+          },
+          "topics": [
+            {
+              "id": "22222222-0000-0000-0000-000000000000",
+              "serverId": "11111111-0000-0000-0000-000000000000",
+              "topic": "example-secret",
+              "label": "Notes",
+              "alerts": {},
+              "sendClipboardHotkey": "ctrl+opt+s"
+            }
+          ]
+        },
+        "rules": [],
+        "now": "2026-12-30T07:00:00Z",
+        "timeZone": "UTC",
+        "version": "1.2.3",
+        "computerName": "Example",
+        "defaultDeviceTag": "ntfybar-mac",
+        "live": {}
+      },
+      "steps": [
+        {
+          "args": [
+            "topics",
+            "set",
+            "Notes",
+            "sendClipboardHotkey",
+            "ctrl+opt+t",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"protected\",\"message\":\"Set sendClipboardHotkey in Settings › Topics.\"}}\n",
+          "exit": 1
+        },
+        {
+          "args": [
+            "topics",
+            "reset",
+            "Notes",
+            "sendClipboardHotkey",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"protected\",\"message\":\"sendClipboardHotkey is protected. The user can allow this in Settings › General › Let commands change protected settings.\"}}\n",
+          "exit": 1
+        }
+      ]
+    },
+    {
+      "name": "Protected switch only allows clearing the clipboard send shortcut",
+      "state": {
+        "config": {
+          "servers": [
+            {
+              "id": "11111111-0000-0000-0000-000000000000",
+              "url": "https://ntfy.example",
+              "auth": {
+                "type": "none"
+              }
+            }
+          ],
+          "publish": {
+            "title": "Example",
+            "deviceTag": "ntfybar-mac"
+          },
+          "topics": [
+            {
+              "id": "22222222-0000-0000-0000-000000000000",
+              "serverId": "11111111-0000-0000-0000-000000000000",
+              "topic": "example-secret",
+              "label": "Notes",
+              "alerts": {},
+              "sendClipboardHotkey": "ctrl+opt+s"
+            }
+          ],
+          "commands": {
+            "allowProtected": true
+          }
+        },
+        "rules": [],
+        "now": "2026-12-30T07:00:00Z",
+        "timeZone": "UTC",
+        "version": "1.2.3",
+        "computerName": "Example",
+        "defaultDeviceTag": "ntfybar-mac",
+        "live": {}
+      },
+      "steps": [
+        {
+          "args": [
+            "topics",
+            "set",
+            "Notes",
+            "sendClipboardHotkey",
+            "ctrl+opt+t",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"protected\",\"message\":\"Set sendClipboardHotkey in Settings › Topics.\"}}\n",
+          "exit": 1
+        },
+        {
+          "args": [
+            "topics",
+            "reset",
+            "Notes",
+            "sendClipboardHotkey",
+            "--json"
+          ],
+          "out": "{\n  \"changes\": [\n    {\n      \"key\": \"sendClipboardHotkey\",\n      \"new\": null,\n      \"old\": \"ctrl+opt+s\"\n    }\n  ],\n  \"notes\": []\n}\n",
+          "err": "",
+          "exit": 0
+        },
+        {
+          "args": [
+            "topics",
+            "set",
+            "Notes",
+            "sendClipboardHotkey",
+            "ctrl+opt+s",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"protected\",\"message\":\"Set sendClipboardHotkey in Settings › Topics.\"}}\n",
+          "exit": 1
+        }
+      ],
+      "configAfter": {
+        "servers": [
+          {
+            "id": "11111111-0000-0000-0000-000000000000",
+            "url": "https://ntfy.example",
+            "auth": {
+              "type": "none"
+            }
+          }
+        ],
+        "publish": {
+          "title": "Example",
+          "deviceTag": "ntfybar-mac"
+        },
+        "topics": [
+          {
+            "id": "22222222-0000-0000-0000-000000000000",
+            "serverId": "11111111-0000-0000-0000-000000000000",
+            "topic": "example-secret",
+            "label": "Notes",
+            "alerts": {}
+          }
+        ],
+        "commands": {
+          "allowProtected": true
+        }
+      }
+    },
+    {
+      "name": "Plugin metadata moves unsafe fields under untrusted and drops directional controls",
+      "state": {
+        "config": {
+          "servers": [
+            {
+              "id": "11111111-0000-0000-0000-000000000000",
+              "url": "https://ntfy.example",
+              "auth": {
+                "type": "none"
+              }
+            }
+          ],
+          "publish": {
+            "title": "Example",
+            "deviceTag": "ntfybar-mac"
+          },
+          "topics": [
+            {
+              "id": "22222222-0000-0000-0000-000000000000",
+              "serverId": "11111111-0000-0000-0000-000000000000",
+              "topic": "example-secret",
+              "label": "Notes",
+              "alerts": {}
+            }
+          ]
+        },
+        "rules": [],
+        "now": "2026-12-30T07:00:00Z",
+        "timeZone": "UTC",
+        "version": "1.2.3",
+        "computerName": "Example",
+        "defaultDeviceTag": "ntfybar-mac",
+        "live": {
+          "plugins": [
+            {
+              "id": "com.example.notes",
+              "manifest": {
+                "id": "com.example.notes",
+                "name": "Example Notes",
+                "version": "x‮ y󠁁",
+                "description": "One line\nExample words",
+                "apiVersion": 1,
+                "entry": "index.js",
+                "files": [
+                  "index.js"
+                ],
+                "permissions": [
+                  "storage"
+                ],
+                "providers": [
+                  {
+                    "id": "com.example.notes.note",
+                    "kind": "action",
+                    "name": "Note",
+                    "description": "Write a note",
+                    "function": "note"
+                  }
+                ]
+              },
+              "source": "bundled",
+              "state": "needs-consent",
+              "errors": [
+                "first؜‎follow⁧⁩"
+              ]
+            }
+          ],
+          "steps": [
+            {
+              "id": "com.example.notes.note",
+              "kind": "action",
+              "name": "x‪y‌z",
+              "plugin": "com.example.notes",
+              "params": [
+                {
+                  "key": "ok-name",
+                  "label": "A",
+                  "kind": "text"
+                },
+                {
+                  "key": "bad‏ key󠁁",
+                  "label": "B",
+                  "kind": "text"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "steps": [
+        {
+          "args": [
+            "rules",
+            "steps",
+            "--json"
+          ],
+          "out": "[\n  {\n    \"available\": true,\n    \"class\": \"user\",\n    \"id\": \"com.example.notes.note\",\n    \"kind\": \"action\",\n    \"name\": null,\n    \"params\": [\n      {\n        \"choices\": null,\n        \"key\": \"ok-name\",\n        \"required\": false,\n        \"type\": \"text\"\n      },\n      {\n        \"choices\": null,\n        \"key\": null,\n        \"required\": false,\n        \"type\": \"text\"\n      }\n    ],\n    \"plugin\": \"com.example.notes\",\n    \"untrusted\": {\n      \"keys\": [\n        null,\n        \"bad key\"\n      ],\n      \"name\": \"xy‌z\"\n    }\n  }\n]\n",
+          "err": "",
+          "exit": 0
+        },
+        {
+          "args": [
+            "plugins",
+            "list",
+            "--json"
+          ],
+          "out": "[\n  {\n    \"id\": \"com.example.notes\",\n    \"permissions\": {\n      \"allowed\": [],\n      \"asked\": [\n        \"storage\"\n      ]\n    },\n    \"source\": \"bundled\",\n    \"state\": \"needs-consent\",\n    \"untrusted\": {\n      \"description\": \"One line\\nExample words\",\n      \"errors\": [\n        \"firstfollow\"\n      ],\n      \"name\": \"Example Notes\",\n      \"version\": \"x y\"\n    },\n    \"version\": null\n  }\n]\n",
+          "err": "",
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "name": "Supplied topic protection precedes name validation",
+      "state": {
+        "config": {
+          "servers": [
+            {
+              "id": "11111111-0000-0000-0000-000000000000",
+              "url": "https://ntfy.example",
+              "auth": {
+                "type": "none"
+              }
+            }
+          ],
+          "publish": {
+            "title": "Example",
+            "deviceTag": "ntfybar-mac"
+          },
+          "topics": [
+            {
+              "id": "22222222-0000-0000-0000-000000000000",
+              "serverId": "11111111-0000-0000-0000-000000000000",
+              "topic": "example-secret",
+              "label": "Notes",
+              "alerts": {}
+            }
+          ]
+        },
+        "rules": [],
+        "now": "2026-12-30T07:00:00Z",
+        "timeZone": "UTC",
+        "version": "1.2.3",
+        "computerName": "Example",
+        "defaultDeviceTag": "ntfybar-mac",
+        "live": {}
+      },
+      "steps": [
+        {
+          "args": [
+            "topics",
+            "add",
+            "--label",
+            "Example",
+            "--name-stdin",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"protected\",\"message\":\"topic name is protected. The user can allow this in Settings › General › Let commands change protected settings.\"}}\n",
+          "exit": 1,
+          "input": "example-secret"
+        },
+        {
+          "args": [
+            "topics",
+            "add",
+            "--label",
+            "Example",
+            "--name-stdin",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"protected\",\"message\":\"topic name is protected. The user can allow this in Settings › General › Let commands change protected settings.\"}}\n",
+          "exit": 1,
+          "input": "new-example-topic"
+        },
+        {
+          "args": [
+            "topics",
+            "add",
+            "--label",
+            "Example",
+            "--name-stdin",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"protected\",\"message\":\"topic name is protected. The user can allow this in Settings › General › Let commands change protected settings.\"}}\n",
+          "exit": 1,
+          "input": "a malformed name"
+        }
+      ]
+    },
+    {
+      "name": "Full topic id wins over an identical label",
+      "state": {
+        "config": {
+          "servers": [
+            {
+              "id": "11111111-0000-0000-0000-000000000000",
+              "url": "https://ntfy.example",
+              "auth": {
+                "type": "none"
+              }
+            }
+          ],
+          "publish": {
+            "title": "Example",
+            "deviceTag": "ntfybar-mac"
+          },
+          "topics": [
+            {
+              "id": "22222222-0000-0000-0000-000000000000",
+              "serverId": "11111111-0000-0000-0000-000000000000",
+              "topic": "example-secret",
+              "label": "Notes",
+              "alerts": {}
+            },
+            {
+              "id": "22222223-0000-0000-0000-000000000000",
+              "serverId": "11111111-0000-0000-0000-000000000000",
+              "topic": "example-other-topic",
+              "label": "22222222-0000-0000-0000-000000000000",
+              "alerts": {}
+            }
+          ]
+        },
+        "rules": [],
+        "now": "2026-12-30T07:00:00Z",
+        "timeZone": "UTC",
+        "version": "1.2.3",
+        "computerName": "Example",
+        "defaultDeviceTag": "ntfybar-mac",
+        "live": {}
+      },
+      "steps": [
+        {
+          "args": [
+            "topics",
+            "mute",
+            "22222222-0000-0000-0000-000000000000",
+            "--for",
+            "1h",
+            "--json"
+          ],
+          "out": "{\n  \"changes\": [\n    {\n      \"key\": \"mutedUntil\",\n      \"new\": \"2026-12-30T08:00:00Z\",\n      \"old\": null\n    }\n  ],\n  \"notes\": []\n}\n",
+          "err": "",
+          "exit": 0
+        }
+      ],
+      "configAfter": {
+        "servers": [
+          {
+            "id": "11111111-0000-0000-0000-000000000000",
+            "url": "https://ntfy.example",
+            "auth": {
+              "type": "none"
+            }
+          }
+        ],
+        "publish": {
+          "title": "Example",
+          "deviceTag": "ntfybar-mac"
+        },
+        "topics": [
+          {
+            "id": "22222222-0000-0000-0000-000000000000",
+            "serverId": "11111111-0000-0000-0000-000000000000",
+            "topic": "example-secret",
+            "label": "Notes",
+            "alerts": {},
+            "mutedUntil": "2026-12-30T08:00:00Z"
+          },
+          {
+            "id": "22222223-0000-0000-0000-000000000000",
+            "serverId": "11111111-0000-0000-0000-000000000000",
+            "topic": "example-other-topic",
+            "label": "22222222-0000-0000-0000-000000000000",
+            "alerts": {}
+          }
+        ]
+      }
     }
   ]
 }

@@ -12,6 +12,10 @@ enum CommandLineClient {
         signal(SIGPIPE, SIG_IGN)
         let json = CLI.wantsJSON(args)
         do {
+            if environment["NTFYBAR_TEST"] == "1", environment["NTFYBAR_HOME"] == nil,
+               (environment["NTFYBAR_CONFIG_DIR"] ?? "").isEmpty {
+                throw CLIProblem("usage", "NTFYBAR_TEST=1 needs NTFYBAR_HOME or NTFYBAR_CONFIG_DIR.", exit: 2)
+            }
             let home = try testHome(environment)
             try reexecIfLinked(args)
             switch CLI.parse(args, version: version) {
@@ -62,7 +66,7 @@ enum CommandLineClient {
         let directory = home ?? ConfigStore.defaultDirectory()
         let input = try readInput(command.needsInput)
         let forwarded = command.files.isEmpty ? args : command.arguments(withFiles: command.files.map(absoluteFile))
-        let name = SendPort.name(bundleIdentifier: bundleID, environment: home.map { ["NTFYBAR_HOME": $0.path] } ?? environment)
+        let name = SendPort.name(environment: home.map { ["NTFYBAR_HOME": $0.path] } ?? environment)
         let canUseRealApp = home == nil && (environment["NTFYBAR_CONFIG_DIR"] ?? "").isEmpty
         let bundle = Bundle.main
         let launch: (() throws -> Void)? = canUseRealApp && command.mayStartApp && bundle.bundleIdentifier == bundleID ? {
@@ -78,7 +82,7 @@ enum CommandLineClient {
         }, launch: launch)
         if answer.exit == 3, !command.needsApp {
             let state = try CLIState.saved(directory: directory, version: version)
-            if case .answer(let saved) = CLI.run(command, input: input, state: state, context: CommandLineHost.context()) {
+            if case .answer(let saved) = CLI.run(command, input: input, state: state, context: CommandLineHost.context(directory: directory)) {
                 answer = saved
             }
         }

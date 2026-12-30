@@ -51,7 +51,6 @@ public struct CLIState: Sendable {
     public var directory: URL?
     /// The stored sign-in could not be decoded or would be lost in a config write.
     public var unreadableSignIns: Set<UUID>
-    private var unreadableSignInWords: [String] = []
 
     public init(config: Config, rules: [Rule] = [], live: Live? = nil, savedAt: Date? = nil,
                 version: String, directory: URL? = nil, unreadableSignIns: Set<UUID> = []) {
@@ -119,7 +118,7 @@ public struct CLIState: Sendable {
         let store = ConfigStore(directory: directory)
         var config = Config()
         var savedAt: Date?
-        let configData = try savedBytes(store.configURL)
+        let configData = try store.commandBytes(at: store.configURL)
         if let data = configData {
             do {
                 config = try ConfigStore.decoder.decode(Config.self, from: data)
@@ -133,7 +132,7 @@ public struct CLIState: Sendable {
             config.servers = []
         }
         let rules: [Rule]
-        if let data = try savedBytes(store.rulesURL) {
+        if let data = try store.commandBytes(at: store.rulesURL) {
             do { rules = try ConfigStore.decoder.decode(RulesFile.self, from: data).rules }
             catch { throw CLIProblem("failed", "rules.json can't be read.") }
         } else {
@@ -152,13 +151,10 @@ public struct CLIState: Sendable {
         guard let servers = raw["servers"]?.array else { return }
         let unreadable = zip(servers, config.servers).filter { !Self.validSignIn($0.0["auth"]) }
         unreadableSignIns.formUnion(unreadable.map { $0.1.id })
-        unreadableSignInWords += unreadable.flatMap { server, _ in
-            ["pass", "token"].compactMap { server["auth"]?[$0]?.rawString }
-        }
     }
 
     func redactor(config after: Config? = nil) -> CLIRedactor {
-        CLIRedactor([config] + (after.map { [$0] } ?? []), extra: unreadableSignInWords)
+        CLIRedactor([config] + (after.map { [$0] } ?? []))
     }
 
     private static func validSignIn(_ auth: JSONValue?) -> Bool {
@@ -172,15 +168,7 @@ public struct CLIState: Sendable {
         return false
     }
 
-    private static func savedBytes(_ url: URL) throws -> Data? {
-        do {
-            return try Data(contentsOf: url)
-        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-            return nil
-        } catch {
-            throw CLIProblem("failed", "\(url.lastPathComponent) can't be read.")
-        }
-    }
+
 }
 
 public struct CLIContext: Sendable {
@@ -188,18 +176,19 @@ public struct CLIContext: Sendable {
     public var timeZone: TimeZone
     public var newID: @Sendable () -> UUID
     public var randomTopicName: @Sendable () -> String
-    public var folderExists: @Sendable (String) -> Bool
+    public var resolveDownloadDirectory: @Sendable (String) -> String?
     public var computerName: String
     public var defaultDeviceTag: String
 
     public init(now: Date, timeZone: TimeZone, newID: @escaping @Sendable () -> UUID,
                 randomTopicName: @escaping @Sendable () -> String, folderExists: @escaping @Sendable (String) -> Bool,
-                computerName: String = "Mac", defaultDeviceTag: String = "ntfybar-mac") {
+                computerName: String = "Mac", defaultDeviceTag: String = "ntfybar-mac",
+                resolveDownloadDirectory: (@Sendable (String) -> String?)? = nil) {
         self.now = now
         self.timeZone = timeZone
         self.newID = newID
         self.randomTopicName = randomTopicName
-        self.folderExists = folderExists
+        self.resolveDownloadDirectory = resolveDownloadDirectory ?? { folderExists($0) ? $0 : nil }
         self.computerName = computerName
         self.defaultDeviceTag = defaultDeviceTag
     }

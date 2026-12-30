@@ -129,8 +129,11 @@ extension CLI {
                     if next != .bool(false), next != .null, !config.commandsMayRead(old) || !after.commandsMayRead(topic) {
                         onlyUser("\(key.key) needs permission to read this topic in Settings › Topics.")
                     }
+                case "sendClipboardHotkey":
+                    if next == .null { requiresSwitch(key.key) }
+                    else { onlyUser("Set sendClipboardHotkey in Settings › Topics.") }
                 case "enabled":
-                    if !topic.enabled || topic.command != nil || topic.runLatestCommand != nil || topic.popup.card != nil
+                    if !topic.enabled || topic.copyToClipboard || topic.copyAttachment || topic.downloadAttachments || topic.command != nil || topic.runLatestCommand != nil || topic.popup.card != nil
                         || HotkeyAction.allCases.contains(where: { topic.hotkey($0) != nil })
                         || rules.contains(where: { $0.applies(to: topic.id) && ruleClass($0).kind == .user }) {
                         requiresSwitch("enabled")

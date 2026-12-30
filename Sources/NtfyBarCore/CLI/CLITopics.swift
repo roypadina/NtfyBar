@@ -125,6 +125,7 @@ extension CLI {
     private static func addTopic(_ command: Command, input: String?, state: CLIState, context: CLIContext) throws -> Outcome {
         let label = command.options["label"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !label.isEmpty, CLIOutput.clean(label) == label else { throw CLIProblem("invalid", "Give the topic a label.") }
+        guard label.count <= 200 else { throw CLIProblem("invalid", "Use at most 200 characters for the topic label.") }
         let server: ServerConfig
         if let selected = command.options["server"] {
             server = try self.server(selected, state)
@@ -197,8 +198,12 @@ extension CLI {
                 throw CLIProblem("invalid", "Check the address in Settings › Servers.")
             }
             config.servers[index].auth = auth
-            let notes = old.auth == auth && old.loginFor == config.servers[index].loginFor ? [] : ["Sign-in saved."]
-            return try change(command, state, config: config, changes: [.init("signIn", signIn(old.auth), signIn(auth))], notes: notes)
+            let changed = old.auth != auth || old.loginFor != config.servers[index].loginFor
+            let notes = changed ? ["Sign-in saved."] : []
+            let replacement = old.auth != .none && changed
+            let signInChange: Change = replacement ? .init("signIn", .string("set"), .string("replaced"))
+                : .init("signIn", signIn(old.auth), signIn(auth))
+            return try change(command, state, config: config, changes: [signInChange], notes: notes)
         default: throw CLIProblem("usage", "See ntfybar servers --help.", exit: 2)
         }
     }

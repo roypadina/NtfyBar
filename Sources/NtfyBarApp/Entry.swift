@@ -15,10 +15,11 @@ enum Entry {
     static func main() {
         let args = Array(CommandLine.arguments.dropFirst())
         let environment = ProcessInfo.processInfo.environment
-        if URL(fileURLWithPath: CommandLine.arguments[0]).lastPathComponent == "ntfybar"
+        if environment["NTFYBAR_HOME"] != nil || URL(fileURLWithPath: CommandLine.arguments[0]).lastPathComponent == "ntfybar"
             || args.first.map(CLI.recognizes) == true {
             CommandLineClient.run(args, environment: environment)
         }
+        checkTestConfig(environment)
         if let flag = args.first(where: { $0.hasPrefix("--") }) {
             let path = args.drop(while: { $0 != flag }).dropFirst().first
             switch flag {
@@ -32,7 +33,6 @@ enum Entry {
                 fail("unknown option \(flag)")
             }
         }
-        checkTestConfig(environment)
         NtfyBarApp.main()
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import NtfyBarCore
 
@@ -47,6 +48,54 @@ struct CLIEngineTests {
         #expect(try Data(contentsOf: store.rulesURL) == Data("bad".utf8))
     }
 
+    @Test(arguments: [true, false]) func removedSettingsAreNeverRecreated(configFile: Bool) throws {
+        let directory = tempDir()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = ConfigStore(directory: directory)
+        try store.saveConfig(Config())
+        try store.saveRules(.init(rules: [Rule(name: "Example")]))
+        let engine = try Engine(store: store, session: StubProtocol.session())
+        let removed = configFile ? store.configURL : store.rulesURL
+        try FileManager.default.removeItem(at: removed)
+        do {
+            try engine.commandChange { _, _, _ in
+                Issue.record("A previously present file is missing")
+                return .answer(CLIAnswer())
+            }
+            Issue.record("Expected a read failure")
+        } catch let problem as CLIProblem {
+            #expect(problem.code == "failed")
+            #expect(problem.message == removed.lastPathComponent + " can't be read.")
+        }
+        #expect(engine.rules.rules.first?.name == "Example")
+        #expect(!FileManager.default.fileExists(atPath: removed.path))
+    }
+
+    @Test func ruleWithoutStoredIDKeepsItsRunningID() throws {
+        let directory = tempDir()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = ConfigStore(directory: directory)
+        try Data(#"{"rules":[{"name":"Example"}]}"#.utf8).write(to: store.rulesURL)
+        let engine = try Engine(store: store, session: StubProtocol.session())
+        let id = engine.rules.rules.first?.id
+        try engine.commandChange { _, rules, _ in
+            #expect(rules.first?.id == id)
+            return .answer(CLIAnswer())
+        }
+    }
+
+    @Test func savedReaderRejectsDanglingLinkAndAttachmentCheckRejectsItsExternalTarget() throws {
+        let directory = tempDir()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = ConfigStore(directory: directory.appendingPathComponent("data"))
+        try store.ensureDirectory()
+        let target = directory.appendingPathComponent("example.json")
+        try FileManager.default.createSymbolicLink(at: store.configURL, withDestinationURL: target)
+        #expect(throws: CLIProblem.self) { _ = try CLIState.saved(directory: store.directory) }
+        try Data("{}".utf8).write(to: target)
+        #expect(!Outgoing.isCommandFile(target, excluding: store.directory))
+    }
+
     @Test func failedSaveDoesNotChangeDiskOrLiveSettings() throws {
         let directory = tempDir()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -73,7 +122,7 @@ struct CLIEngineTests {
         #expect(try Data(contentsOf: store.rulesURL) == rules)
     }
 
-    @Test(arguments: ["permission", "identity", "quiet hours"]) func rechecksBetweenMessages(change: String) async throws {
+    @Test(arguments: ["permission", "identity", "quiet hours", "deadline"]) func rechecksBetweenMessages(change: String) async throws {
         let directory = tempDir()
         defer { try? FileManager.default.removeItem(at: directory) }
         let host = uniqueHost()
@@ -83,7 +132,8 @@ struct CLIEngineTests {
             return [.until { changed.wait(timeout: .now()) == .success }, .status(200), .data(Data("{\"id\":\"example\"}".utf8)), .end]
         }
         let noon = try #require(Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date()))
-        let (engine, topic) = try sender(in: directory, host: host, now: { noon })
+        let clock = OSAllocatedUnfairLock(initialState: noon)
+        let (engine, topic) = try sender(in: directory, host: host, now: { clock.withLock { $0 } })
         let file = directory.appendingPathComponent("example.txt")
         try Data("example".utf8).write(to: file)
         let batch = try request(engine, topic, text: "first", files: [file.path])
@@ -100,6 +150,7 @@ struct CLIEngineTests {
                     config.servers.append(other)
                     config.topics[0].serverId = other.id
                     config.topics[0].commandsSendFor = config.commandIdentity(for: config.topics[0])
+                case "deadline": clock.withLock { $0 = $0.addingTimeInterval(601) }
                 default:
                     config.quietHours.enabled = true
                     config.quietHours.start = "11:00"

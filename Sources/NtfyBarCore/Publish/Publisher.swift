@@ -108,10 +108,12 @@ public enum Outgoing: Equatable, Sendable {
                 let name = url.lastPathComponent
                 let data: Data
                 if let directory {
-                    data = try withCommandFile(url, excluding: directory) { file in
-                        let bytes = try file.read(upToCount: maxFileBytes + 1) ?? Data()
-                        guard bytes.count <= maxFileBytes else { throw PublishError.fileTooLarge(name) }
-                        return bytes
+                    data = try withCommandFile(url, excluding: directory) { fd, size in
+                        guard size > 0 else { return Data() }
+                        guard let mapping = mmap(nil, size, PROT_READ, MAP_PRIVATE, fd, 0), mapping != MAP_FAILED else {
+                            throw PublishError.unreadableFile(name)
+                        }
+                        return Data(bytesNoCopy: mapping, count: size, deallocator: .custom { munmap($0, $1) })
                     }
                 } else {
                     let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
@@ -132,15 +134,14 @@ public enum Outgoing: Equatable, Sendable {
     }
 
     public static func isCommandFile(_ url: URL, excluding directory: URL) -> Bool {
-        (try? withCommandFile(url, excluding: directory) { _ in true }) == true
+        (try? withCommandFile(url, excluding: directory) { _, _ in true }) == true
     }
 
-    private static func withCommandFile<T>(_ url: URL, excluding directory: URL, read: (FileHandle) throws -> T) throws -> T {
+    private static func withCommandFile<T>(_ url: URL, excluding directory: URL, read: (Int32, Int) throws -> T) throws -> T {
         let name = url.lastPathComponent
         let fd = open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
         guard fd >= 0 else { throw PublishError.unreadableFile(name) }
-        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-        defer { try? file.close() }
+        defer { close(fd) }
         var info = stat()
         var path = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
@@ -150,8 +151,18 @@ public enum Outgoing: Equatable, Sendable {
         let real = String(cString: path)
         let excluded = String(cString: root)
         guard real != excluded, !real.hasPrefix(excluded + "/") else { throw PublishError.unreadableFile(name) }
+        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: excluded) else {
+            throw PublishError.unreadableFile(name)
+        }
+        for entry in entries {
+            var target = stat()
+            if stat(excluded + "/" + entry, &target) == 0,
+               target.st_dev == info.st_dev, target.st_ino == info.st_ino {
+                throw PublishError.unreadableFile(name)
+            }
+        }
         guard info.st_size <= maxFileBytes else { throw PublishError.fileTooLarge(name) }
-        return try read(file)
+        return try read(fd, Int(info.st_size))
     }
 
 }

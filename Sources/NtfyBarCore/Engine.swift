@@ -288,8 +288,11 @@ public final class Engine {
     public func commandChange(_ run: (Config, [Rule], Data?) throws -> Outcome) throws -> Outcome {
         let configBytes = try store.commandBytes(at: store.configURL)
         let rulesBytes = try store.commandBytes(at: store.rulesURL)
+        if configBytes == nil, lastConfigData != nil { throw CLIProblem("failed", "config.json can't be read.") }
+        if rulesBytes == nil, lastRulesData != nil { throw CLIProblem("failed", "rules.json can't be read.") }
         var snapshot = try Self.commandDecode(Config.self, bytes: configBytes, file: "config.json") ?? Config()
-        let ruleSnapshot = try Self.commandDecode(RulesFile.self, bytes: rulesBytes, file: "rules.json") ?? RulesFile()
+        let decodedRules = try Self.commandDecode(RulesFile.self, bytes: rulesBytes, file: "rules.json") ?? RulesFile()
+        let ruleSnapshot = rulesBytes == lastRulesData ? rules : decodedRules
         if configBytes == lastConfigData { snapshot = config }  // preserve generated IDs and recorded login origins
         else if let configBytes {
             guard try store.keepsRunningConfig(config, madeUpIds: madeUpIds, decoded: snapshot, data: configBytes) else {
@@ -759,7 +762,7 @@ public final class Engine {
     }
 
     /// A command reserves its entire batch before sending. Each request uses the latest on-disk permission.
-    public func sendCommand(_ batch: CLISend) async -> WorkResult {
+    public func sendCommand(_ batch: CLISend, expires requestedExpiry: Date? = nil) async -> WorkResult {
         pendingWork += 1
         defer { pendingWork -= 1 }
         guard let id = batch.topicID, let identity = batch.identity else { return .send(sent: 0, uncertain: false, reason: .topicChanged) }
@@ -769,10 +772,15 @@ public final class Engine {
             return .send(sent: 0, uncertain: false, reason: .rateLimited)
         }
 
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(600))
+        let expires = min(requestedExpiry ?? .distantFuture, now().addingTimeInterval(600))
         var sent = 0
         var initialQuiet: (active: Bool, cap: Int)?
         for item in items {
-            guard !isTerminating, !Task.isCancelled else { return .send(sent: sent, uncertain: false, reason: .failed) }
+            guard !isTerminating, !Task.isCancelled, clock.now < deadline, now() < expires else {
+                return .send(sent: sent, uncertain: false, reason: .failed)
+            }
             var target: (Config, TopicConfig, ServerConfig)?
             do {
                 try commandChange { config, _, _ in
@@ -800,6 +808,7 @@ public final class Engine {
             if base.title?.isEmpty == true { base.title = nil }
             do {
                 let request = try Outgoing.requests([item], base: base, excluding: store.directory)[0]
+                guard clock.now < deadline, now() < expires else { return .send(sent: sent, uncertain: false, reason: .failed) }
                 _ = try await publish(request, topic: topic, server: server, priorityOverride: cap, logFailure: false)
                 sent += 1
             } catch {

@@ -28,7 +28,7 @@ enum CLISettingType {
         case .sound: .array([.null] + (state.live?.sounds ?? []).map(JSONValue.string))
         case .hotkey: .string("A shortcut such as ctrl+opt+s, or null.")
         case .time: .string("HH:MM in local time.")
-        case .folder: .string("An existing absolute folder, or null.")
+        case .folder: .string("A folder below your home or on another volume, or null. Hidden folders, Library and the app data folder are excluded.")
         case .tag: .string("Nonempty text without spaces or commas.")
         }
     }
@@ -66,8 +66,9 @@ enum CLISettingType {
             return value
         case .folder:
             if value == .null { return JSONValue.null }
-            guard let text, text.hasPrefix("/"), CLIOutput.clean(text) == text, context.folderExists(text) else { return nil }
-            return value
+            guard let text, text.hasPrefix("/"), CLIOutput.clean(text) == text,
+                  let path = context.resolveDownloadDirectory(text), CLIOutput.clean(path) == path else { return nil }
+            return .string(path)
         case .tag:
             guard let text, !text.isEmpty, !text.contains(","),
                   !text.contains(where: \.isWhitespace), CLIOutput.clean(text) == text else { return nil }
@@ -185,7 +186,7 @@ enum CLICatalog {
         let definitions: [(String, Bool, String, String, String?)] = [
             ("launchAtLogin", false, "Open NtfyBar at login.", "no", nil),
             ("sendToMenu", false, "Show NtfyBar in the Send to menu.", "no", nil),
-            ("usageData", false, "Share anonymous usage data.", "on", "Only the user can turn this on in Settings › General."),
+            ("usageData", true, "Share anonymous usage data.", "on", "Only the user can turn this on in Settings › General."),
             ("updateCheck", true, "Check for updates automatically.", "off", nil),
             ("updateInstall", false, "Install updates automatically.", "off", nil)
         ]
@@ -204,7 +205,7 @@ enum CLICatalog {
             .field("label", \.label, .text("Text."), "Label shown in the app.", default: { _ in .string("") },
                    protection: "yes", read: JSONValue.string, decode: { value, _ in value.rawString ?? "" }),
             .flag("enabled", \.enabled, true, "Subscribe to this topic.", protection: "off",
-                  needs: "Turning on a topic with automation is also protected.")
+                  needs: "Turning on a topic that copies, downloads or runs automation is also protected.")
         ] + TopicConfig.priorities.flatMap { priority in
             let paths: [CLIKey<AlertBand>] = [
                 .field("show", \.show, .choice(AlertBand.Show.allCases.map(\.rawValue)), "What to show for this priority.",
@@ -242,7 +243,8 @@ enum CLICatalog {
             .number("retention.count", \.retention.count, 500, 10...10000, "How many messages to keep.", protection: "down"),
             .number("retention.days", \.retention.days, 30, 1...365, "How many days to keep messages.", protection: "down"),
             .optionalText("runLatestHotkey", \.runLatestHotkey, .hotkey, "Shortcut that runs the command on the latest message.", protection: "yes"),
-            .optionalText("sendClipboardHotkey", \.sendClipboardHotkey, .hotkey, "Shortcut that sends the clipboard.", protection: "yes")
+            .optionalText("sendClipboardHotkey", \.sendClipboardHotkey, .hotkey, "Shortcut that sends the clipboard.", protection: "yes",
+                          needs: "Set it in Settings › Topics. Commands may clear it with the protected switch.")
         ]
     }
 

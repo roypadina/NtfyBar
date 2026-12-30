@@ -33,10 +33,15 @@ final class PublishDraft {
     struct Batch {
         let text: String
         let files: [Attachment]
+        let title: String
+        let tags: String
+        let priority: Int
         var items: [Outgoing] { (text.isEmpty ? [] : [.text(text)]) + files.map { .file($0.url) } }
     }
 
     var topicId: UUID?
+    private(set) var commandTopic = false
+    private var lastSent: Batch?
     var title: String
     var tags = ""
     var priority = 3
@@ -53,19 +58,31 @@ final class PublishDraft {
     }
 
     var text: String { message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : message }
-    var batch: Batch { Batch(text: text, files: files) }
+    var batch: Batch { Batch(text: text, files: files, title: title, tags: tags, priority: priority) }
 
     func isEmpty(defaultTitle: String) -> Bool {
-        message.isEmpty && files.isEmpty && title == defaultTitle && tags.isEmpty && priority == 3
+        message.isEmpty && files.isEmpty && (title == defaultTitle || title == lastSent?.title)
+            && (tags.isEmpty || tags == lastSent?.tags) && (priority == 3 || priority == lastSent?.priority)
+    }
+
+    func prepareCommandTopic(_ id: UUID?) {
+        topicId = id
+        commandTopic = true
+    }
+
+    func selectDefaultTopic(_ preferred: UUID?, enabled: [UUID]) {
+        guard !commandTopic, !enabled.contains(where: { $0 == topicId }) else { return }
+        topicId = preferred ?? enabled.first
     }
 
     var stored: Drafts.Publish? {
         guard !message.isEmpty || !files.isEmpty else { return nil }
-        return .init(message: message, files: files.map { $0.url.path }, title: title, tags: tags, priority: priority, topicId: topicId)
+        return .init(message: message, files: files.map { $0.url.path }, title: title, tags: tags, priority: priority, topicId: topicId, commandTopic: commandTopic ? true : nil)
     }
 
     func restore(_ saved: Drafts.Publish) {
         (topicId, title, tags, priority, message) = (saved.topicId, saved.title, saved.tags, saved.priority, saved.message)
+        commandTopic = saved.commandTopic == true
         files = saved.files.map { Attachment(url: URL(fileURLWithPath: $0)) }
     }
 
@@ -83,13 +100,13 @@ final class PublishDraft {
 
     func send(using model: AppModel) {
         let batch = batch
-        guard !sending, let topicId, !batch.items.isEmpty else { return }
-        let (title, tags, priority) = (title, tags.split(separator: ",").map(String.init), priority)
+        guard !sending, let topicId, model.engine.config.topic(topicId)?.enabled == true, !batch.items.isEmpty else { return }
+        let tags = batch.tags.split(separator: ",").map(String.init)
         sending = true
         failed = false
         status = localized("Sending…")
         model.engine.performPending {
-            let result = await model.send(batch.items, topicId: topicId, title: title, tags: tags, priority: priority, excludingDataFiles: true) { self.remove(batch, sent: $0) }
+            let result = await model.send(batch.items, topicId: topicId, title: batch.title, tags: tags, priority: batch.priority, excludingDataFiles: true) { self.remove(batch, sent: $0) }
             self.finish(batch, result: result)
         }
     }
@@ -99,6 +116,10 @@ final class PublishDraft {
         failed = !result.ok
         status = result.text
         remove(batch, sent: result.sent)
+        if result.ok {
+            lastSent = Batch(text: "", files: [], title: batch.title, tags: batch.tags, priority: batch.priority)
+            if message.isEmpty && files.isEmpty { commandTopic = false }
+        }
         removed = 0
     }
 
@@ -142,7 +163,11 @@ struct PublishView: View {
         Form {
             Section {
                 Picker("Topic", selection: $draft.topicId) {
-                    if topics.isEmpty { Text("No topics — add one in Settings").tag(UUID?.none) }
+                    if topics.isEmpty {
+                        Text("No topics — add one in Settings").tag(draft.commandTopic ? draft.topicId : nil)
+                    } else if draft.commandTopic && !topics.contains(where: { $0.id == draft.topicId }) {
+                        Text("Select a topic").tag(draft.topicId)
+                    }
                     ForEach(topics) { t in Text(t.localizedLabel).tag(Optional(t.id)) }
                 }
                 TextField("Title", text: $draft.title)
@@ -188,7 +213,7 @@ struct PublishView: View {
                 Button("Send") { draft.send(using: model) }
                     .keyboardShortcut(.return, modifiers: .command)
                     .pdButton(.filled, tip: localized("Send to the topic (⌘↩)"))
-                    .disabled(draft.sending || draft.topicId == nil || (draft.text.isEmpty && draft.files.isEmpty))
+                    .disabled(draft.sending || !topics.contains(where: { $0.id == draft.topicId }) || (draft.text.isEmpty && draft.files.isEmpty))
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 14)
@@ -200,9 +225,7 @@ struct PublishView: View {
             draft.addFiles(urls)
         }
         .onAppear {
-            if !topics.contains(where: { $0.id == draft.topicId }) {
-                draft.topicId = model.lastPublishTopic?.id ?? topics.first?.id
-            }
+            draft.selectDefaultTopic(model.lastPublishTopic?.id, enabled: topics.map(\.id))
         }
     }
 

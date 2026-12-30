@@ -19,9 +19,9 @@ struct CommandLineHostTests {
             let sandbox = home.deletingLastPathComponent()
             let binary = try Self.testProgram()
             let host = CommandLineHost(model: model)
-            let name = SendPort.name(bundleIdentifier: CommandLineClient.bundleID, environment: ["NTFYBAR_CONFIG_DIR": home.path])
-            #expect(name == SendPort.name(bundleIdentifier: CommandLineClient.bundleID, environment: ["NTFYBAR_HOME": home.path]))
-            let port = try #require(SendPort(name: name, run: host.run))
+            let name = SendPort.name(environment: ["NTFYBAR_CONFIG_DIR": home.path])
+            #expect(name == SendPort.name(environment: ["NTFYBAR_HOME": home.path]))
+            let port = try #require(SendPort(name: name) { await host.run($0, input: $1, expires: $2) })
             defer { port.stop() }
             let linked = home.appendingPathComponent("ntfybar")
             try FileManager.default.createSymbolicLink(at: linked, withDestinationURL: binary)
@@ -56,6 +56,8 @@ struct CommandLineHostTests {
             let missingHome = try await Self.child(binary, ["status", "--json"], home: nil, temp: sandbox)
             #expect(missingHome.exit == 2 && missingHome.err.contains("NTFYBAR_HOME"))
             #endif
+            let unknown = try await Self.child(binary, ["not-a-command"], home: home, temp: sandbox)
+            #expect(unknown.exit == 2 && unknown.err.contains("ntfybar"))
             let invalidHome = try await Self.child(binary, ["status"], home: sandbox, temp: sandbox)
             #expect(invalidHome.exit == 2)
 
@@ -164,7 +166,7 @@ struct CommandLineHostTests {
     }
 
     @Test func systemSettingsReportTheActualValueAndReadHistoryInPlace() async throws {
-        let server = ServerConfig(url: "https://example.invalid")
+        let server = ServerConfig(url: "https://example.invalid", auth: .token("SERVER_REPLY_SIGN_IN"))
         var topic = TopicConfig(serverId: server.id, topic: "private-example-topic", label: "Notes")
         try await withSendingModel(session: Self.stubSession(), configure: {
             $0.servers = [server]
@@ -180,6 +182,10 @@ struct CommandLineHostTests {
             #expect(systemAnswer.exit == 1 && systemAnswer.out.contains("\"system.launchAtLogin\": false"))
             #expect(model.settingsEdits.commandSystemChanges == 1)
 
+            let test = try Self.command(["servers", "test", server.id.uuidString, "--json"])
+            let connection = await host.run(test, input: nil)
+            #expect(connection.exit == 1 && connection.out.contains("\"result\""))
+            #expect(!(connection.out + connection.err).contains("SERVER_REPLY_SIGN_IN"))
             let history = model.engine.history
             let time = Int64(Date().timeIntervalSince1970)
             for (index, origin) in [server.baseURL?.absoluteString, "https://old.example"].enumerated() {
@@ -193,6 +199,97 @@ struct CommandLineHostTests {
             #expect(messages.exit == 0 && messages.out.contains("\"more\": true") && messages.out.contains("\"hidden\": true"))
             #expect(!messages.out.contains("body"))
             #expect(history.unreadCount(topicId: topic.id) == 2)
+        }
+    }
+
+    @Test func statusDoesNotConsultSystemSettings() async throws {
+        try await withSendingModel(session: Self.stubSession()) { model, _ in
+            var reads = 0
+            let host = CommandLineHost(model: model, readSystem: {
+                reads += 1
+                return ["launchAtLogin": .bool(false)]
+            })
+            let status = try Self.command(["status"])
+            #expect(await host.run(status, input: nil).exit == 0)
+            let export = try Self.command(["settings", "export", "-"])
+            #expect(await host.run(export, input: nil).exit == 0)
+            #expect(reads == 0)
+            let settings = try Self.command(["settings", "get", "system.launchAtLogin"])
+            #expect(await host.run(settings, input: nil).exit == 0)
+            #expect(reads == 1)
+        }
+    }
+
+    @Test func sandboxHostOmitsSystemAndRefusesAStaleComposeTopic() async throws {
+        let server = ServerConfig(url: "https://example.invalid")
+        let topic = TopicConfig(serverId: server.id, topic: "private-example-topic", label: "Notes")
+        try await withSendingModel(session: Self.stubSession(), configure: {
+            $0.servers = [server]
+            $0.topics = [topic]
+        }) { model, directory in
+            let sandbox = CommandLineHost.live(model, environment: ["NTFYBAR_CONFIG_DIR": directory.path])
+            let system = try Self.command(["settings", "list", "--json"])
+            #expect(!(await sandbox.run(system, input: nil)).out.contains("system."))
+            let host = CommandLineHost(model: model, showPublish: { _ in Issue.record("A stale compose opened Publish") })
+            var disk = model.engine.config
+            disk.topics[0].topic = "different-example-topic"
+            try model.engine.store.saveConfig(disk)
+            let compose = try Self.command(["compose", "--topic", "Notes", "--text", "example", "--json"])
+            let answer = await host.run(compose, input: nil)
+            #expect(answer.exit == 1 && answer.err.contains("\"busy\""))
+            #expect(model.publishDraft.message.isEmpty && model.publishDraft.topicId == nil)
+        }
+    }
+
+    @Test func installLinePrefersAUsableDirectoryAndQuotesTheProgram() {
+        let executable = "/Applications/Example App.app/Contents/MacOS/NtfyBar"
+        #expect(CommandLineSettingsGroup.installLine(executable: executable, writableDirectory: { _ in true })
+                == "ln -sf \"\(executable)\" /opt/homebrew/bin/ntfybar")
+        #expect(CommandLineSettingsGroup.installLine(executable: executable, writableDirectory: { $0 == "/usr/local/bin" })
+                == "ln -sf \"\(executable)\" /usr/local/bin/ntfybar")
+        #expect(CommandLineSettingsGroup.installLine(executable: executable, writableDirectory: { _ in false })
+                == "sudo mkdir -p /usr/local/bin && sudo ln -sf \"\(executable)\" /usr/local/bin/ntfybar")
+    }
+
+    @Test func downloadDirectoryChecksTheResolvedPath() async throws {
+        try await withSendingModel(session: Self.stubSession()) { _, data in
+            let downloads = data.appendingPathComponent("Downloads")
+            let home = data.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: home) }
+            let library = home.appendingPathComponent("Library/Example")
+            let allowed = home.appendingPathComponent("Documents/Example")
+            let hidden = home.appendingPathComponent(".hidden/example")
+            for url in [allowed, library, downloads, hidden] {
+                try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            }
+            let link = home.appendingPathComponent("link")
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: downloads)
+            for url in [home, library, hidden, data, downloads, link] {
+                #expect(CommandLineHost.downloadDirectory(url.path, home: home.path, data: data.path) == nil)
+            }
+            #expect(CommandLineHost.downloadDirectory(allowed.path, home: home.path, data: data.path) == CommandLineClient.realPath(allowed.path))
+        }
+    }
+
+    @Test func publishKeepsTheComposedTopicAndTreatsTheLastSentFieldsAsEmpty() {
+        let draft = PublishDraft(title: "Default")
+        let target = UUID()
+        draft.prepareCommandTopic(target)
+        draft.message = "example"
+        draft.title = "Sent title"
+        draft.tags = "one"
+        draft.priority = 5
+        let stored = draft.stored
+        draft.selectDefaultTopic(UUID(), enabled: [])
+        #expect(draft.topicId == target)
+        draft.finish(draft.batch, result: (true, "Sent", 1))
+        #expect(draft.isEmpty(defaultTitle: "Default"))
+        draft.tags = "different"
+        #expect(!draft.isEmpty(defaultTitle: "Default"))
+        if let stored {
+            draft.restore(stored)
+            draft.selectDefaultTopic(UUID(), enabled: [])
+            #expect(draft.topicId == target)
         }
     }
 
@@ -253,6 +350,7 @@ private final class CommandLineTestHTTP: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let response = HTTPURLResponse(url: request.url!, statusCode: 403, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data("SERVER_REPLY_SIGN_IN".utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}

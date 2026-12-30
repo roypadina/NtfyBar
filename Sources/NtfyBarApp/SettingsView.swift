@@ -171,12 +171,14 @@ struct CommandLineSettingsGroup: View {
     let engine: Engine
     let edits: SettingsEdits
     @State private var installed = false
+    private var rendering: Bool { CommandLine.arguments.dropFirst().contains { $0.hasPrefix("--render-") } }
     private var executable: String {
-        Bundle.main.executablePath ?? "/Applications/NtfyBar.app/Contents/MacOS/NtfyBar"
+        let installed = "/Applications/NtfyBar.app/Contents/MacOS/NtfyBar"
+        return rendering ? installed : Bundle.main.executablePath ?? installed
     }
 
     private func findCommand() -> Bool {
-        guard let target = CommandLineClient.realPath(executable) else { return false }
+        guard !rendering, let target = CommandLineClient.realPath(executable) else { return false }
         return ["/usr/local/bin", "/opt/homebrew/bin", NSHomeDirectory() + "/.local/bin"].contains { directory in
             let path = directory + "/ntfybar"
             return (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) != nil
@@ -184,12 +186,24 @@ struct CommandLineSettingsGroup: View {
         }
     }
 
-    private var installLine: String {
+    static func installLine(executable: String, writableDirectory: (String) -> Bool) -> String {
         let quoted = executable.reduce(into: "") { result, character in
             if ["\\", "\"", "$", "`"].contains(character) { result.append("\\") }
             result.append(character)
         }
-        return "ln -s \"\(quoted)\" /usr/local/bin/ntfybar"
+        if let directory = ["/opt/homebrew/bin", "/usr/local/bin"].first(where: writableDirectory) {
+            return "ln -sf \"\(quoted)\" \(directory)/ntfybar"
+        }
+        return "sudo mkdir -p /usr/local/bin && sudo ln -sf \"\(quoted)\" /usr/local/bin/ntfybar"
+    }
+
+    private var installLine: String {
+        Self.installLine(executable: executable) { path in
+            var directory = ObjCBool(false)
+            let manager = FileManager.default
+            return !rendering && manager.fileExists(atPath: path, isDirectory: &directory)
+                && directory.boolValue && manager.isWritableFile(atPath: path)
+        }
     }
 
     var body: some View {
@@ -199,7 +213,7 @@ struct CommandLineSettingsGroup: View {
                      isOn: configBinding(engine, \.commands.allowProtected))
             PDBlock {
                 VStack(alignment: .leading, spacing: PDSpace.gap) {
-                    PDCaption(installed ? localized("ntfybar is linked to this app.") : localized("ntfybar is missing. Run this line in Terminal."))
+                    PDCaption(installed ? localized("ntfybar is linked to this app.") : localized("Terminal doesn't know ntfybar yet. Copy this line and run it there."))
                     if !installed {
                         HStack {
                             Text(verbatim: installLine).font(PDType.code).lineLimit(1).truncationMode(.middle).textSelection(.enabled)

@@ -27,7 +27,7 @@ final class SendPort {
     }
 
     enum Reply: Codable, Equatable, Sendable {
-        case accepted(Int), starting, pending, forgotten, finished(CLIAnswer)
+        case accepted(Int), starting, declined, pending, forgotten, finished(CLIAnswer)
     }
 
     private struct Version: Decodable { let v: Int }
@@ -35,21 +35,23 @@ final class SendPort {
     private struct Ticket {
         let id: UUID
         var reply: Reply = .pending
-        var finishedAt: Date?
+        var finishedAt: TimeInterval?
     }
 
-    private let now: () -> Date
+    private let uptime: () -> TimeInterval
     private let ready: () -> Bool
-    private let run: (Command, String?) async -> CLIAnswer
+    private let run: (Command, String?, Date) async -> CLIAnswer
     private var local: CFMessagePort?
     private var nextTicket = 0
     private var ids: [UUID: Int] = [:]
     private var tickets: [Int: Ticket] = [:]
     private var completed: [Int] = []
+    private var answers: [Int] = []
+    private var pendingCount = 0
 
-    init?(name: String, now: @escaping () -> Date = { Date() }, ready: @escaping () -> Bool = { true },
-          run: @escaping (Command, String?) async -> CLIAnswer) {
-        self.now = now
+    init?(name: String, uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }, ready: @escaping () -> Bool = { true },
+          run: @escaping (Command, String?, Date) async -> CLIAnswer) {
+        self.uptime = uptime
         self.ready = ready
         self.run = run
         var context = CFMessagePortContext()
@@ -85,11 +87,15 @@ final class SendPort {
     }
 
     private func prune() {
-        let threshold = now().addingTimeInterval(-600)
+        let threshold = uptime() - 600
         while let first = completed.first,
-              completed.count > 50 || (tickets[first]?.finishedAt ?? .distantPast) <= threshold {
+              (tickets[first]?.finishedAt ?? -.infinity) <= threshold {
             completed.removeFirst()
             if let ticket = tickets.removeValue(forKey: first) { ids[ticket.id] = nil }
+        }
+        answers.removeAll { tickets[$0] == nil }
+        if answers.count > 50 {
+            tickets[answers.removeFirst()]?.reply = .forgotten
         }
     }
 
@@ -112,24 +118,28 @@ final class SendPort {
             guard let request = try? decoder.decode(Request.self, from: bytes) else { return invalid }
             if let ticket = ids[request.id] { return .accepted(ticket) }
             let json = CLI.wantsJSON(request.args)
-            guard request.expires > Date() else { return .finished(Self.busy(json: json)) }
+            guard request.expires > Date() else { return .declined }
             guard ready() else { return .starting }
             switch CLI.parse(request.args) {
             case .answer(let answer): return .finished(answer)
             case .command(let command):
+                guard pendingCount < 100 else { return .declined }
                 guard command.files.allSatisfy({ $0.hasPrefix("/") && !$0.utf8.contains(0) }) else { return invalid }
+                pendingCount += 1
                 nextTicket += 1
                 let ticket = nextTicket
                 ids[request.id] = ticket
                 tickets[ticket] = Ticket(id: request.id)
                 Task {
-                    let answer = await run(command, request.input)
+                    let answer = await run(command, request.input, request.expires)
                     let reply = Reply.finished(answer)
                     let size = (try? JSONEncoder().encode(answer).count) ?? Int.max
                     tickets[ticket]?.reply = size <= Self.maxBytes ? reply :
                         .finished(Self.failure("failed", "The answer is too large. Use --limit", json: json))
-                    tickets[ticket]?.finishedAt = now()
+                    tickets[ticket]?.finishedAt = uptime()
+                    pendingCount -= 1
                     completed.append(ticket)
+                    answers.append(ticket)
                     prune()
                 }
                 return .accepted(ticket)
@@ -141,8 +151,8 @@ final class SendPort {
         }
     }
 
-    nonisolated static func name(bundleIdentifier: String, environment: [String: String]) -> String {
-        let base = bundleIdentifier + ".send"
+    nonisolated static func name(environment: [String: String]) -> String {
+        let base = CommandLineClient.bundleID + ".send"
         guard let directory = environment["NTFYBAR_HOME"] ?? environment["NTFYBAR_CONFIG_DIR"], !directory.isEmpty else { return base }
         let path = CommandLineClient.realPath(directory)
             ?? URL(fileURLWithPath: directory, isDirectory: true).resolvingSymlinksInPath().standardizedFileURL.path
@@ -165,7 +175,7 @@ final class SendPort {
     nonisolated static func timeout(for args: [String]) -> TimeInterval {
         guard case .command(let command) = CLI.parse(args) else { return 10 }
         switch (command.verb, command.subcommand) {
-        case ("send", _), ("--send", _), ("compose", _): return 600
+        case ("send", _), ("--send", _): return 600
         case ("servers", "test"): return 20
         default: return 10
         }
@@ -195,23 +205,37 @@ final class SendPort {
                 port = CFMessagePortCreateRemote(nil, name as CFString)
             }
         }
-        guard let port else { return busy(json: json) }
-        var submission = exchange(submit, data: bytes, on: port, timeout: deadline - clock.systemUptime)
-        while submission == .starting, clock.systemUptime < deadline {
+        var query: Data?
+        var mayHaveBeenAccepted = false
+        while clock.systemUptime < deadline {
+            let remaining = deadline - clock.systemUptime
+            if remaining < 0.02 {
+                Thread.sleep(forTimeInterval: max(0, remaining))
+                break
+            }
+            if port == nil || !CFMessagePortIsValid(port) { port = CFMessagePortCreateRemote(nil, name as CFString) }
+            if let port {
+                let attempt = attempt(query == nil ? submit : poll, data: query ?? bytes,
+                                      on: port, timeout: min(0.25, deadline - clock.systemUptime))
+                switch attempt.reply {
+                case .finished(let answer): return compatible(answer, json: json)
+                case .accepted(let ticket):
+                    mayHaveBeenAccepted = true
+                    query = try? JSONEncoder().encode(ticket)
+                    continue
+                case .forgotten: return missingAnswer(json: json)
+                case .declined where !mayHaveBeenAccepted: return busy(json: json)
+                case .none: mayHaveBeenAccepted = mayHaveBeenAccepted || attempt.mayHaveArrived
+                case .starting, .declined, .pending: break
+                }
+            }
             Thread.sleep(forTimeInterval: min(0.05, max(0, deadline - clock.systemUptime)))
-            submission = exchange(submit, data: bytes, on: port, timeout: deadline - clock.systemUptime)
         }
-        guard let reply = submission else { return busy(json: json) }
-        if case .finished(let answer) = reply { return compatible(answer, json: json) }
-        guard case .accepted(let ticket) = reply, let query = try? JSONEncoder().encode(ticket)
-        else { return busy(json: json) }
+        return mayHaveBeenAccepted ? missingAnswer(json: json) : busy(json: json)
+    }
 
-        while let reply = exchange(poll, data: query, on: port, timeout: deadline - clock.systemUptime) {
-            if case .finished(let answer) = reply { return compatible(answer, json: json) }
-            guard reply == .pending else { break }
-            Thread.sleep(forTimeInterval: min(0.05, max(0, deadline - clock.systemUptime)))
-        }
-        return failure("failed", "NtfyBar took this and did not answer. Look before you try again.", json: json)
+    private nonisolated static func missingAnswer(json: Bool) -> CLIAnswer {
+        failure("failed", "NtfyBar took this and did not answer. Look before you try again.", json: json)
     }
 
     private nonisolated static func compatible(_ answer: CLIAnswer, json: Bool) -> CLIAnswer {
@@ -219,16 +243,23 @@ final class SendPort {
     }
 
     nonisolated static func exchange(_ code: Int32, data: Data, on port: CFMessagePort, timeout: TimeInterval) -> Reply? {
-        guard timeout > 0 else { return nil }
+        attempt(code, data: data, on: port, timeout: timeout).reply
+    }
+
+    private nonisolated static func attempt(_ code: Int32, data: Data, on port: CFMessagePort,
+                                            timeout: TimeInterval) -> (reply: Reply?, mayHaveArrived: Bool) {
+        guard timeout > 0 else { return (nil, false) }
         var response: Unmanaged<CFData>?
-        let sendTimeout = min(0.25, timeout / 2)
+        let sendTimeout = timeout / 2
         let status = CFMessagePortSendRequest(port, code, data as CFData, sendTimeout, timeout - sendTimeout,
                                               CFRunLoopMode.defaultMode.rawValue, &response)
-        guard status == kCFMessagePortSuccess, let payload = response?.takeRetainedValue(),
-              CFDataGetLength(payload) <= maxBytes else { return nil }
+        let payload = response?.takeRetainedValue()
+        guard status == kCFMessagePortSuccess, let payload, CFDataGetLength(payload) <= maxBytes else {
+            return (nil, status != kCFMessagePortSendTimeout && status != kCFMessagePortIsInvalid)
+        }
         let decoder = JSONDecoder()
         let bytes = payload as Data
-        if let answer = try? decoder.decode(CLIAnswer.self, from: bytes) { return .finished(answer) }
-        return try? decoder.decode(Reply.self, from: bytes)
+        if let answer = try? decoder.decode(CLIAnswer.self, from: bytes) { return (.finished(answer), true) }
+        return (try? decoder.decode(Reply.self, from: bytes), true)
     }
 }

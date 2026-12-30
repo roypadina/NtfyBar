@@ -5,8 +5,12 @@ enum CLIOutput {
 
     static func clean(_ text: String, multiline: Bool = false) -> String {
         String(String.UnicodeScalarView(text.unicodeScalars.filter {
-            $0 == "\t" || ($0 == "\n" && multiline)
-                || ($0.properties.generalCategory != .control && $0.value != 0x2028 && $0.value != 0x2029)
+            switch $0.value {
+            case 9: return true
+            case 10: return multiline
+            case 0x061C, 0x200E, 0x200F, 0x2028...0x202E, 0x2066...0x2069, 0xE0000...0xE007F: return false
+            default: return $0.properties.generalCategory != .control
+            }
         }))
     }
 
@@ -147,27 +151,15 @@ enum CLIOutput {
 struct CLIRedactor {
     private var pairs: [(String, String)] = []
 
-    init(_ configs: [Config] = [], extra: [String] = []) {
+    init(_ configs: [Config] = []) {
         var replacements: [String: String] = [:]
-        func add(_ secret: String, short: String = "…") {
-            guard secret.count >= 4 else { return }
-            let key = CLI.asciiLower(secret)
-            // Credentials take precedence over a topic with the same spelling.
-            if replacements[key] != "…" { replacements[key] = short }
+        for topic in configs.flatMap(\.topics) where topic.topic.count >= 4 {
+            let key = CLI.asciiLower(topic.topic)
+            let short = CLIOutput.shortName(topic.topic)
+            replacements[key] = short
             let clean = CLIOutput.clean(key, multiline: true)
-            if clean.count >= 4, clean != key, replacements[clean] != "…" { replacements[clean] = short }
+            if clean.count >= 4 { replacements[clean] = short }
         }
-        for config in configs {
-            for topic in config.topics { add(topic.topic, short: CLIOutput.shortName(topic.topic)) }
-            for server in config.servers {
-                switch server.auth {
-                case .none: break
-                case let .basic(_, pass): add(pass)
-                case let .token(token): add(token)
-                }
-            }
-        }
-        for secret in extra { add(secret) }
         let secrets = replacements.keys.sorted {
             $0.utf8.count == $1.utf8.count ? $0 < $1 : $0.utf8.count > $1.utf8.count
         }
@@ -214,7 +206,7 @@ struct CLIRedactor {
     private static let structural: Set<String> = [
         "id", "providerId", "topicIds", "topic", "server", "key", "state", "kind", "type", "class",
         "source", "matchMode", "connection", "code", "result", "version", "plugin", "format", "hidden",
-        "at", "lastAt", "savedAt", "pausedUntil", "mutedUntil", "choices", "asked", "protected"
+        "signIn", "at", "lastAt", "savedAt", "pausedUntil", "mutedUntil", "choices", "asked", "protected"
     ]
 
     func value(_ node: JSONValue) -> JSONValue {

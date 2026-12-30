@@ -812,7 +812,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "上方是终端中的状态命令，下方是主题的两项命令权限。"
+            "value" : "上方的终端显示用于查看状态的命令，下方是此主题的两个命令权限开关。"
           }
         }
       }
@@ -1188,7 +1188,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允许命令静音提醒、缩短历史记录保留时间，以及更改你设置的自动化。"
+            "value" : "允许命令关闭提醒、减少保留的历史记录，以及更改你设置的自动化。"
           }
         }
       }
@@ -1930,7 +1930,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "更改主题名称或服务器时，命令权限会关闭。"
+            "value" : "更改主题名或服务器后，此主题的命令权限会关闭。"
           }
         }
       }
@@ -2270,7 +2270,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "复制此命令以在终端中运行"
+            "value" : "拷贝此命令，以便在终端中运行"
           }
         }
       }
@@ -3106,7 +3106,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在「设置 › 通用 › 命令行」中找到安装命令。用 ntfybar 查看状态、更改设置或准备消息。在「设置 › 主题 › 命令行」中允许命令读取或发送消息。"
+            "value" : "在“设置 › 通用 › 命令行”中找到安装命令。使用 ntfybar 查看状态、更改设置或起草消息。在“设置 › 主题 › 命令行”中，可允许命令读取此主题的消息或向此主题发送消息。"
           }
         }
       }
@@ -6832,7 +6832,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已保存。命令权限已关闭。"
+            "value" : "已保存。此主题的命令权限已关闭。"
           }
         }
       }
@@ -8001,6 +8001,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "模板"
+          }
+        }
+      }
+    },
+    "Terminal doesn't know ntfybar yet. Copy this line and run it there." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "终端还无法识别 ntfybar。请拷贝此命令，并在终端中运行。"
           }
         }
       }
@@ -10018,17 +10028,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ntfybar 已链接到此应用。"
-          }
-        }
-      }
-    },
-    "ntfybar is missing. Run this line in Terminal." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未找到 ntfybar。请在终端中运行此命令。"
+            "value" : "ntfybar 命令已指向此 App。"
           }
         }
       }

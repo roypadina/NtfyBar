@@ -24,10 +24,16 @@ public struct RuleEngine {
     }
 
     public func evaluate(_ m: Message, topic: TopicConfig, config: Config) -> RuleOutcome {
-        let ctx = ProviderContext(message: m, topic: topic, config: config)
+        evaluate(m, topic: topic, config: config, deadline: ContinuousClock().now.advanced(by: .milliseconds(100)))
+    }
+
+    func evaluate(_ m: Message, topic: TopicConfig, config: Config, deadline: ContinuousClock.Instant) -> RuleOutcome {
+        var ctx = ProviderContext(message: m, topic: topic, config: config)
+        ctx.regexDeadline = deadline
         var outcome = RuleOutcome()
-        for rule in rules where rule.applies(to: topic.id) {
-            guard matches(rule, ctx) else { continue }
+        for rule in rules {
+            guard ContinuousClock().now < deadline else { break }
+            guard rule.applies(to: topic.id), matches(rule, ctx, deadline: deadline) else { continue }
             if rule.skipTopicDefaults, rule.actions.isEmpty { outcome.skipTopicDefaults = true }
             for step in rule.actions {
                 do {
@@ -42,16 +48,21 @@ public struct RuleEngine {
         return outcome
     }
 
-    private func matches(_ rule: Rule, _ ctx: ProviderContext) -> Bool {
+    private func matches(_ rule: Rule, _ ctx: ProviderContext, deadline: ContinuousClock.Instant) -> Bool {
         guard !rule.conditions.isEmpty else { return false }
-        let check: (RuleStep) -> Bool = { step in
+        for step in rule.conditions {
+            guard ContinuousClock().now < deadline else { return false }
+            let matched: Bool
             do {
-                return try registry.evaluate(step.providerId, ctx, step.params)
+                matched = try registry.evaluate(step.providerId, ctx, step.params)
             } catch {
                 Log.dispatch.error("rule \"\(rule.name, privacy: .private)\" condition \(step.providerId, privacy: .public): \(String(describing: error), privacy: .private)")
-                return false
+                matched = false
             }
+            guard ContinuousClock().now < deadline else { return false }
+            if rule.matchMode == .all, !matched { return false }
+            if rule.matchMode == .any, matched { return true }
         }
-        return rule.matchMode == .all ? rule.conditions.allSatisfy(check) : rule.conditions.contains(where: check)
+        return rule.matchMode == .all
     }
 }

@@ -13,7 +13,7 @@ struct SendPortTests {
         var calls = 0
         let clock = PortClock()
         let expected = expected
-        let port = try #require(SendPort(name: name, now: { clock.now }) { command, input in
+        let port = try #require(SendPort(name: name, uptime: { clock.now }) { command, input, _ in
             #expect(command.verb == "status")
             #expect(input == nil)
             calls += 1
@@ -26,14 +26,14 @@ struct SendPortTests {
         async let second = offMain { SendPort.send(["status"], id: id, on: name) }
         #expect(try await [first, second] == [expected, expected])
         #expect(calls == 1)
-        clock.now = Date().addingTimeInterval(601)
+        clock.now += 601
         #expect(try await offMain { SendPort.send(["status"], id: id, on: name) } == expected)
         #expect(calls == 2)
     }
 
     @Test func boundsChecksVersionAndRejectsExpiredInput() async throws {
         var calls = 0
-        let port = try #require(SendPort(name: name) { _, _ in
+        let port = try #require(SendPort(name: name) { _, _, _ in
             calls += 1
             return CLIAnswer(out: String(repeating: "z", count: 4_000_000))
         })
@@ -43,8 +43,8 @@ struct SendPortTests {
             let remote = try #require(CFMessagePortCreateRemote(nil, name as CFString))
             let bad = SendPort.Request(v: 9, id: UUID(), args: ["status"], input: nil, expires: .distantFuture)
             let late = SendPort.Request(id: UUID(), args: ["status"], input: nil, expires: .distantPast)
+            #expect(SendPort.exchange(SendPort.submit, data: try JSONEncoder().encode(late), on: remote, timeout: 2) == .declined)
             let requests = [(try JSONEncoder().encode(bad), "Restart NtfyBar."),
-                            (try JSONEncoder().encode(late), "busy"),
                             (Data(repeating: 32, count: 4_000_001), "The input is too large")]
             for (bytes, message) in requests {
                 let reply = try #require(SendPort.exchange(SendPort.submit, data: bytes, on: remote, timeout: 2))
@@ -59,7 +59,7 @@ struct SendPortTests {
 
     @Test func keepsOnlyFiftyAnswersAndCompletesWithoutTheClient() async throws {
         var calls = 0
-        let port = try #require(SendPort(name: name) { _, _ in
+        let port = try #require(SendPort(name: name) { _, _, _ in
             calls += 1
             return CLIAnswer(out: "done")
         })
@@ -77,13 +77,15 @@ struct SendPortTests {
             for _ in 0..<50 { #expect(SendPort.send(["status"], on: name).exit == 0) }
             let absent = SendPort.exchange(SendPort.poll, data: try JSONEncoder().encode(ticket), on: remote, timeout: 2)
             #expect(absent == .forgotten)
+            let replay = SendPort.send(["status"], id: id, on: name)
+            #expect(replay.err.contains("NtfyBar took this and did not answer. Look before you try again."))
         }
         #expect(calls == 51)
     }
 
     @Test func acceptedClientTellsTheUserWhenTheHostDisappears() async throws {
         let (started, signal) = AsyncStream<Void>.makeStream()
-        let port = try #require(SendPort(name: name) { _, _ in
+        let port = try #require(SendPort(name: name) { _, _, _ in
             signal.yield()
             try? await Task.sleep(for: .milliseconds(350))
             return CLIAnswer()
@@ -108,7 +110,7 @@ struct SendPortTests {
         }
         let didRequest = try await offMain { requested.wait(timeout: .now() + 2) == .success }
         #expect(didRequest)
-        let port = try #require(SendPort(name: name) { command, _ in
+        let port = try #require(SendPort(name: name) { command, _, _ in
             #expect(command.mayStartApp)
             return CLIAnswer(out: "opened")
         })
@@ -116,22 +118,93 @@ struct SendPortTests {
         #expect(try await sent.out == "opened")
     }
 
-    @Test func aPortThatNeverAcceptsIsBusy() async throws {
+    @Test func aPortThatIsNotReadyNeverIssuesATicket() async throws {
         let name = name
-        let port = try #require(SendPort(name: name, ready: { false }) { _, _ in
+        let port = try #require(SendPort(name: name, ready: { false }) { _, _, _ in
             Issue.record("An unready app must not run a command")
             return CLIAnswer()
         })
         defer { port.stop() }
-        let answer = try await offMain { SendPort.send(["status", "--json"], on: name, timeout: 0.15) }
-        #expect(answer.exit == 1 && answer.err.contains("\"busy\""))
+        try await offMain {
+            let remote = try #require(CFMessagePortCreateRemote(nil, name as CFString))
+            let request = SendPort.Request(id: UUID(), args: ["status"], input: nil, expires: .distantFuture)
+            let reply = SendPort.exchange(SendPort.submit, data: try JSONEncoder().encode(request), on: remote, timeout: 2)
+            #expect(reply == .starting)
+        }
+    }
+
+    @Test func limitsPendingCommandsWithoutConsumingAnotherID() async throws {
+        let gate = PendingCommands()
+        let port = try #require(SendPort(name: name) { _, _, _ in
+            await gate.wait()
+            return CLIAnswer()
+        })
+        defer {
+            gate.release()
+            port.stop()
+        }
+        let name = name
+        try await offMain {
+            let remote = try #require(CFMessagePortCreateRemote(nil, name as CFString))
+            let encoder = JSONEncoder()
+            for _ in 0..<100 {
+                let request = SendPort.Request(id: UUID(), args: ["status"], input: nil, expires: .distantFuture)
+                let reply = SendPort.exchange(SendPort.submit, data: try encoder.encode(request), on: remote, timeout: 2)
+                if case .accepted = reply {} else { Issue.record("Expected a ticket") }
+            }
+            let refused = SendPort.send(["status", "--json"], on: name)
+            #expect(refused.err.contains("\"busy\""))
+        }
+        for _ in 0..<50 where gate.calls.count < 100 { await Task.yield() }
+        #expect(gate.calls.count == 100)
+    }
+
+    @Test func retriesLostSubmissionAndPollWithTheSameID() async throws {
+        let dropper = LostReplies(dropAll: false)
+        let port = try startDroppingPort(dropper, name: name)
+        defer { CFMessagePortInvalidate(port) }
+        let name = name
+        let answer = try await offMain { SendPort.send(["status"], on: name, timeout: 1) }
+        #expect(answer.out == "done")
+        #expect(dropper.ids.count >= 2 && Set(dropper.ids).count == 1)
+        #expect(dropper.polls >= 2)
+    }
+
+    @Test func submissionWithoutAReplyIsUncertain() async throws {
+        let dropper = LostReplies(dropAll: true)
+        let port = try startDroppingPort(dropper, name: name)
+        defer { CFMessagePortInvalidate(port) }
+        let name = name
+        let answer = try await offMain { SendPort.send(["status"], on: name, timeout: 0.5) }
+        #expect(answer.err.contains("NtfyBar took this and did not answer"))
+        #expect(dropper.ids.count >= 2 && Set(dropper.ids).count == 1)
+    }
+
+    private func startDroppingPort(_ dropper: LostReplies, name: String) throws -> CFMessagePort {
+        var context = CFMessagePortContext()
+        context.info = Unmanaged.passUnretained(dropper).toOpaque()
+        var unused = DarwinBoolean(false)
+        let port = try #require(CFMessagePortCreateLocal(nil, name as CFString, { _, code, data, pointer in
+            guard let pointer, let data else { return nil }
+            let bytes = data as Data
+            let address = UInt(bitPattern: pointer)
+            let reply = MainActor.assumeIsolated {
+                let pointer = UnsafeRawPointer(bitPattern: address)!
+                let dropper = Unmanaged<LostReplies>.fromOpaque(pointer).takeUnretainedValue()
+                return dropper.reply(code, data: bytes)
+            }
+            return reply.map { Unmanaged.passRetained($0 as CFData) }
+        }, &context, &unused))
+        let source = try #require(CFMessagePortCreateRunLoopSource(nil, port, 0))
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        return port
     }
 
     @Test func distinguishesAbsentBusyAndAcceptedSilence() async throws {
         let name = name
         #expect(try await offMain { SendPort.send(["status"], on: name).exit } == 3)
         #expect(try await offMain { SendPort.send(["status", "--json"], on: name, isRunning: { true }).err }.contains("\"busy\""))
-        let port = try #require(SendPort(name: name) { _, _ in
+        let port = try #require(SendPort(name: name) { _, _, _ in
             try? await Task.sleep(for: .milliseconds(350))
             return CLIAnswer()
         })
@@ -140,14 +213,47 @@ struct SendPortTests {
         #expect(answer.exit == 1)
         #expect(answer.err.contains("NtfyBar took this and did not answer. Look before you try again."))
         #expect(SendPort.timeout(for: ["send", "--topic", "Notes", "--text", "hello"]) == 600)
-        #expect(SendPort.timeout(for: ["compose", "--topic", "Notes", "file.txt"]) == 600)
+        #expect(SendPort.timeout(for: ["compose", "--topic", "Notes", "file.txt"]) == 10)
         #expect(SendPort.timeout(for: ["servers", "test", "A"]) == 20)
         #expect(SendPort.timeout(for: ["pause"]) == 10)
     }
 }
 
 @MainActor private final class PortClock {
-    var now = Date()
+    var now: TimeInterval = 1000
+}
+
+@MainActor private final class PendingCommands {
+    var calls: [CheckedContinuation<Void, Never>] = []
+    private var released = false
+
+    func wait() async {
+        if !released { await withCheckedContinuation { calls.append($0) } }
+    }
+
+    func release() {
+        released = true
+        calls.forEach { $0.resume() }
+        calls.removeAll()
+    }
+}
+
+@MainActor private final class LostReplies {
+    let dropAll: Bool
+    var ids: [UUID] = []
+    var polls = 0
+
+    init(dropAll: Bool) { self.dropAll = dropAll }
+
+    func reply(_ code: Int32, data: Data) -> Data? {
+        let encoder = JSONEncoder()
+        if code == SendPort.submit, let request = try? JSONDecoder().decode(SendPort.Request.self, from: data) {
+            ids.append(request.id)
+            return dropAll || ids.count == 1 ? nil : try? encoder.encode(SendPort.Reply.accepted(1))
+        }
+        polls += 1
+        return polls == 1 ? nil : try? encoder.encode(CLIAnswer(out: "done"))
+    }
 }
 
 func offMain<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {

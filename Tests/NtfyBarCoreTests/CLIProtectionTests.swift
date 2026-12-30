@@ -40,6 +40,7 @@ struct CLIProtectionTests {
         topic.runLatestCommand = Self.command
         var other = TopicConfig(serverId: config.servers[1].id, topic: "topic-other-secret", label: "Example")
         other.enabled = false
+        other.copyToClipboard = true
         other.commandsReadFor = config.commandIdentity(for: other)
         other.commandsSendFor = config.commandIdentity(for: other)
         config.topics = [topic, other]
@@ -83,6 +84,14 @@ struct CLIProtectionTests {
             (["settings","describe"], nil), (["settings","path"], nil),
             (["settings","set","commands.allowProtected",allow ? "off" : "on","bellOpens","menu"], nil),
             (["settings","set","system.usageData","on"], nil),
+            (["settings","set","publish.title",String(repeating: "x", count: 201)], nil),
+            (["settings","set","downloadDir","/Example/Library"], nil),
+            (["topics","set","Notes","label",String(repeating: "x", count: 201)], nil),
+            (["topics","set","Notes","sendClipboardHotkey","ctrl+opt+s"], nil),
+            (["topics","set","Notes","sendClipboardHotkey","null"], nil),
+            (["topics","add","--label","Example","--server",server.id.uuidString,"--name-stdin"], item.topic),
+            (["rules","add","-"], "{\"name\":\"" + String(repeating: "x", count: 201) + "\"}"),
+            (["send","--topic",item.id.uuidString,"--","/Example/config.json"], nil),
             (["settings","reset","--all","--yes"], nil), (["settings","export","-"], nil),
             (["settings","import","-","--yes","--json"], importAttack),
             (["topics","list"], nil), (["topics","show","Notes"], nil), (["topics","describe"], nil),
@@ -130,6 +139,7 @@ struct CLIProtectionTests {
                 let changed = try #require(state.config.topic(old.id))
                 #expect(changed.topic == old.topic && changed.serverId == old.serverId, "\(args)")
                 #expect(changed.command == old.command && changed.runLatestCommand == old.runLatestCommand, "\(args)")
+                #expect(changed.sendClipboardHotkey == old.sendClipboardHotkey, "\(args)")
                 #expect(changed.commandsReadFor == old.commandsReadFor && changed.commandsSendFor == old.commandsSendFor, "\(args)")
             }
             for rule in state.rules where rule.enabled && CLI.ruleClass(rule).kind == .user {
@@ -223,7 +233,7 @@ struct CLIProtectionTests {
         state.config.servers[1].auth = .basic(user: "ExampleUser", pass: "NÖTES")
         state.config.topics[0].topic = "connected"
         let redactor = state.redactor()
-        #expect(redactor.text("ExampleUser ABC NÖTeS NöTES CONNECTED") == "ExampleUser ABC … NöTES …")
+        #expect(redactor.text("ExampleUser ABC NÖTeS NöTES CONNECTED") == "ExampleUser ABC NÖTeS NöTES …")
         let result = redactor.value(.object([
             "state": .string("connected"), "newField": .string("connected"),
             "untrusted": .object(["state": .string("connected")]),
@@ -235,13 +245,19 @@ struct CLIProtectionTests {
         #expect(result["params"]?["type"] == .string("…"))
     }
 
+    @Test func outsideTextDropsDirectionalControlsAndTagsButKeepsJoiners() {
+        let input = "a\u{061C}\u{200E}\u{200F}\u{202A}\u{202E}\u{2066}\u{2069}\u{E0041}b\u{200C}\u{200D}c"
+        #expect(CLIOutput.clean(input) == "ab\u{200C}\u{200D}c")
+    }
+
     @Test func markersStayPrivateInReaderOutputAndRefusals() throws {
         var state = try fixture(allow: true)
         let context = try context()
         let topic = state.config.topics[0]
         let other = state.config.topics[1]
-        let markers = [topic.topic, other.topic, Self.token, Self.password]
-        let sample = (markers + [Self.username, Self.command, Self.url]).joined(separator: " ")
+        let topicMarkers = [topic.topic, other.topic]
+        let signIns = [Self.token, Self.password]
+        let sample = (topicMarkers + signIns + [Self.username, Self.command, Self.url]).joined(separator: " ")
         state.config.topics[0].label = sample
         let ruleID = state.rules[2].id
         state.rules[2].name = sample
@@ -259,7 +275,13 @@ struct CLIProtectionTests {
             for args in commands {
                 let result = run(args + (json ? ["--json"] : []), state: state, context: context)
                 guard case let .answer(answer) = result else { Issue.record("Unexpected work"); continue }
-                for marker in markers { #expect(!(answer.out + answer.err).contains(marker), "\(args)") }
+                for marker in topicMarkers { #expect(!(answer.out + answer.err).contains(marker), "\(args)") }
+                if [["topics", "list"], ["topics", "show", topic.id.uuidString], ["rules", "list"],
+                    ["rules", "show", ruleID.uuidString], ["plugins", "list"], ["messages", "count"]].contains(args) {
+                    for marker in signIns { #expect(answer.out.contains(marker), "\(args)") }
+                } else {
+                    for marker in signIns { #expect(!(answer.out + answer.err).contains(marker), "\(args)") }
+                }
                 if json, !answer.out.isEmpty { #expect(JSONValue.parse(answer.out) != nil, "\(args)") }
             }
         }
@@ -278,7 +300,8 @@ struct CLIProtectionTests {
             #expect(visible.out.contains(Self.body))
             #expect(!visible.out.contains("MESSAGE_ID_MARKER"))
             #expect(!visible.out.contains("\u{7}"))
-            for marker in markers { #expect(!visible.out.contains(marker)) }
+            for marker in topicMarkers { #expect(!visible.out.contains(marker)) }
+            for marker in signIns { #expect(visible.out.contains(marker)) }
             if json {
                 let values = try #require(JSONValue.parse(visible.out)?["messages"]?.array)
                 #expect(values.first?["untrusted"]?["title"] == .string(Self.body))

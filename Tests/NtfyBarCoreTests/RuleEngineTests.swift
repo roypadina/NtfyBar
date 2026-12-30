@@ -61,6 +61,18 @@ struct RuleEngineTests {
         #expect(run([rule], m).effects == [.copy("x")])
     }
 
+    @Test func expiredMessageBudgetSkipsTheRemainingConditionsAndRules() throws {
+        let topic = try #require(config.topic(topicId))
+        let message = makeMessage(topicId: topicId, title: "Example")
+        let engine = RuleEngine(rules: [Rule(name: "Regex", conditions: [
+            cond("builtin.titleRegex", ["pattern": .string("Example")])
+        ], actions: [copyTitle])])
+        #expect(engine.evaluate(message, topic: topic, config: config).effects == [.copy("Example")])
+        let deadline = ContinuousClock().now.advanced(by: .milliseconds(-1))
+        #expect(engine.evaluate(message, topic: topic, config: config, deadline: deadline).effects.isEmpty)
+        #expect(throws: SafeRegex.Failure.tooSlow) { _ = try SafeRegex.matches("Example", in: "Example", deadline: deadline) }
+    }
+
     @Test func builtinConditions() {
         let m = makeMessage(topicId: topicId, title: "Backup FAILED", body: #"{"host":"nas","code":3}"#, priority: 4,
                             tags: ["Warning", "backup"], click: "https://example.com/x")

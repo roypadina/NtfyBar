@@ -347,6 +347,7 @@ struct GuidePicture: View {
         }
         .padding(16)
         .frame(maxWidth: 420)
+        .tint(Theme.look.accent)
         .allowsHitTesting(false)
     }
 

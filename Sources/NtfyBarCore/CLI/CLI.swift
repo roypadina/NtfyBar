@@ -6,6 +6,10 @@ extension CLI {
             if command.needsApp && state.live == nil {
                 throw CLIProblem("not-running", "NtfyBar is not running. Open it and try again.", exit: 3)
             }
+            if command.verb == "topics", command.subcommand == "add", command.options["name-stdin"] != nil,
+               !state.config.commands.allowProtected {
+                throw CLIProblem("protected", "topic name is protected. The user can allow this in Settings › General › Let commands change protected settings.")
+            }
             if let input, input.utf8.count > 2_000_000 { throw CLIProblem("failed", "The input is too large") }
             if command.needsInput != nil && input == nil { throw CLIProblem("invalid", "Input is required.") }
             switch command.verb {
@@ -111,6 +115,7 @@ extension CLI {
                                    missing: String, kind: String) throws -> T {
         let token = asciiLower(token)
         guard !token.isEmpty else { throw CLIProblem("unknown", missing) }
+        if let full = UUID(uuidString: token), let match = values.first(where: { id($0) == full }) { return match }
         let matches = values.filter {
             (token.utf8.count >= 4 && asciiLower(id($0).uuidString).hasPrefix(token)) || asciiLower(name($0)) == token
         }
@@ -162,6 +167,9 @@ extension CLI {
                                              matching: DateComponents(hour: minutes / 60, minute: minutes % 60, second: 0),
                                              matchingPolicy: .nextTime,
                                              direction: previous ? .backward : .forward)
+        }
+        guard string.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|[+-][0-9]{2}:?[0-9]{2})/) != nil else {
+            return nil
         }
         let iso = ISO8601DateFormatter()
         if let date = iso.date(from: string) { return date }

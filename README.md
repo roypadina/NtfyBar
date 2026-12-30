@@ -174,10 +174,17 @@ Removing a rule or a server, or uninstalling a plugin, asks first.
 ### Command line
 
 Open **Settings › General › Command line** to see whether `ntfybar` is linked to this copy of the app. If it
-is missing, copy the line there and run it in Terminal. For the standard install location:
+is missing, copy the line there and run it in Terminal. NtfyBar uses the first writable directory in
+`/opt/homebrew/bin` and `/usr/local/bin`. For example, if you can write to the Homebrew directory:
 
 ```sh
-ln -s "/Applications/NtfyBar.app/Contents/MacOS/NtfyBar" /usr/local/bin/ntfybar
+ln -sf "/Applications/NtfyBar.app/Contents/MacOS/NtfyBar" /opt/homebrew/bin/ntfybar
+```
+
+If neither directory is writable, use:
+
+```sh
+sudo mkdir -p /usr/local/bin && sudo ln -sf "/Applications/NtfyBar.app/Contents/MacOS/NtfyBar" /usr/local/bin/ntfybar
 ```
 
 You can also call the program inside the app bundle directly. Run `ntfybar --help` for the full list.
@@ -408,9 +415,9 @@ Tipped on [Ko-fi](https://ko-fi.com/roypadina)? Add your Ko-fi name to the reque
 - a random ID made on your Mac (not tied to you, your Mac or your Apple ID), the day, the app version and build, the macOS major version (for example 27), Apple Silicon or Intel, and your language;
 - how long ago NtfyBar was installed, in ranges (0, 1, 2–7, 8–30, 31–90, 91+ days);
 - which of my other apps are installed on this Mac: only their names, checked against a fixed list of my apps (for example MeetAlert or PullPing);
-- which features are on: booleans, choices and count ranges (0, 1–2, 3–5, 6–10, 11+), how many topics (and how many are on), servers, rules and plugins you have; whether a server is self-hosted or needs a login; whether any topic runs a command, copies to the clipboard, downloads attachments, catches up on missed messages or has a shortcut (and how many shortcuts); whether quiet hours are on and their highest priority; whether notifications are paused; whether clicking the bell opens the panel or the menu; whether any topic is muted or left out of the panel; whether you chose your own download folder (never which one); whether groups are always expanded; open at login; whether macOS notifications are allowed; the popup style per priority; per-topic choices summed up as "any topic" (custom or important-message plans, popups, silent topics, sounds, popups that stay open, popup position and level, popup buttons hidden, plugin cards, attachment copy, command time limit and failure alert, a latest-message command, each shortcut kind, custom retention); default or changed quiet-hours times and publish settings; how many rules are on; how many plugins are off, plugin folders and whether you added a marketplace ([the full list](Sources/NtfyBarApp/FeedbackWiring.swift), `UsageSettings.snapshot`);
+- which features are on: booleans, choices and count ranges (0, 1–2, 3–5, 6–10, 11+), how many topics (and how many are on), servers, rules and plugins you have; whether a server is self-hosted or needs a login; whether any topic runs a command, copies to the clipboard, downloads attachments, catches up on missed messages or has a shortcut (and how many shortcuts); whether quiet hours are on and their highest priority; whether notifications are paused; whether clicking the bell opens the panel or the menu; whether any topic is muted or left out of the panel; whether you chose your own download folder (never which one); whether groups are always expanded; open at login; whether macOS notifications are allowed; the popup style per priority; per-topic choices summed up as "any topic" (custom or important-message plans, popups, silent topics, sounds, popups that stay open, popup position and level, popup buttons hidden, plugin cards, attachment copy, command time limit and failure alert, a latest-message command, each shortcut kind, custom retention); default or changed quiet-hours times and publish settings; whether protected command settings are allowed and whether any topic allows commands to read or send; how many rules are on; how many plugins are off, plugin folders and whether you added a marketplace ([the full list](Sources/NtfyBarApp/FeedbackWiring.swift), `UsageSettings.snapshot`);
 - how NtfyBar was installed (Homebrew, downloaded into Applications, or elsewhere; found from Homebrew's folder names and links, no file is read) and its update settings (automatic checks on, off or not asked yet, automatic install on/off, whether you skipped a version);
-- counts since the last report: launches, launches after a run that did not quit normally (a crash, force quit or power loss), Settings, the Guide and What's New opened by you, notifications and popups shown, popup and notification buttons used, messages you published, shortcuts pressed, and which button you chose on the feedback and Ko-fi cards.
+- counts since the last report: launches, launches after a run that did not quit normally (a crash, force quit or power loss), Settings, the Guide and What's New opened by you, notifications and popups shown, popup and notification buttons used, messages you published, commands answered, shortcuts pressed, and which button you chose on the feedback and Ko-fi cards.
 
 The complete list of fields is one function: `UsageData.report` in [UsageData.swift](Sources/NtfyBarApp/UsageData.swift). The report goes through a small relay I run on Cloudflare to [TelemetryDeck](https://telemetrydeck.com) (EU-hosted, built for privacy). Neither stores your IP address. The relay also keeps each report in its own database. The first report waits at least 24 hours after you install or update to a version that has the switch.
 

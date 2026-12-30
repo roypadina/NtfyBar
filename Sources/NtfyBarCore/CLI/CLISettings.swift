@@ -46,15 +46,28 @@ extension CLI {
             let path = state.directory?.path
             return answer(.object(["path": path.map(JSONValue.string) ?? .null]), command, state) { CLIOutput.inline($0["path"] ?? .null) }
         case "export":
-            let document: JSONValue = .object([
-                "format": .string("ntfybar-settings"), "version": .number(1),
-                "settings": settingValues(stored.filter { $0.write != nil }, root: state.config),
-                "topics": .array(state.config.topics.map { topic in
-                    .object(["id": .string(topic.id.uuidString),
-                             "settings": settingValues(CLICatalog.topics.filter { $0.key != "label" }, root: topic)])
-                })
-            ])
-            return answer(document, command, state, forceJSON: true)
+            let redactor = state.redactor()
+            var notes: [String] = []
+            func exportValues<Root>(_ keys: [CLIKey<Root>], root: Root, prefix: String = "") -> JSONValue {
+                var values: [String: JSONValue] = [:]
+                for key in keys {
+                    let value = key.read(root)
+                    if redactor.changesParam(value) { notes.append("Skipped \(prefix)\(key.key) because its value is private.") }
+                    else { values[key.key] = value }
+                }
+                return .object(values)
+            }
+            let general = exportValues(stored.filter { $0.write != nil }, root: state.config)
+            let topics = state.config.topics.map { topic in
+                JSONValue.object(["id": .string(topic.id.uuidString),
+                    "settings": exportValues(CLICatalog.topics.filter { $0.key != "label" }, root: topic,
+                                             prefix: "topics.\(topic.id.uuidString).")])
+            }
+            var fields: [String: JSONValue] = ["format": .string("ntfybar-settings"), "version": .number(1),
+                                               "settings": general, "topics": .array(topics)]
+            if !notes.isEmpty { fields["notes"] = CLIOutput.strings(notes) }
+            let document = JSONValue.object(fields)
+            return .answer(CLIOutput.done(document, json: true, redactor: .init()))
         case "import":
             return try importSettings(command, input: input, state: state, context: context)
         case "set", "reset":
@@ -130,7 +143,15 @@ extension CLI {
             guard let write = key.write else { throw CLIProblem("protected", "Change \(key.key) in Settings › General.") }
             let old = key.read(root)
             write(&root, try key.checked(value, state: state, context: context), context)
-            return Change(prefix + key.key, old, key.read(root))
+            let new = key.read(root)
+            if new != old, let text = new.rawString, text.count > 200 {
+                switch key.key {
+                case "label": throw CLIProblem("invalid", "Use at most 200 characters for the topic label.")
+                case "publish.title": throw CLIProblem("invalid", "Use at most 200 characters for the publish title.")
+                default: break
+                }
+            }
+            return Change(prefix + key.key, old, new)
         }
     }
 
@@ -141,8 +162,9 @@ extension CLI {
     private static func importSettings(_ command: Command, input: String?, state: CLIState, context: CLIContext) throws -> Outcome {
         let payload = try readJSON(input)
         let bad = CLIProblem("invalid", "Use an ntfybar-settings file with version 1.")
-        guard let fields = payload.object, Set(fields.keys).isSubset(of: ["format", "version", "settings", "topics"]),
+        guard let fields = payload.object, Set(fields.keys).isSubset(of: ["format", "version", "settings", "topics", "notes"]),
               fields["format"] == .string("ntfybar-settings"), fields["version"] == .number(1) else { throw bad }
+        if let notes = fields["notes"], notes.array?.allSatisfy({ $0.rawString != nil }) != true { throw bad }
         let settings: [String: JSONValue] = try fields["settings"].map { value in
             guard let object = value.object else { throw bad }
             return object

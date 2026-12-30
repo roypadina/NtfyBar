@@ -11,6 +11,7 @@ extension CLI {
             let json = try readJSON(input)
             let entries = json.array ?? [json]
             guard !entries.isEmpty else { throw CLIProblem("invalid", "Give at least one rule.") }
+            guard entries.count <= 200 else { throw CLIProblem("invalid", "Use at most 200 rules in one file.") }
             var updated = state.rules
             var notes: [String] = []
             var changes: [Change] = []
@@ -130,6 +131,9 @@ extension CLI {
             outside["name"] = .string(step.name)
             if !validID { outside["id"] = .string(step.id) }
             if pluginID == nil { outside["plugin"] = step.packageId.map(JSONValue.string) }
+            if step.params.contains(where: { !validPluginKey($0.key) }) {
+                outside["keys"] = .array(step.params.map { validPluginKey($0.key) ? .null : .string($0.key) })
+            }
             if step.params.contains(where: { $0.choices != nil }) {
                 outside["choices"] = .array(step.params.map { $0.choices.map(CLIOutput.strings) ?? .null })
             }
@@ -140,11 +144,15 @@ extension CLI {
             "class": .string(className), "available": .bool(entry.available),
             "plugin": pluginID.map(JSONValue.string) ?? .null,
             "params": .array(step.params.map { param in
-                .object(["key": .string(param.key), "type": .string(param.kind.rawValue),
+                .object(["key": !plugin || validPluginKey(param.key) ? .string(param.key) : .null, "type": .string(param.kind.rawValue),
                          "choices": plugin ? .null : param.choices.map(CLIOutput.strings) ?? .null,
                          "required": .bool(required.contains(param.key))])
             }), "untrusted": CLIOutput.untrusted(outside)
         ])
+    }
+
+    private static func validPluginKey(_ key: String) -> Bool {
+        key.wholeMatch(of: /[A-Za-z0-9_.-]{1,64}/) != nil
     }
 
     private static func builtinName(_ id: String) -> String? {
@@ -195,6 +203,9 @@ extension CLI {
               case let .bool(skip) = fields["skipTopicDefaults"] ?? .bool(false),
               let conditions = (fields["conditions"] ?? .array([])).array,
               let actions = (fields["actions"] ?? .array([])).array else { throw bad }
+        guard conditions.count + actions.count <= max(20, (old?.conditions.count ?? 0) + (old?.actions.count ?? 0)) else {
+            throw CLIProblem("invalid", "Use at most 20 steps per rule.")
+        }
         var inputIDs: Set<UUID> = [], finalIDs: Set<UUID> = []
         func readSteps(_ values: [JSONValue], oldSteps: [RuleStep]) throws -> [RuleStep] {
             try values.map { value in
@@ -206,6 +217,9 @@ extension CLI {
         let when = try readSteps(conditions, oldSteps: old?.conditions ?? [])
         let then = try readSteps(actions, oldSteps: old?.actions ?? [])
         let storedName = old.flatMap { redactor.text($0.name) == name ? $0.name : nil } ?? name
+        guard storedName == old?.name || storedName.count <= 200 else {
+            throw CLIProblem("invalid", "Use at most 200 characters for the rule name.")
+        }
         var rule = Rule(id: id, name: storedName, topicIds: topics, matchMode: mode, conditions: when,
                         actions: then, skipTopicDefaults: skip, enabled: enabled)
         if rule == old { return rule }
@@ -245,6 +259,11 @@ extension CLI {
                 throw CLIProblem("invalid", "Hidden parameters need the same step id and provider in the rule being replaced.")
             }
             params[key] = preserved
+        }
+        for (key, value) in params where value != original?.params[key] {
+            if let text = value.rawString, text.count > 2_000 {
+                throw CLIProblem("invalid", "Use at most 2,000 characters for a rule step's text parameter.")
+            }
         }
         let id = retained ?? context.newID()
         guard id != Rule.noTopic else { throw CLIProblem("failed", "Couldn't make a new step id.") }
@@ -332,10 +351,11 @@ extension CLI {
                 ]
                 if !valid { outside["id"] = .string(package.id) }
                 let version = manifest?.version
-                if package.state == .invalid, let version { outside["version"] = .string(version) }
+                let validVersion = package.state != .invalid && version?.wholeMatch(of: /[0-9A-Za-z.+-]{1,30}/) != nil
+                if !validVersion, let version { outside["version"] = .string(version) }
                 return .object([
                     "id": valid ? .string(package.id) : .null,
-                    "version": package.state == .invalid ? .null : version.map(JSONValue.string) ?? .null,
+                    "version": validVersion ? version.map(JSONValue.string) ?? .null : .null,
                     "state": .string(status), "source": .string(source),
                     "permissions": .object(["asked": CLIOutput.strings(asked), "allowed": CLIOutput.strings(allowed)]),
                     "untrusted": CLIOutput.untrusted(outside)

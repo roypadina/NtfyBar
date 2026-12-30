@@ -77,6 +77,7 @@ public struct ProviderContext: Sendable {
     public var message: Message
     public var topic: TopicConfig
     public var config: Config
+    var regexDeadline: ContinuousClock.Instant?
 
     public init(message: Message, topic: TopicConfig, config: Config) {
         self.message = message

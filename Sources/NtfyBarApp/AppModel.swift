@@ -338,20 +338,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         guard let id = Bundle.main.bundleIdentifier else { return }
         let environment = ProcessInfo.processInfo.environment
-        let name = SendPort.name(bundleIdentifier: id, environment: environment.filter { $0.key == "NTFYBAR_CONFIG_DIR" })
-        sendPort = SendPort(name: name, ready: { [weak self] in self?.commandHost != nil && self?.waitingToTerminate == false }) { [weak self] command, input in
+        let name = SendPort.name(environment: environment.filter { $0.key == "NTFYBAR_CONFIG_DIR" })
+        sendPort = SendPort(name: name, ready: { [weak self] in self?.commandHost != nil && self?.waitingToTerminate == false }) { [weak self] command, input, expires in
             guard let host = self?.commandHost else {
                 return SendPort.failure("busy", "NtfyBar is busy. Try again.", json: command.json)
             }
-            return await host.run(command, input: input)
+            return await host.run(command, input: input, expires: expires)
         }
         if sendPort == nil {
             Log.app.error("Couldn't register the command line port.")
             if SendPort.isRegistered(name) { exit(0) }
         }
-        if (environment["NTFYBAR_CONFIG_DIR"] ?? "").isEmpty,
-           NSRunningApplication.runningApplications(withBundleIdentifier: id)
-            .contains(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }) { exit(0) }
+        if environment["NTFYBAR_CONFIG_DIR"] == nil {
+            let deadline = ProcessInfo.processInfo.systemUptime + 1
+            while NSRunningApplication.runningApplications(withBundleIdentifier: id)
+                // The list may lag while the main thread waits here, so the process itself is asked too.
+                .contains(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier && kill($0.processIdentifier, 0) == 0 }) {
+                if ProcessInfo.processInfo.systemUptime >= deadline { exit(0) }
+                Thread.sleep(forTimeInterval: 0.02)
+            }
+        }
     }
 
     /// Opening the app again (Finder, Raycast) while its icon is hidden by the notch or a full menu bar.
