@@ -9,6 +9,22 @@ import XCTest
 final class FeedbackRenderTests: XCTestCase {
     private static let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
+    func testRenderWelcome() throws {
+        guard let path = ProcessInfo.processInfo.environment["RENDER_WELCOME"] else {
+            throw XCTSkip("set RENDER_WELCOME=<dir> to render")
+        }
+        _ = NSApplication.shared
+        let endpoint = UsageData.endpoint
+        defer { UsageData.endpoint = endpoint }
+        UsageData.endpoint = { "http://127.0.0.1:8787" }
+        let dir = URL(fileURLWithPath: path)
+        let stage = ProcessInfo.processInfo.environment["WELCOME_STAGE"] ?? "after"
+        for dark in [false, true] {
+            let view = WelcomeView(onOpenSettings: {}, onDone: {}).environment(\.controlActiveState, .key)
+            _ = try PopupRenderTests.png(view, name: "NtfyBar-\(stage)-\(dark ? "dark" : "light")", dark: dark, dir: dir, active: true)
+        }
+    }
+
     func testRenderFeedback() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["RENDER_FEEDBACK"] == "1", "dev-only")
         _ = NSApplication.shared  // the card reads NSApp.applicationIconImage

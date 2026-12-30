@@ -35,7 +35,10 @@ enum WelcomeWindow {
                 if window === w { window = nil }
             }
         }
-        if let window { AccessoryWindows.shared.show(window) }
+        if let window {
+            UsageData.holdUntilClosed(window)
+            AccessoryWindows.shared.show(window)
+        }
     }
 }
 
@@ -60,6 +63,7 @@ struct WelcomeView: View {
             row("questionmark.circle", localized("Icon missing?"),
                 localized("Open NtfyBar again from Applications to get Settings, or check System Settings > Menu Bar."))
             PDGroup { LaunchAtLoginToggle() }
+            UsageDataWelcomeToggle()
             SupportBox()
             HStack {
                 Button("Open Settings", action: onOpenSettings).pdButton(tip: localized("Add your first topic"))
@@ -69,7 +73,7 @@ struct WelcomeView: View {
         }
         .foregroundStyle(Theme.look.ink)
         .padding(24)
-        .frame(width: 440)
+        .frame(width: UsageData.endpoint().isEmpty ? 440 : 480)
         .windowLook()
     }
 
@@ -116,6 +120,30 @@ struct LaunchAtLoginToggle: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             status = SMAppService.mainApp.status  // the user may change it in System Settings
+        }
+    }
+}
+
+/// The switch with one short line, for the Welcome window. The same in every app.
+private struct UsageDataWelcomeToggle: View {
+    @State private var on = UsageData.enabled
+
+    private var binding: Binding<Bool> {
+        Binding(get: { on }, set: { value in
+            on = value
+            UsageData.enabled = value
+        })
+    }
+
+    var body: some View {
+        if !UsageData.endpoint().isEmpty {
+            PDGroup {
+                PDToggle(
+                    localized("Share anonymous usage data"),
+                    caption: localized("Once a day, with a random ID: app and macOS versions, settings, use counts and which of my other apps are installed. Change it later in Settings › General › Usage Data."),
+                    isOn: binding
+                )
+            }
         }
     }
 }

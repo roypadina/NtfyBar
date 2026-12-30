@@ -17,15 +17,24 @@ final class PopupRenderTests: XCTestCase {
         setenv("NTFYBAR_CONFIG_DIR", FileManager.default.temporaryDirectory.appendingPathComponent("ntfybar-render-\(UUID().uuidString)").path, 1)
     }
 
+    /// Match the active switch appearance without ordering the window onscreen.
+    private final class ActiveWindow: NSWindow {
+        override var isKeyWindow: Bool { true }
+        @objc(_hasActiveAppearance) var active: Bool { true }
+        @objc(hasKeyAppearance) var keyAppearance: Bool { true }
+    }
+
     @discardableResult
-    static func png<V: View>(_ view: V, size: CGSize? = nil, name: String, dark: Bool, dir: URL, settle: TimeInterval = 0.05) throws -> (NSBitmapImageRep, CGSize) {
+    static func png<V: View>(_ view: V, size: CGSize? = nil, name: String, dark: Bool, dir: URL, settle: TimeInterval = 0.05, active: Bool = false) throws -> (NSBitmapImageRep, CGSize) {
         if PDApp.icon == nil {  // the test runner has no app icon: show NtfyBar's
             PDApp.icon = NSImage(contentsOf: repo.appendingPathComponent("Assets/icons/AppIcon.icns"))
         }
         let host = NSHostingView(rootView: view)
         let size = size ?? host.fittingSize
         host.frame = CGRect(origin: .zero, size: size)
-        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        let window = active
+            ? ActiveWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+            : NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: true)
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.contentView = host  // never ordered front: nothing appears on screen
         host.layoutSubtreeIfNeeded()

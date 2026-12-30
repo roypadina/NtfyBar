@@ -426,7 +426,7 @@ Tipped on [Ko-fi](https://ko-fi.com/roypadina)? Add your Ko-fi name to the reque
 
 The complete list of fields is one function: `UsageData.report` in [UsageData.swift](Sources/NtfyBarApp/UsageData.swift). The report goes through a small relay I run on Cloudflare to [TelemetryDeck](https://telemetrydeck.com) (EU-hosted, built for privacy). Neither stores your IP address. The relay also keeps each report in its own database. The first report waits at least 24 hours after you install or update to a version that has the switch.
 
-**Turn it off:** Settings → General → Usage Data, or `defaults write com.padina.ntfybar usageDataEnabled -bool false`. Off deletes the random ID and any counts not yet sent, and nothing more is sent.
+**Turn it off:** In Welcome, in Settings → General → Usage Data, or `defaults write com.padina.ntfybar usageDataEnabled -bool false`. Off deletes the random ID and any counts not yet sent, and nothing more is sent.
 
 **Bug reports and feature requests** you send from the app go through the same relay, which forwards them as public GitHub issues. They hold what you type and, ticked by default (untick to leave them out), the app and Mac details shown under the checkbox: app and macOS version, Apple Silicon or Intel, whether macOS notifications are allowed, how many topics you have (and how many are on) and whether notifications are paused. Source builds (without the release relay) open GitHub in your browser instead and send nothing.
 

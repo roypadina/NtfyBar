@@ -5205,6 +5205,16 @@
         }
       }
     },
+    "Once a day, with a random ID: app and macOS versions, settings, use counts and which of my other apps are installed. Change it later in Settings › General › Usage Data." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每天发送一次，使用随机 ID：应用和 macOS 版本、设置、使用次数，以及我开发的其他哪些应用已安装。稍后可在设置 › 通用 › 使用数据中更改。"
+          }
+        }
+      }
+    },
     "Once a day: app version, macOS version, how the app was installed, its update settings, which features are on, counts such as notifications shown, launches and Settings opened, and which of my other apps are installed, with a random ID that isn't tied to you or your Mac. Never topics, servers, messages or rules. Turning this off deletes the ID." : {
       "localizations" : {
         "zh-Hans" : {

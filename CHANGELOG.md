@@ -7,6 +7,7 @@ uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Added a switch for anonymous usage data to the Welcome window.
 - **Send files from Finder.** Right-click files and choose **Send with NtfyBar** (under Services). Publish opens with them filled in; nothing goes out before you click Send. Settings › General › Sending says where to switch it on or off.
 - **Command line.** Check status, change settings and prepare messages from Terminal. Choose which topics commands can read or send to in Settings.
 - **Send files from Terminal.** `--send <files>` opens Publish. With `--topic <id or label>` the files go out at once only if you allowed commands to send to that topic.

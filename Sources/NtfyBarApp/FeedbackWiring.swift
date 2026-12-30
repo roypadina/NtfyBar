@@ -132,6 +132,8 @@ extension AppModel {
 
     func sendUsageIfDue() {
         guard UsageData.active else { return }  // off, test run or no relay: don't even build the snapshot
+        // `ntfybar send` starts the app without Welcome: a new install waits for the launch that shows the switch.
+        guard UserDefaults.standard.bool(forKey: "didShowWelcome") || !engine.config.topics.isEmpty else { return }
         let auth = notifier.authorization
         UsageData.sendIfDue(installDate: engine.supportPrompt.installDate,
                             settings: UsageSettings.snapshot(
