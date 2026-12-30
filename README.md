@@ -16,6 +16,10 @@
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-F16061?logo=ko-fi&logoColor=white)](https://ko-fi.com/roypadina)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 
+```bash
+brew install --cask roypadina/tap/ntfybar
+```
+
 <br>
 
 <img src="docs/demo.gif" alt="NtfyBar in action: a curl command sends an urgent message, a popup appears and stays until you copy or dismiss it, and a click on the bell opens a panel of recent messages, where one opens in place." width="720">
@@ -69,8 +73,9 @@ a copy to the clipboard, a shell command, or rules and plugins.
 brew install --cask roypadina/tap/ntfybar
 ```
 
-NtfyBar is signed with a self-signed identity (not notarized), so on first launch macOS may block it. Right-click
-NtfyBar in `/Applications` and choose **Open**, or run once:
+NtfyBar is signed with my own certificate, not notarized by Apple, so macOS may block the first launch. Open
+**System Settings → Privacy & Security**, scroll down and click **Open Anyway** (right-click → Open no longer works on
+macOS 15 and later), or run once:
 
 ```sh
 xattr -dr com.apple.quarantine "/Applications/NtfyBar.app"
