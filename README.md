@@ -48,7 +48,7 @@ a copy to the clipboard, a shell command, or rules and plugins.
 - **Private** — no account; your topics, messages and rules stay on your Mac. Besides your ntfy servers it sends one anonymous usage report a day (you can turn it off, see [Privacy](#privacy)) and a bug report or feature request when you send one. NtfyBar asks once (on its second launch) whether to check for updates automatically; with your yes it checks once a day by downloading the release feed from GitHub, which sends nothing about you.
 
 <p align="center">
-  <img src="docs/screenshots/panel.png" width="400" alt="The bell's panel: two unread messages, filters for unread and topic, and today's messages, each with Copy, Mark Read and more">
+  <img src="docs/screenshots/panel.png" width="400" alt="The bell's panel: three unread messages, filters for unread and topic, and today's messages, each with Copy, Mark Read and more">
 </p>
 
 <p align="center">
@@ -380,7 +380,7 @@ NtfyBar needs no Accessibility, Full Disk or other special access.
 
 ## Privacy
 
-- **Local only.** Settings live in `~/Library/Application Support/NtfyBar/` (folder readable only by you, files mode 600): `config.json` (topics, servers and their credentials), `rules.json`, `state.json`, `history.sqlite` and, after a quit with unsent or unsaved work, `drafts.json` (never a password or token you had not saved). A bug report you have not sent stays in the app's preferences until you send or clear it. A damaged history is kept beside the new one as `history.corrupt-….sqlite`. Messages and drafts are stored **unencrypted** there.
+- **Local only.** Settings live in `~/Library/Application Support/NtfyBar/` (folder readable only by you, files mode 600): `config.json` (topics, servers and their credentials), `rules.json`, `state.json`, `history.sqlite` and, after a quit with unsent or unsaved work, `drafts.json` (never a password or token you had not saved). A bug report you have not sent stays in the app's preferences until you send or clear it. A damaged history is kept beside the new one as `history.corrupt-….sqlite`. Messages and drafts are stored **unencrypted** there. **Show Log** in Settings writes what NtfyBar did since it started to `~/Library/Logs/NtfyBar/NtfyBar.log`, without topic names or message text, only when you click it.
 - **Topics are passwords.** On a public server anyone who knows a topic name can read and post to it. Use long random names (Settings has a **Random** button), and see the [ntfy docs](https://docs.ntfy.sh/publish/#message-caching) — ntfy.sh keeps messages for up to 12 hours.
 - **Network.** NtfyBar connects to the servers you configure, to plugin marketplaces when you press Refresh or Install, to GitHub for update checks only if you allowed them when asked (or press **Check for Updates…**), to the relay below for the daily usage report, and to the same relay when you send a bug report or feature request.
 - **Usage data (on by default).** See below.

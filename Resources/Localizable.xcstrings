@@ -759,18 +759,6 @@
         }
       }
     },
-    "A report you have not sent keeps its choices: once you untick Include app and Mac details, it stays unticked after a quit. The text and the choices are kept at every edit, so a crash loses nothing either." : {
-      "comment" : "Guide page, text",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未发送的报告会保留你的选择：取消勾选“附上 App 和 Mac 信息”后，退出再打开也不会重新勾选。每次编辑都会保存文字和选择，App 崩溃时也不会丢失。"
-          }
-        }
-      }
-    },
     "A short guide walks through topics, popups, shortcuts, rules and History. Open it any time from NtfyBar Guide in the bell's menu, in About or in Settings › General." : {
       "comment" : "Guide page, text",
       "extractionState" : "manual",
@@ -9241,6 +9229,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "实际发生了什么？你预期的结果是什么？如果能附上重现步骤，会很有帮助。"
+          }
+        }
+      }
+    },
+    "What you sent no longer comes back as a new message after a restart. A message in Publish keeps its topic: when that one is off or gone, NtfyBar asks you to pick one. A downloaded file with a very long name keeps its type." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新启动后，你发送的消息不会再作为新消息出现。“发布”中的消息会保留其主题：如果该主题已停用或移除，NtfyBar 会请你重新选择。下载的文件即使名称很长，也会保留其类型。"
           }
         }
       }

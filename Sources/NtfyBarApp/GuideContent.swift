@@ -27,7 +27,7 @@ enum GuideApp {
     }
 
     /// A release with Added/Changed entries that deliberately gets no What's New page: set to that version.
-    static let reviewedFor = "1.16.3"
+    static let reviewedFor = "1.18.0"
     /// A release whose fixes nobody can notice leaves the fixes page alone: set to that version.
     static let fixesReviewedFor = "1.16.1"
 
@@ -60,7 +60,7 @@ enum GuideApp {
                   title: "Rules and plugins do more",
                   text: "Settings › Rules holds exceptions: when a message matches, also or instead copy, open a link or run a command. Settings › Plugins › Available lists plugins from the marketplace after you click Refresh.",
                   picture: "Settings, Plugins, Available: one plugin to install and one bundled with NtfyBar.", art: .plugins),
-        GuidePage(tour: "history", introduced: "1.10.0", updated: "NEXT", changed: "Search also finds the topic's label and the file name.",
+        GuidePage(tour: "history", introduced: "1.10.0", updated: "1.18.0", changed: "Search also finds the topic's label and the file name.",
                   title: "Your messages are in History",
                   text: "The bell's panel shows the newest messages, and its History button opens the window with all of them. Pick a topic or search titles, messages, topics and file names, and double-click a message to see its popup again.",
                   picture: "The History window with three messages from the Home, Builds and Alerts topics.", art: .history)
@@ -93,21 +93,21 @@ enum GuideApp {
                   title: "NtfyBar in Simplified Chinese",
                   text: "The app, this guide and the bundled plugins are now also in Simplified Chinese. NtfyBar follows your Mac's language. To choose one only for NtfyBar, open System Settings › General › Language & Region › Applications.",
                   picture: "The language list for apps, with NtfyBar set to Simplified Chinese.", art: .language),
-        GuidePage(news: "send-files", introduced: "NEXT",
+        GuidePage(news: "send-files", introduced: "1.18.0",
                   title: "Send files from Finder",
                   text: "Right-click files in Finder and choose Send with NtfyBar, under Services. Publish opens with them filled in, and nothing goes out before you click Send. Settings › General › Sending says where to switch it on or off.",
                   picture: "Finder's menu for two files, with Send with NtfyBar chosen.", art: .sendFiles),
-        GuidePage(news: "saved-files", introduced: "NEXT",
+        GuidePage(news: "saved-files", introduced: "1.18.0",
                   title: "One notification for several files",
                   text: "Files that arrive together now show one notification, with Open folder. A downloaded picture appears in its popup. Settings › General › Received files chooses the folder, and the bell's menu opens it.",
                   picture: "A notification that says 3 files saved, above the setting for the download folder.", art: .savedFiles),
-        GuidePage(news: "command-line", introduced: "NEXT",
+        GuidePage(news: "command-line", introduced: "1.18.0",
                   title: "Use NtfyBar from Terminal",
                   text: "Find the setup line in Settings › General › Command line. Use ntfybar to check status, change settings or prepare a message. Allow commands to read or send messages in Settings › Topics › Command line.",
                   picture: "A terminal showing the status command above the topic's two command permissions.", art: .commandLine),
-        GuidePage(news: "fixes", introduced: "1.15.1", updated: "1.17.0", changed: "Lists the fixes in this update",
+        GuidePage(news: "fixes", introduced: "1.15.1", updated: "1.18.0", changed: "Lists the fixes in this update",
                   title: "Fixes in this update",
-                  text: "A report you have not sent keeps its choices: once you untick Include app and Mac details, it stays unticked after a quit. The text and the choices are kept at every edit, so a crash loses nothing either.",
+                  text: "What you sent no longer comes back as a new message after a restart. A message in Publish keeps its topic: when that one is off or gone, NtfyBar asks you to pick one. A downloaded file with a very long name keeps its type.",
                   picture: "The bell's menu.", art: .menuBar)
     ]
 }
