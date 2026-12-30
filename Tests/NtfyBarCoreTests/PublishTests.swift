@@ -453,7 +453,8 @@ final class SendTests {
         let t0 = Int64(Date().timeIntervalSince1970)
         let h = host
         let attachment: [String: Any] = ["name": "a.txt", "url": "https://\(h)/file/f1.txt", "type": "text/plain", "size": 1]
-        let echo = ntfyLine(id: "f1", time: t0, topic: topic, title: "Mac", message: "a.txt", extra: ["attachment": attachment])
+        let tag = PublishSettings().deviceTag  // the server gives back the tags we sent
+        let echo = ntfyLine(id: "f1", time: t0, topic: topic, title: "Mac", message: "a.txt", extra: ["attachment": attachment, "tags": [tag]])
         StubProtocol.register(host) { [topic] req, _ in
             if req.httpMethod == "PUT" {
                 return echoFirst ? [.delay(0.6), .status(200), .line(#"{"id":"f1"}"#), .end] : [.status(200), .line(#"{"id":"f1"}"#), .end]

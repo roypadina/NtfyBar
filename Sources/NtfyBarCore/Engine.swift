@@ -833,7 +833,8 @@ public final class Engine {
 
     private static func words(topicId: UUID, title: String?, message: String) -> String {
         // ntfy trims the message, so a clipboard text ending in "\n" must still match its echo.
-        let text = "\(topicId.uuidString)\u{1F}\(title ?? "")\u{1F}\(message.trimmingCharacters(in: .whitespacesAndNewlines))"
+        // It trims the title too.
+        let text = [topicId.uuidString, title ?? "", message].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.joined(separator: "\u{1F}")
         return Marketplace.sha256Hex(Data(text.utf8))
     }
 
@@ -854,9 +855,12 @@ public final class Engine {
         guard history.message(topicId: m.topicId, id: m.ntfy.id) == nil else { return nil }  // a replay after a reconnect
         let words = Self.words(topicId: m.topicId, title: m.title, message: m.body)
         return state.ownMessages.firstIndex { own in
-            guard own.words == words, m.tags.isEmpty || Set(own.tags).isSubset(of: m.tags) else { return false }
+            // Our sends carry the device tag: the same words without it come from someone else.
+            guard own.words == words, own.tags.isEmpty ? m.tags.isEmpty : Set(own.tags).isSubset(of: m.tags) else { return false }
             // Just sent, or by the server's clock from the time of the send. The same words an hour later are a new message.
-            return now().timeIntervalSince(own.at) < 120 || (-120...600).contains(m.date.timeIntervalSince(own.at))
+            // "Just sent" allows for a server clock that is off, not for an old message the server still keeps.
+            let late = m.date.timeIntervalSince(own.at)
+            return (now().timeIntervalSince(own.at) < 120 && abs(late) < 3600) || (-120...600).contains(late)
         }
     }
 

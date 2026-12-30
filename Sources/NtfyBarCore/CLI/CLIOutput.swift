@@ -173,6 +173,9 @@ struct CLIRedactor {
 
     func text(_ value: String) -> String {
         guard !pairs.isEmpty else { return value }
+        // Invisible characters inside a name would hide it here and be gone in the answer.
+        let seen = CLIOutput.clean(value, multiline: true)
+        if seen != value, case let safe = text(seen), safe != seen { return safe }
         var rest = CLI.asciiLower(value)[...]
         var original = value[...]
         var result = ""

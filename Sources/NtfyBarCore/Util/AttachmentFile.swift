@@ -52,12 +52,22 @@ public enum AttachmentFile {
                 .replacingOccurrences(of: "..", with: "_")
             n = n.trimmingCharacters(in: .whitespaces)
             while n.hasPrefix(".") { n.removeFirst() }
-            return String(n.prefix(120))
+            return shortened(n)
         }
         for candidate in [raw, fallbackURL?.lastPathComponent] {
             if let candidate, case let n = clean(candidate), !n.isEmpty { return n }
         }
         return "attachment"
+    }
+
+    /// The disk takes 255 bytes, and one letter can be many: 200 leave room for " (2)". A cut name keeps its type.
+    private static func shortened(_ name: String) -> String {
+        guard name.count > 120 || name.utf8.count > 200 else { return name }
+        let ext = (name as NSString).pathExtension
+        let end = ext.isEmpty || ext.utf8.count > 16 ? "" : "." + ext
+        var stem = name.dropLast(end.count).prefix(120 - end.count)
+        while stem.utf8.count + end.utf8.count > 200 { stem.removeLast() }
+        return stem + end
     }
 
     /// "photo.jpg" -> "photo (2).jpg" -> "photo (3).jpg" ... until `exists` says no.
@@ -156,7 +166,10 @@ public enum AttachmentFile {
         let fm = FileManager.default
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         return try placing.withLock {
-            let name = uniqueName(sanitizedName(a.name, fallbackURL: url)) { fm.fileExists(atPath: dir.appendingPathComponent($0).path) }
+            let name = uniqueName(sanitizedName(a.name, fallbackURL: url)) {
+                // A link to a file that is gone holds the name too.
+                (try? fm.attributesOfItem(atPath: dir.appendingPathComponent($0).path)) != nil
+            }
             let dest = dir.appendingPathComponent(name)
             guard dest.deletingLastPathComponent().standardizedFileURL == dir.standardizedFileURL else {
                 throw Failure(errorDescription: "refused to write outside the download folder")

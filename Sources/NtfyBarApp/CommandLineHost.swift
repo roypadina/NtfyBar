@@ -51,8 +51,7 @@ final class CommandLineHost {
               real != home, !real.split(separator: "/").contains(where: { $0.hasPrefix(".") }),
               (real.hasPrefix(home + "/") || real.hasPrefix("/Volumes/")),
               (try? URL(fileURLWithPath: real).resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { return nil }
-        let library = home + "/Library"
-        let excluded = [CommandLineClient.realPath(library) ?? library, CommandLineClient.realPath(data) ?? data]
+        let excluded = [home + "/Library", home + "/Applications", data].map { CommandLineClient.realPath($0) ?? $0 }
         guard !excluded.contains(where: { real == $0 || real.hasPrefix($0 + "/") }) else { return nil }
         return real
     }
