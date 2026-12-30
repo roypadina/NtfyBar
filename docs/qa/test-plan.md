@@ -479,7 +479,7 @@ What a command may change, read or send, and what its answers show.
 
 What this Mac sent is not announced again; what others sent always is.
 
-#### OW-01 | P0 | it | XFAIL-S | Another device's message without tags is announced although an own send with the same words is unconfirmed
+#### OW-01 | P0 | it | GUARD | Another device's message without tags is announced although an own send with the same words is unconfirmed
 - Status when built: XFAIL-S.
 - Given: a topic; a send of `lunch?` whose answer is lost (502), so its entry has no id.
 - When: the stream delivers `lunch?` with the same title, a different id and no tags (a phone or `curl`), a few seconds later.
@@ -488,7 +488,7 @@ What this Mac sent is not announced again; what others sent always is.
 - Today: marked sent and read, no notification, no rules or commands.
 - Discriminates: no tags — a tagged stranger (`other-mac`) is already announced and proves nothing.
 
-#### OW-02 | P2 | it | XFAIL-S | A message older than the send does not use up the sent message
+#### OW-02 | P2 | it | GUARD | A message older than the send does not use up the sent message
 - Status when built: XFAIL-S.
 - Given: process missed on; a send in flight.
 - When: the stream first delivers a not yet stored message with the same words and tags but a time one hour before the send, then the send's own echo.
@@ -497,7 +497,7 @@ What this Mac sent is not announced again; what others sent always is.
 - Today: the old one is taken as the echo and the real echo is announced.
 - Discriminates: the message time, one hour before the send.
 
-#### OW-03 | P1 | it | XFAIL-S | A sent message is known again when its title has spaces at an end
+#### OW-03 | P1 | it | GUARD | A sent message is known again when its title has spaces at an end
 - Status when built: XFAIL-S.
 - Given: a send with title `Demo ` whose answer is lost.
 - When: after a restart the server delivers it with the title `Demo`.
@@ -541,7 +541,7 @@ What this Mac sent is not announced again; what others sent always is.
 
 Received files, the download folder and files sent from Publish.
 
-#### FL-01 | P1 | it | XFAIL-S | A file with a long non-Latin name is saved
+#### FL-01 | P1 | it | GUARD | A file with a long non-Latin name is saved
 - Status when built: XFAIL-S.
 - Given: an attachment named with 100 Chinese characters and `.pdf` (over 255 bytes).
 - When: `AttachmentFile.download` runs into a sandbox folder with a stub server.
@@ -550,7 +550,7 @@ Received files, the download folder and files sent from Publish.
 - Today: the move fails with a name-too-long error; the user gets 'download failed'.
 - Discriminates: a 100-character Latin name passes today.
 
-#### FL-02 | P2 | unit | XFAIL-S | A name that is cut keeps its extension
+#### FL-02 | P2 | unit | GUARD | A name that is cut keeps its extension
 - Status when built: XFAIL-S.
 - Given: a 200-character name ending in `.pdf`.
 - When: `sanitizedName` runs.
@@ -559,7 +559,7 @@ Received files, the download folder and files sent from Publish.
 - Today: the extension is lost; the saved file has no type and no Open.
 - Discriminates: a name longer than the cut.
 
-#### FL-03 | P2 | it | XFAIL-S | A broken link with the file's name in the download folder does not stop the download
+#### FL-03 | P2 | it | GUARD | A broken link with the file's name in the download folder does not stop the download
 - Status when built: XFAIL-S.
 - Given: `a.txt` in the download folder is a symlink to a missing path.
 - When: an attachment `a.txt` is downloaded.

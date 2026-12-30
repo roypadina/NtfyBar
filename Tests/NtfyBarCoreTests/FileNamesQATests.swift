@@ -20,12 +20,10 @@ final class FileNamesQATests: QACase {
         XCTAssertGreaterThan(name.utf8.count, 255, "HARNESS: not too long")
         let result = await download(name, to: downloads)
         evidence("then-result.txt", "\(name.utf8.count) bytes -> \(result)")
-        knownBug("FL-01", "AttachmentFile.sanitizedName cuts characters, not bytes") {
-            guard case let .success(file) = result else { return XCTFail("not saved: \(result)") }
-            XCTAssertLessThanOrEqual(file.lastPathComponent.utf8.count, 255)
-            XCTAssertEqual(file.pathExtension, "pdf")
-            XCTAssertEqual(try? FileManager.default.contentsOfDirectory(atPath: downloads.path).count, 1)
-        }
+        guard case let .success(file) = result else { return XCTFail("not saved: \(result)") }
+        XCTAssertLessThanOrEqual(file.lastPathComponent.utf8.count, 255)
+        XCTAssertEqual(file.pathExtension, "pdf")
+        XCTAssertEqual(try? FileManager.default.contentsOfDirectory(atPath: downloads.path).count, 1)
     }
 
     func test_FL02_aCutNameKeepsItsExtension() {
@@ -33,9 +31,7 @@ final class FileNamesQATests: QACase {
         let cut = AttachmentFile.sanitizedName(name)
         evidence("then-name.txt", "\(name.count) characters -> \(cut.count): \(cut)")
         XCTAssertLessThanOrEqual(cut.count, 120)
-        knownBug("FL-02", "AttachmentFile.sanitizedName prefix(120)") {
-            XCTAssert(cut.hasSuffix(".pdf"), cut)
-        }
+        XCTAssert(cut.hasSuffix(".pdf"), cut)
     }
 
     func test_FL03_aBrokenLinkWithTheNameDoesNotStopTheDownload() async throws {
@@ -48,9 +44,7 @@ final class FileNamesQATests: QACase {
         evidence("then-result.txt", "\(result)")
         XCTAssertFalse(FileManager.default.fileExists(atPath: missing.path), "written through the link")
         XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), missing.path)
-        knownBug("FL-03", "AttachmentFile.download asks fileExists, which follows links") {
-            guard case let .success(file) = result else { return XCTFail("not saved: \(result)") }
-            XCTAssertEqual(file.lastPathComponent, "a (2).txt")
-        }
+        guard case let .success(file) = result else { return XCTFail("not saved: \(result)") }
+        XCTAssertEqual(file.lastPathComponent, "a (2).txt")
     }
 }

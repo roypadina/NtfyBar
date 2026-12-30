@@ -2,8 +2,6 @@ import Foundation
 import XCTest
 @testable import NtfyBarCore
 
-private let refEcho = "Engine.findOwnEcho / Engine.words"
-
 @MainActor
 final class OwnEchoQATests: QACase {
     /// Sends one text whose answer is lost (502): the entry stays without an id.
@@ -29,11 +27,9 @@ final class OwnEchoQATests: QACase {
         XCTAssert(stored, "HARNESS: not stored")
         evidence("when-stream.txt", phone)
         evidence("then-effects.txt", "notified \(log.notified), sent \(rig.sent(e)), unread \(e.history.unreadCount())")
-        knownBug("OW-01", refEcho) {
-            XCTAssertEqual(log.notified, ["phone"])
-            XCTAssertEqual(e.history.unreadCount(), 1)
-            XCTAssertEqual(rig.sent(e), [])
-        }
+        XCTAssertEqual(log.notified, ["phone"])
+        XCTAssertEqual(e.history.unreadCount(), 1)
+        XCTAssertEqual(rig.sent(e), [])
     }
 
     func test_OW02_anOlderMessageDoesNotUseUpTheSentOne() async throws {
@@ -54,10 +50,8 @@ final class OwnEchoQATests: QACase {
         XCTAssert(stored, "HARNESS: \(e.history.count()) stored")
         evidence("when-stream.txt", old + "\n" + echo)
         evidence("then-effects.txt", "notified \(log.notified), sent \(rig.sent(e))")
-        knownBug("OW-02", refEcho) {
-            XCTAssertEqual(log.notified, ["old"])
-            XCTAssertEqual(rig.sent(e), ["echo"])
-        }
+        XCTAssertEqual(log.notified, ["old"])
+        XCTAssertEqual(rig.sent(e), ["echo"])
     }
 
     /// Assumption: the server trims the title as it trims the message.
@@ -77,10 +71,8 @@ final class OwnEchoQATests: QACase {
         XCTAssert(stored, "HARNESS: not stored")
         evidence("when-stream.txt", "sent with title 'Demo ', delivered:\n" + echo)
         evidence("then-effects.txt", "notified \(log.notified), sent \(rig.sent(e))")
-        knownBug("OW-03", refEcho) {
-            XCTAssertEqual(rig.sent(e), ["echo"])
-            XCTAssertEqual(log.notified, [])
-        }
+        XCTAssertEqual(rig.sent(e), ["echo"])
+        XCTAssertEqual(log.notified, [])
     }
 
     func test_OW04_aMessageSentByCommandIsNotAnnouncedHere() async throws {
