@@ -395,7 +395,7 @@ The panel and the History window show one history.
 
 What a command may change, read or send, and what its answers show.
 
-#### CP-01 | P0 | it | DEFERRED | Messages kept from a topic's old name or server stay hidden after the permission is given again
+#### CP-01 | P0 | it | GUARD | Messages kept from a topic's old name or server stay hidden after the permission is given again
 - Status when built: GUARD.
 - Given: an app model on a sandbox store, server `https://qa.invalid`, a topic with the read permission; two messages in history, one from the present name and server, both marked with the text `qa-secret`.
 - When: the topic's name is changed, then `ntfybar messages list --json` runs; the permission is given again and it runs again; then the same with the server's address changed.
@@ -403,7 +403,7 @@ What a command may change, read or send, and what its answers show.
 - Evidence: `CLIWork.swift` `messageRow` (name and server of the stored message), `CLIState.swift` `commandIdentity`.
 - Discriminates: a stored message whose topic name or server differs from the present one — a check of the topic's switch alone would show it.
 
-#### CP-02 | P0 | unit | DEFERRED | A command cannot keep a user's command, widen when it runs and switch it on
+#### CP-02 | P0 | unit | GUARD | A command cannot keep a user's command, widen when it runs and switch it on
 - Status when built: GUARD.
 - Given: the protected switch on; an enabled rule with `builtin.runCommand` and a priority condition on one topic.
 - When: `rules replace` with `hidden: ["command"]`, every topic, a condition that always matches; then `rules on`.
@@ -414,11 +414,11 @@ What a command may change, read or send, and what its answers show.
 #### CP-03 | P0 | unit | GUARD | A new server and topic never reach a command rule without the protected switch
 - Given: the protected switch off; an every-topic rule with `builtin.runCommand` (once on, once off).
 - When: `servers add https://qa-other.invalid`, then `topics add --label X --server <that>`.
-- Then: the server is added; the topic add is refused (`protected`) both times; with no user-step rule it succeeds and the new topic has no copy, download, command or card.
+- Then: the server is added; the topic add is refused (`protected`) while the rule is on. While it is off the add works: only the user can switch such a rule on; with no user-step rule it succeeds and the new topic has no copy, download, command or card.
 - Evidence: `CLIProtection.swift` new-topic branch (`automates`).
 - Discriminates: a rule limited to another topic — it must not block the add.
 
-#### CP-04 | P1 | it | DEFERRED | A command cannot make a program or Library folder the download folder
+#### CP-04 | P1 | it | GUARD | A command cannot make a program or Library folder the download folder
 - Status when built: XFAIL-S.
 - Given: a made-up home inside the sandbox with `Library/LaunchAgents`, `Applications` and `Downloads`.
 - When: `CommandLineHost.downloadDirectory` is asked for `Applications`, `library/LaunchAgents` (other letter case), and a symlink to `Applications`.
@@ -426,7 +426,7 @@ What a command may change, read or send, and what its answers show.
 - Evidence: `CommandLineHost.swift` `downloadDirectory` excludes only `Library` and the data folder; the command line promises no system or program folder.
 - Today: `Applications` expected to be accepted.
 
-#### CP-05 | P1 | it | DEFERRED | The exported log holds no topic name, sign-in or message text
+#### CP-05 | P1 | it | GUARD | The exported log holds no topic name, sign-in or message text
 - Status when built: GUARD.
 - Given: marker strings as topic name, token and message text; a sandbox engine.
 - When: a refused sign-in, a failed publish, a failed download, a failing rule and a command run; then the log entries are collected and written to a sandbox folder.
@@ -435,7 +435,7 @@ What a command may change, read or send, and what its answers show.
 - Evidence: `LogExport.swift`; several `privacy: .public` error texts in `EffectPerformer.swift` and `Engine.swift`.
 - Discriminates: a positive entry per category — an empty log would pass otherwise.
 
-#### CP-06 | P1 | it | DEFERRED | A permission given for an address comes back when the address is changed back (PD-4)
+#### CP-06 | P1 | it | DECISION | A permission given for an address comes back when the address is changed back (PD-4)
 - Status when built: DECISION.
 - Given: a topic with read and send permission at address A.
 - When: the server address becomes B, then A again, with no topic save in between.
@@ -443,7 +443,7 @@ What a command may change, read or send, and what its answers show.
 - Evidence: `CLIState.swift` `commandIdentity` is a stored hash that is only compared; `TopicsTab.swift` `clearStaleCommandPermissions` runs only on a topic save. PD-4.
 - Discriminates: the middle state B — a permission that ignored the address would stay on there.
 
-#### CP-07 | P1 | unit | DEFERRED | A command may rewrite a switched-off rule with user or protected steps without the switch (PD-5)
+#### CP-07 | P1 | unit | DECISION | A command may rewrite a switched-off rule with user or protected steps without the switch (PD-5)
 - Status when built: DECISION.
 - Given: the protected switch off; a switched-off rule with `builtin.runCommand`.
 - When: `rules remove <rule> --yes`; then `rules replace <rule>` with only a name.
@@ -451,7 +451,7 @@ What a command may change, read or send, and what its answers show.
 - Evidence: `CLIProtection.swift` asks the switch for a removed rule, not for removed steps. PD-5.
 - Discriminates: the same rule through `remove` and through `replace`.
 
-#### CP-08 | P1 | it | DEFERRED | `send` with a text and a refused file sends the text and reports 1 of 2 (PD-6)
+#### CP-08 | P1 | it | DECISION | `send` with a text and a refused file sends the text and reports 1 of 2 (PD-6)
 - Status when built: DECISION.
 - Given: a topic with send permission; a stub server that accepts.
 - When: `send --topic X --text hello <a folder>`.
@@ -459,7 +459,7 @@ What a command may change, read or send, and what its answers show.
 - Evidence: `Engine.sendCommand` checks each item just before its send; `Engine.send` (Publish) checks all first. PD-6.
 - Discriminates: the bad item is second — a check of all items first would send nothing.
 
-#### CP-09 | P2 | unit | DEFERRED | An answer never shows a full topic name, also when a label holds it with invisible characters
+#### CP-09 | P2 | unit | GUARD | An answer never shows a full topic name, also when a label holds it with invisible characters
 - Status when built: XFAIL-S.
 - Given: a topic whose label is its own name with U+200B in the middle (typed in Settings; commands refuse such a label).
 - When: `topics list` without `--json`.
@@ -467,7 +467,7 @@ What a command may change, read or send, and what its answers show.
 - Evidence: `CLIOutput.done` redacts first; `CLIOutput.inline` removes the characters afterwards.
 - Today: the full name expected in the text answer.
 
-#### CP-10 | P2 | it | DEFERRED | A command send becomes the topic a fresh Publish draft starts with (PD-9)
+#### CP-10 | P2 | it | DECISION | A command send becomes the topic a fresh Publish draft starts with (PD-9)
 - Status when built: DECISION.
 - Given: two topics with send permission for the second; the last topic the user sent to is the first.
 - When: `send --topic <second> --text x`, then a new empty draft picks its default topic.

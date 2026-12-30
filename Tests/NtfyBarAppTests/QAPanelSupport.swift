@@ -18,7 +18,7 @@ final class QAApp {
     /// Old (no support card), and each added message is newer than the one before.
     private var time = Int64(Date().timeIntervalSince1970) - 100_000
 
-    init(sandbox: URL, topics labels: [String] = ["Builds", "Home"], configure: (inout Config) -> Void = { _ in }) throws {
+    init(sandbox: URL, topics labels: [String] = ["Builds", "Home"], session: URLSession = .shared, configure: (inout Config) -> Void = { _ in }) throws {
         store = ConfigStore(directory: sandbox.appendingPathComponent("app-\(UUID().uuidString)"))
         try store.ensureDirectory()
         var config = Config()
@@ -28,7 +28,7 @@ final class QAApp {
         topics = config.topics
         try store.saveConfig(config)
         defaults = UserDefaults(suiteName: suite)!
-        model = AppModel(engine: try Engine(store: store))
+        model = AppModel(engine: try Engine(store: store, session: session))
         model.notifier.sink = { [unowned self] in posted.append($0) }
         model.performer.pasteboard = pasteboard
     }

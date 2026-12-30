@@ -15,7 +15,7 @@ enum LogExport {
         return try write((try? entries()) ?? [], to: folder)
     }
 
-    private static func entries() throws -> [Entry] {
+    static func entries() throws -> [Entry] {
         let store = try OSLogStore(scope: .currentProcessIdentifier)
         return try store.getEntries().compactMap { entry in
             guard let log = entry as? OSLogEntryLog, log.subsystem == Log.subsystem else { return nil }
