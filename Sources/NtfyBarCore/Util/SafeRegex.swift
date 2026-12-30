@@ -10,14 +10,6 @@ private func uregex_open(_ pattern: UnsafePointer<UInt16>, _ length: Int32, _ fl
 private func uregex_setText(_ regex: OpaquePointer, _ text: UnsafePointer<UInt16>, _ length: Int32, _ status: UnsafeMutablePointer<Int32>)
 @_silgen_name("uregex_setTimeLimit")
 private func uregex_setTimeLimit(_ regex: OpaquePointer, _ limit: Int32, _ status: UnsafeMutablePointer<Int32>)
-private typealias RegexProgress = @convention(c) (UnsafeRawPointer?, Int32) -> Int8
-private typealias RegexFindProgress = @convention(c) (UnsafeRawPointer?, Int64) -> Int8
-@_silgen_name("uregex_setMatchCallback")
-private func uregex_setMatchCallback(_ regex: OpaquePointer, _ callback: RegexProgress,
-                                    _ context: UnsafeRawPointer, _ status: UnsafeMutablePointer<Int32>)
-@_silgen_name("uregex_setFindProgressCallback")
-private func uregex_setFindProgressCallback(_ regex: OpaquePointer, _ callback: RegexFindProgress,
-                                           _ context: UnsafeRawPointer, _ status: UnsafeMutablePointer<Int32>)
 @_silgen_name("uregex_find")
 private func uregex_find(_ regex: OpaquePointer, _ start: Int32, _ status: UnsafeMutablePointer<Int32>) -> Int8
 @_silgen_name("uregex_close")
@@ -32,11 +24,6 @@ public enum SafeRegex {
     static let timedOut: Int32 = 66322  // U_REGEX_TIME_OUT
 
     public static func matches(_ pattern: String, in text: String) throws -> Bool {
-        try matches(pattern, in: text, deadline: nil)
-    }
-
-    static func matches(_ pattern: String, in text: String, deadline: ContinuousClock.Instant?) throws -> Bool {
-        if let deadline, ContinuousClock().now >= deadline { throw Failure.tooSlow }
         var status: Int32 = 0
         let p = Array(pattern.utf16)
         guard !p.isEmpty, let re = p.withUnsafeBufferPointer({ uregex_open($0.baseAddress!, Int32(p.count), 0, nil, &status) }),
@@ -48,24 +35,7 @@ public enum SafeRegex {
         let length = text.isEmpty ? 0 : Int32(t.count)
         return try t.withUnsafeBufferPointer { buf in
             uregex_setText(re, buf.baseAddress!, length, &status)
-            let found: Int8
-            if var deadline {
-                let progress: RegexProgress = { context, _ in
-                    guard let context else { return 0 }
-                    return ContinuousClock().now < context.load(as: ContinuousClock.Instant.self) ? 1 : 0
-                }
-                found = withUnsafePointer(to: &deadline) { context in
-                    uregex_setMatchCallback(re, progress, context, &status)
-                    uregex_setFindProgressCallback(re, { context, _ in
-                        guard let context else { return 0 }
-                        return ContinuousClock().now < context.load(as: ContinuousClock.Instant.self) ? 1 : 0
-                    }, context, &status)
-                    return uregex_find(re, 0, &status)
-                }
-                if ContinuousClock().now >= deadline { throw Failure.tooSlow }
-            } else {
-                found = uregex_find(re, 0, &status)
-            }
+            let found = uregex_find(re, 0, &status)
             if status == timedOut { throw Failure.tooSlow }
             guard status <= 0 else { throw Failure.invalidPattern }
             return found != 0

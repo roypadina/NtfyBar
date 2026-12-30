@@ -61,16 +61,71 @@ struct RuleEngineTests {
         #expect(run([rule], m).effects == [.copy("x")])
     }
 
-    @Test func expiredMessageBudgetSkipsTheRemainingConditionsAndRules() throws {
+    @Test func slowRegexesSkipOnlyTheirOwnPatternAfterThreeTimeouts() throws {
         let topic = try #require(config.topic(topicId))
         let message = makeMessage(topicId: topicId, title: "Example")
-        let engine = RuleEngine(rules: [Rule(name: "Regex", conditions: [
-            cond("builtin.titleRegex", ["pattern": .string("Example")])
-        ], actions: [copyTitle])])
-        #expect(engine.evaluate(message, topic: topic, config: config).effects == [.copy("Example")])
-        let deadline = ContinuousClock().now.advanced(by: .milliseconds(-1))
-        #expect(engine.evaluate(message, topic: topic, config: config, deadline: deadline).effects.isEmpty)
-        #expect(throws: SafeRegex.Failure.tooSlow) { _ = try SafeRegex.matches("Example", in: "Example", deadline: deadline) }
+        let registry = ProviderRegistry(builtins: false)
+        let patterns = ["slow-one", "slow-two", "slow-three", "slow-four"]
+        var attempts: [String: Int] = [:]
+        BuiltinProviders.register(in: registry) { pattern, _ in
+            attempts[pattern, default: 0] += 1
+            if patterns.contains(pattern) {
+                if attempts[pattern] == 1 { Thread.sleep(forTimeInterval: 0.03) }
+                throw SafeRegex.Failure.tooSlow
+            }
+            return true
+        }
+        let hit = cond("builtin.titleRegex", ["pattern": .string("Example")])
+        let slow = patterns.map { cond("builtin.titleRegex", ["pattern": .string($0)]) }
+        let engine = RuleEngine(rules: [
+            Rule(name: "Free regexes", matchMode: .any, conditions: slow, actions: [RuleStep("builtin.notify")]),
+            Rule(name: "Skip the plan", conditions: [hit], actions: [RuleStep("builtin.ignore")]),
+            Rule(name: "Sound", conditions: [hit], actions: [RuleStep("builtin.playSound", ["name": .string("Glass")])])
+        ], registry: registry)
+        for _ in 0..<4 {
+            let result = engine.evaluate(message, topic: topic, config: config)
+            #expect(result.skipTopicDefaults)
+            #expect(result.effects == [.playSound("Glass")])
+        }
+        for pattern in patterns { #expect(attempts[pattern] == 3) }
+        #expect(attempts["Example"] == 8)
+        let shared = try registry.evaluate("builtin.messageRegex", ProviderContext(message: message, topic: topic, config: config),
+                                           ["pattern": .string(patterns[0])])
+        #expect(!shared)
+        #expect(attempts[patterns[0]] == 3)
+
+        let freshRegistry = ProviderRegistry(builtins: false)
+        BuiltinProviders.register(in: freshRegistry) { pattern, _ in
+            attempts[pattern, default: 0] += 1
+            throw SafeRegex.Failure.tooSlow
+        }
+        let fresh = RuleEngine(rules: [engine.rules[0]], registry: freshRegistry)
+        #expect(fresh.evaluate(message, topic: topic, config: config).effects.isEmpty)
+        #expect(attempts[patterns[0]] == 4)
+    }
+
+    @Test(arguments: [ProviderKind.condition, .action])
+    func slowPluginDoesNotAffectLaterRules(kind: ProviderKind) throws {
+        let topic = try #require(config.topic(topicId))
+        let registry = ProviderRegistry()
+        let provider = ProviderDescriptor(id: "com.example.slow", kind: kind, name: "Example", description: "", packageId: "com.example")
+        let hit = cond("builtin.titleContains", ["needle": .string("Example")])
+        let slow: Rule
+        if kind == .condition {
+            registry.register(provider, condition: { _, _ in Thread.sleep(forTimeInterval: 0.12); return true })
+            slow = Rule(name: "Plugin", conditions: [cond(provider.id)], actions: [copyTitle])
+        } else {
+            registry.register(provider, action: { _, _ in Thread.sleep(forTimeInterval: 0.12); return ActionOutput() })
+            slow = Rule(name: "Plugin", conditions: [hit], actions: [RuleStep(provider.id)])
+        }
+        let engine = RuleEngine(rules: [
+            slow,
+            Rule(name: "Skip the plan", conditions: [hit], actions: [RuleStep("builtin.ignore")]),
+            Rule(name: "Sound", conditions: [hit], actions: [RuleStep("builtin.playSound", ["name": .string("Glass")])])
+        ], registry: registry)
+        let result = engine.evaluate(makeMessage(topicId: topicId, title: "Example"), topic: topic, config: config)
+        #expect(result.skipTopicDefaults)
+        #expect(result.effects.contains(.playSound("Glass")))
     }
 
     @Test func builtinConditions() {

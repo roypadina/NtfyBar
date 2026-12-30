@@ -175,9 +175,9 @@ extension CLI {
             }
             return .work(.test(server))
         case "add", "login":
-            let auth = try credentials(command, input: input)
             var config = state.config
             if command.subcommand == "add" {
+                let auth = try credentials(command, input: input)
                 guard CLIOutput.clean(args[0]) == args[0], let address = ServerConfig.validatedURL(args[0]) else {
                     throw CLIProblem("invalid", "Enter an http(s) address without a username, query or fragment.")
                 }
@@ -197,6 +197,10 @@ extension CLI {
             guard let index = config.servers.firstIndex(where: { $0.id == old.id }), old.baseURL != nil else {
                 throw CLIProblem("invalid", "Check the address in Settings › Servers.")
             }
+            if !config.commands.allowProtected, old.auth != .none || state.unreadableSignIns.contains(old.id) {
+                throw CLIProblem("protected", "sign-in is protected. The user can allow this in Settings › General › Let commands change protected settings.")
+            }
+            let auth = try credentials(command, input: input)
             config.servers[index].auth = auth
             let changed = old.auth != auth || old.loginFor != config.servers[index].loginFor
             let notes = changed ? ["Sign-in saved."] : []

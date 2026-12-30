@@ -245,8 +245,24 @@ struct CLIProtectionTests {
         #expect(result["params"]?["type"] == .string("…"))
     }
 
+    @Test func ruleTextAtTheLimitCanBeSaved() throws {
+        let state = try fixture(allow: true)
+        let context = try context()
+        let rule = JSONValue.object(["name": .string("x"), "conditions": .array([2_000, 1_999].map { count in
+            .object(["providerId": .string("builtin.titleContains"),
+                     "params": .object(["needle": .string(String(repeating: "a", count: count))])])
+        })])
+        let outcome = run(["rules", "add", "-"], input: CLIOutput.json(rule, pretty: false), state: state, context: context)
+        guard case .saveRules(let rules, let answer) = outcome else {
+            Issue.record("Exactly 4,000 characters should be accepted")
+            return
+        }
+        #expect(answer.exit == 0)
+        #expect(rules.last?.conditions.count == 2)
+    }
+
     @Test func outsideTextDropsDirectionalControlsAndTagsButKeepsJoiners() {
-        let input = "a\u{061C}\u{200E}\u{200F}\u{202A}\u{202E}\u{2066}\u{2069}\u{E0041}b\u{200C}\u{200D}c"
+        let input = "a\u{061C}\u{200E}\u{200F}\u{202A}\u{202E}\u{2066}\u{2069}\u{E0041}b\u{200B}\u{200C}\u{200D}\u{2060}\u{FEFF}\u{E0100}\u{E01EF}c"
         #expect(CLIOutput.clean(input) == "ab\u{200C}\u{200D}c")
     }
 

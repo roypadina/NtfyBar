@@ -223,6 +223,10 @@ extension CLI {
         var rule = Rule(id: id, name: storedName, topicIds: topics, matchMode: mode, conditions: when,
                         actions: then, skipTopicDefaults: skip, enabled: enabled)
         if rule == old { return rule }
+        let text = ruleText(rule)
+        if text != old.map(ruleText), text.reduce(0, { $0 + $1.count }) > 4_000 {
+            throw CLIProblem("invalid", "Use at most 4,000 characters for the rule name and text parameters.")
+        }
         let classification = ruleClass(rule)
         let userRule = classification.kind == .user || old.map { ruleClass($0).kind == .user } == true
         let guardedAdd = old == nil && classification.kind == .protected && !state.config.commands.allowProtected
@@ -238,6 +242,12 @@ extension CLI {
         if when.isEmpty { notes.append("It has no condition, so it never runs.") }
         if topics.isEmpty { notes.append("This rule applies to every topic.") }
         return rule
+    }
+
+    private static func ruleText(_ rule: Rule) -> [String] {
+        [rule.name] + (rule.conditions + rule.actions).flatMap { step in
+            step.params.keys.sorted().compactMap { step.params[$0]?.rawString }
+        }
     }
 
     private static func readStep(_ json: JSONValue, old: [RuleStep], replace: Bool, context: CLIContext,

@@ -7,10 +7,12 @@ import NtfyBarCore
 final class SendPort {
     nonisolated static let submit: Int32 = 3
     nonisolated static let poll: Int32 = 4
+    nonisolated static let identify: Int32 = 5
     private nonisolated static let maxBytes = 4_000_000
 
     struct Request: Codable, Sendable {
         var v = 1
+        var instance: UUID
         let id: UUID
         let args: [String]
         let input: String?
@@ -19,6 +21,7 @@ final class SendPort {
         func encode(to encoder: Encoder) throws {
             var values = encoder.container(keyedBy: CodingKeys.self)
             try values.encode(v, forKey: .v)
+            try values.encode(instance, forKey: .instance)
             try values.encode(id, forKey: .id)
             try values.encode(args, forKey: .args)
             try values.encode(input, forKey: .input)
@@ -26,8 +29,13 @@ final class SendPort {
         }
     }
 
+    struct TicketID: Codable, Equatable, Sendable {
+        let instance: UUID
+        let number: Int
+    }
+
     enum Reply: Codable, Equatable, Sendable {
-        case accepted(Int), starting, declined, pending, forgotten, finished(CLIAnswer)
+        case instance(UUID), accepted(TicketID), starting, declined, pending, forgotten, wrongInstance, finished(CLIAnswer)
     }
 
     private struct Version: Decodable { let v: Int }
@@ -38,6 +46,7 @@ final class SendPort {
         var finishedAt: TimeInterval?
     }
 
+    let instance = UUID()
     private let uptime: () -> TimeInterval
     private let ready: () -> Bool
     private let run: (Command, String?, Date) async -> CLIAnswer
@@ -100,6 +109,7 @@ final class SendPort {
     }
 
     private func receive(_ code: Int32, data: CFData?) -> Reply {
+        if code == Self.identify { return .instance(instance) }
         let invalid = Reply.finished(Self.failure("failed", "Invalid command request.", json: false))
         guard let data else { return invalid }
         guard CFDataGetLength(data) <= Self.maxBytes else {
@@ -116,7 +126,8 @@ final class SendPort {
                 return .finished(Self.failure("failed", "Restart NtfyBar.", json: json))
             }
             guard let request = try? decoder.decode(Request.self, from: bytes) else { return invalid }
-            if let ticket = ids[request.id] { return .accepted(ticket) }
+            guard request.instance == instance else { return .wrongInstance }
+            if let ticket = ids[request.id] { return .accepted(.init(instance: instance, number: ticket)) }
             let json = CLI.wantsJSON(request.args)
             guard request.expires > Date() else { return .declined }
             guard ready() else { return .starting }
@@ -142,11 +153,12 @@ final class SendPort {
                     answers.append(ticket)
                     prune()
                 }
-                return .accepted(ticket)
+                return .accepted(.init(instance: instance, number: ticket))
             }
         case Self.poll:
-            guard let ticket = try? decoder.decode(Int.self, from: bytes) else { return invalid }
-            return tickets[ticket]?.reply ?? .forgotten
+            guard let ticket = try? decoder.decode(TicketID.self, from: bytes) else { return invalid }
+            guard ticket.instance == instance else { return .wrongInstance }
+            return tickets[ticket.number]?.reply ?? .forgotten
         default: return invalid
         }
     }
@@ -188,8 +200,9 @@ final class SendPort {
         let json = CLI.wantsJSON(args)
         let clock = ProcessInfo.processInfo
         let deadline = clock.systemUptime + timeout
-        let request = Request(id: id, args: args, input: input, expires: Date().addingTimeInterval(timeout))
-        guard let bytes = try? JSONEncoder().encode(request), bytes.count <= maxBytes else {
+        let encoder = JSONEncoder()
+        var request = Request(instance: UUID(), id: id, args: args, input: input, expires: Date().addingTimeInterval(timeout))
+        guard var bytes = try? encoder.encode(request), bytes.count <= maxBytes else {
             return failure("failed", "The input is too large", json: json)
         }
         var port = CFMessagePortCreateRemote(nil, name as CFString)
@@ -206,30 +219,64 @@ final class SendPort {
             }
         }
         var query: Data?
+        var boundInstance: UUID?
         var mayHaveBeenAccepted = false
+        func pauseBeforeRetry() {
+            Thread.sleep(forTimeInterval: min(0.05, max(0, deadline - clock.systemUptime)))
+        }
         while clock.systemUptime < deadline {
             let remaining = deadline - clock.systemUptime
             if remaining < 0.02 {
                 Thread.sleep(forTimeInterval: max(0, remaining))
                 break
             }
-            if port == nil || !CFMessagePortIsValid(port) { port = CFMessagePortCreateRemote(nil, name as CFString) }
-            if let port {
-                let attempt = attempt(query == nil ? submit : poll, data: query ?? bytes,
-                                      on: port, timeout: min(0.25, deadline - clock.systemUptime))
-                switch attempt.reply {
-                case .finished(let answer): return compatible(answer, json: json)
-                case .accepted(let ticket):
-                    mayHaveBeenAccepted = true
-                    query = try? JSONEncoder().encode(ticket)
-                    continue
-                case .forgotten: return missingAnswer(json: json)
-                case .declined where !mayHaveBeenAccepted: return busy(json: json)
-                case .none: mayHaveBeenAccepted = mayHaveBeenAccepted || attempt.mayHaveArrived
-                case .starting, .declined, .pending: break
+            if port == nil || !CFMessagePortIsValid(port) {
+                if mayHaveBeenAccepted { return missingAnswer(json: json) }
+                port = CFMessagePortCreateRemote(nil, name as CFString)
+                boundInstance = nil
+            }
+            guard let port else { pauseBeforeRetry(); continue }
+
+            // Recheck before resubmitting a command whose acceptance reply might have been lost.
+            // The request also carries the instance so a restart between these two exchanges can't run it.
+            if query == nil, boundInstance == nil || mayHaveBeenAccepted {
+                let reply = exchange(identify, data: Data(), on: port, timeout: min(0.25, remaining))
+                guard let reply else { pauseBeforeRetry(); continue }
+                guard case .instance(let current) = reply else {
+                    if mayHaveBeenAccepted { return missingAnswer(json: json) }
+                    return failure("failed", "Restart NtfyBar.", json: json)
+                }
+                if current != boundInstance {
+                    if mayHaveBeenAccepted { return missingAnswer(json: json) }
+                    boundInstance = current
+                    request.instance = current
+                    guard let updated = try? encoder.encode(request) else {
+                        return failure("failed", "Invalid command request.", json: json)
+                    }
+                    bytes = updated
                 }
             }
-            Thread.sleep(forTimeInterval: min(0.05, max(0, deadline - clock.systemUptime)))
+
+            let result = attempt(query == nil ? submit : poll, data: query ?? bytes,
+                                 on: port, timeout: min(0.25, deadline - clock.systemUptime))
+            switch result.reply {
+            case .finished(let answer): return compatible(answer, json: json)
+            case .accepted(let ticket):
+                mayHaveBeenAccepted = true
+                guard ticket.instance == boundInstance, let encoded = try? encoder.encode(ticket) else {
+                    return missingAnswer(json: json)
+                }
+                query = encoded
+                continue
+            case .wrongInstance:
+                if mayHaveBeenAccepted { return missingAnswer(json: json) }
+                boundInstance = nil
+            case .forgotten: return missingAnswer(json: json)
+            case .declined where !mayHaveBeenAccepted: return busy(json: json)
+            case .none: mayHaveBeenAccepted = mayHaveBeenAccepted || result.mayHaveArrived
+            case .instance, .starting, .declined, .pending: break
+            }
+            pauseBeforeRetry()
         }
         return mayHaveBeenAccepted ? missingAnswer(json: json) : busy(json: json)
     }

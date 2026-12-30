@@ -272,6 +272,7 @@ public enum CLI {
               Settings › Topics: edit Run command on latest message or the Popup card, or try a test message.
               History: clear history.
             Use topics mute and unmute to change the mute timer. The topic id is fixed.
+            A short topic name that can be guessed is not a secret. Random names are safe.
             Labels are limited to 200 characters. Turning on a topic that copies, downloads or runs automation is protected.
             Set Send clipboard shortcuts in Settings. Commands may clear them with the protected switch.
             """
@@ -301,6 +302,7 @@ public enum CLI {
               Settings › Rules: preview a rule or switch on a rule with a user step.
               Edit Name, Topics, Match, Conditions, Actions and Topic plan there. The rule id is fixed.
             Limits are 200 rules per file, 20 steps per rule, 200 characters per name and 2,000 per text parameter.
+            The rule name and text parameters together may use at most 4,000 characters.
             Use rules on and off to change whether a rule is enabled.
             """
         case "plugins":

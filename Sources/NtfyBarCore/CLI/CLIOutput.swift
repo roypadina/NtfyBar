@@ -8,7 +8,8 @@ enum CLIOutput {
             switch $0.value {
             case 9: return true
             case 10: return multiline
-            case 0x061C, 0x200E, 0x200F, 0x2028...0x202E, 0x2066...0x2069, 0xE0000...0xE007F: return false
+            case 0x061C, 0x200B, 0x200E, 0x200F, 0x2028...0x202E, 0x2060, 0x2066...0x2069, 0xFEFF,
+                 0xE0000...0xE007F, 0xE0100...0xE01EF: return false
             default: return $0.properties.generalCategory != .control
             }
         }))

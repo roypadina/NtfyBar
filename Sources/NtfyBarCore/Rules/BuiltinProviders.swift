@@ -4,7 +4,22 @@ import Foundation
 /// commands, open URLs or play sounds; plugin JavaScript goes through the permission bridge.
 @MainActor
 enum BuiltinProviders {
-    static func register(in r: ProviderRegistry) {
+    static func register(in r: ProviderRegistry, regexMatch: @escaping (String, String) throws -> Bool = SafeRegex.matches) {
+        // The engine keeps its registry across reloads. Both regex conditions share counts by exact pattern text.
+        var timeouts: [Data: Int] = [:]
+        func matches(_ text: String, _ pattern: String) throws -> Bool {
+            let key = Data(pattern.utf8)
+            let count = timeouts[key, default: 0]
+            guard count < 3 else { return false }
+            do {
+                return try regexMatch(pattern, text)
+            } catch SafeRegex.Failure.tooSlow {
+                timeouts[key] = count + 1
+                throw ProviderError.failed("regex took too long on this message (skipped)")
+            } catch {
+                throw ProviderError.badParams("invalid regex")
+            }
+        }
         func condition(_ id: String, _ name: String, _ description: String, _ params: [ParamSpec] = [],
                        _ fn: @escaping ProviderRegistry.Condition) {
             r.register(ProviderDescriptor(id: id, kind: .condition, name: name, description: description, params: params), condition: fn)
@@ -31,7 +46,7 @@ enum BuiltinProviders {
         }
         condition("builtin.titleRegex", localized("Title matches regex"), localized("Regular expression on the title."),
                   [ParamSpec("pattern", localized("Pattern"))]) { ctx, p in
-            try matches(ctx.message.title ?? "", p.required("pattern"), deadline: ctx.regexDeadline)
+            try matches(ctx.message.title ?? "", p.required("pattern"))
         }
         condition("builtin.messageContains", localized("Message contains"), localized("Case-insensitive text in the message body."),
                   [ParamSpec("needle", localized("Text"))]) { ctx, p in
@@ -39,7 +54,7 @@ enum BuiltinProviders {
         }
         condition("builtin.messageRegex", localized("Message matches regex"), localized("Regular expression on the message body."),
                   [ParamSpec("pattern", localized("Pattern"))]) { ctx, p in
-            try matches(ctx.message.body, p.required("pattern"), deadline: ctx.regexDeadline)
+            try matches(ctx.message.body, p.required("pattern"))
         }
         condition("builtin.hasTag", localized("Has tag"), localized("The message carries this tag."), [ParamSpec("tag", localized("Tag"))]) { ctx, p in
             let tag = try p.required("tag")
@@ -147,16 +162,6 @@ enum BuiltinProviders {
         }
         action("builtin.ignore", localized("Skip the topic's plan"), localized("Don't run the topic's plan for this message (same as Instead with no actions).")) { _, _ in
             ActionOutput(suppressDefaults: true)
-        }
-    }
-
-    static func matches(_ text: String, _ pattern: String, deadline: ContinuousClock.Instant? = nil) throws -> Bool {
-        do {
-            return try SafeRegex.matches(pattern, in: text, deadline: deadline)
-        } catch SafeRegex.Failure.tooSlow {
-            throw ProviderError.failed("regex took too long on this message (skipped)")
-        } catch {
-            throw ProviderError.badParams("invalid regex")
         }
     }
 }

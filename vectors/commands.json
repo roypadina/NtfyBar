@@ -4942,6 +4942,13 @@
               "topic": "ctrl",
               "label": "Other",
               "alerts": {}
+            },
+            {
+              "id": "22222224-0000-0000-0000-000000000000",
+              "serverId": "11111111-0000-0000-0000-000000000000",
+              "topic": "panel",
+              "label": "Panel sample",
+              "alerts": {}
             }
           ]
         },
@@ -4961,7 +4968,18 @@
             "-",
             "--json"
           ],
-          "out": "{\n  \"format\": \"ntfybar-settings\",\n  \"notes\": [\n    \"Skipped publish.title because its value is private.\",\n    \"Skipped topics.22222222-0000-0000-0000-000000000000.runLatestHotkey because its value is private.\"\n  ],\n  \"settings\": {\n    \"alertStyles.default\": \"thread\",\n    \"alertStyles.high\": \"hairline\",\n    \"alertStyles.low\": \"thread\",\n    \"alertStyles.urgent\": \"hairline\",\n    \"bellOpens\": \"panel\",\n    \"downloadDir\": null,\n    \"groupRows\": \"clickToExpand\",\n    \"publish.deviceTag\": \"ntfybar-mac\",\n    \"quietHours.enabled\": true,\n    \"quietHours.end\": \"09:00\",\n    \"quietHours.maxPriority\": 4,\n    \"quietHours.start\": \"20:00\"\n  },\n  \"topics\": [\n    {\n      \"id\": \"22222222-0000-0000-0000-000000000000\",\n      \"settings\": {\n        \"alerts.1.show\": \"notification\",\n        \"alerts.1.sound\": null,\n        \"alerts.1.timeoutSec\": 20,\n        \"alerts.2.show\": \"notification\",\n        \"alerts.2.sound\": null,\n        \"alerts.2.timeoutSec\": 20,\n        \"alerts.3.show\": \"notification\",\n        \"alerts.3.sound\": null,\n        \"alerts.3.timeoutSec\": 20,\n        \"alerts.4.show\": \"notification\",\n        \"alerts.4.sound\": null,\n        \"alerts.4.timeoutSec\": 20,\n        \"alerts.5.show\": \"notification\",\n        \"alerts.5.sound\": null,\n        \"alerts.5.timeoutSec\": 20,\n        \"copyAttachment\": false,\n        \"copyLatestHotkey\": null,\n        \"copyToClipboard\": false,\n        \"downloadAttachments\": false,\n        \"enabled\": true,\n        \"inPanel\": true,\n        \"popup.level\": \"floating\",\n        \"popup.position\": \"topCenter\",\n        \"popup.showCopy\": true,\n        \"popup.showOpen\": true,\n        \"processMissed\": false,\n        \"retention.count\": 500,\n        \"retention.days\": 30,\n        \"sendClipboardHotkey\": null\n      }\n    },\n    {\n      \"id\": \"22222223-0000-0000-0000-000000000000\",\n      \"settings\": {\n        \"alerts.1.show\": \"notification\",\n        \"alerts.1.sound\": null,\n        \"alerts.1.timeoutSec\": 20,\n        \"alerts.2.show\": \"notification\",\n        \"alerts.2.sound\": null,\n        \"alerts.2.timeoutSec\": 20,\n        \"alerts.3.show\": \"notification\",\n        \"alerts.3.sound\": null,\n        \"alerts.3.timeoutSec\": 20,\n        \"alerts.4.show\": \"notification\",\n        \"alerts.4.sound\": null,\n        \"alerts.4.timeoutSec\": 20,\n        \"alerts.5.show\": \"notification\",\n        \"alerts.5.sound\": null,\n        \"alerts.5.timeoutSec\": 20,\n        \"copyAttachment\": false,\n        \"copyLatestHotkey\": null,\n        \"copyToClipboard\": false,\n        \"downloadAttachments\": false,\n        \"enabled\": true,\n        \"inPanel\": true,\n        \"popup.level\": \"floating\",\n        \"popup.position\": \"topCenter\",\n        \"popup.showCopy\": true,\n        \"popup.showOpen\": true,\n        \"processMissed\": false,\n        \"retention.count\": 500,\n        \"retention.days\": 30,\n        \"runLatestHotkey\": null,\n        \"sendClipboardHotkey\": null\n      }\n    }\n  ],\n  \"version\": 1\n}\n",
+          "out": "{\n  \"format\": \"ntfybar-settings\",\n  \"notes\": [\n    \"Skipped publish.title because its value is private.\"\n  ],\n  \"settings\": {\n    \"alertStyles.default\": \"thread\",\n    \"alertStyles.high\": \"hairline\",\n    \"alertStyles.low\": \"thread\",\n    \"alertStyles.urgent\": \"hairline\",\n    \"bellOpens\": \"panel\",\n    \"downloadDir\": null,\n    \"groupRows\": \"clickToExpand\",\n    \"publish.deviceTag\": \"ntfybar-mac\",\n    \"quietHours.enabled\": true,\n    \"quietHours.end\": \"09:00\",\n    \"quietHours.maxPriority\": 4,\n    \"quietHours.start\": \"20:00\"\n  },\n  \"topics\": [\n    {\n      \"id\": \"22222222-0000-0000-0000-000000000000\",\n      \"settings\": {\n        \"alerts.1.show\": \"notification\",\n        \"alerts.1.sound\": null,\n        \"alerts.1.timeoutSec\": 20,\n        \"alerts.2.show\": \"notification\",\n        \"alerts.2.sound\": null,\n        \"alerts.2.timeoutSec\": 20,\n        \"alerts.3.show\": \"notification\",\n        \"alerts.3.sound\": null,\n        \"alerts.3.timeoutSec\": 20,\n        \"alerts.4.show\": \"notification\",\n        \"alerts.4.sound\": null,\n        \"alerts.4.timeoutSec\": 20,\n        \"alerts.5.show\": \"notification\",\n        \"alerts.5.sound\": null,\n        \"alerts.5.timeoutSec\": 20,\n        \"copyAttachment\": false,\n        \"copyLatestHotkey\": null,\n        \"copyToClipboard\": false,\n        \"downloadAttachments\": false,\n        \"enabled\": true,\n        \"inPanel\": true,\n        \"popup.level\": \"floating\",\n        \"popup.position\": \"topCenter\",\n        \"popup.showCopy\": true,\n        \"popup.showOpen\": true,\n        \"processMissed\": false,\n        \"retention.count\": 500,\n        \"retention.days\": 30,\n        \"runLatestHotkey\": \"ctrl+opt+s\",\n        \"sendClipboardHotkey\": null\n      }\n    },\n    {\n      \"id\": \"22222223-0000-0000-0000-000000000000\",\n      \"settings\": {\n        \"alerts.1.show\": \"notification\",\n        \"alerts.1.sound\": null,\n        \"alerts.1.timeoutSec\": 20,\n        \"alerts.2.show\": \"notification\",\n        \"alerts.2.sound\": null,\n        \"alerts.2.timeoutSec\": 20,\n        \"alerts.3.show\": \"notification\",\n        \"alerts.3.sound\": null,\n        \"alerts.3.timeoutSec\": 20,\n        \"alerts.4.show\": \"notification\",\n        \"alerts.4.sound\": null,\n        \"alerts.4.timeoutSec\": 20,\n        \"alerts.5.show\": \"notification\",\n        \"alerts.5.sound\": null,\n        \"alerts.5.timeoutSec\": 20,\n        \"copyAttachment\": false,\n        \"copyLatestHotkey\": null,\n        \"copyToClipboard\": false,\n        \"downloadAttachments\": false,\n        \"enabled\": true,\n        \"inPanel\": true,\n        \"popup.level\": \"floating\",\n        \"popup.position\": \"topCenter\",\n        \"popup.showCopy\": true,\n        \"popup.showOpen\": true,\n        \"processMissed\": false,\n        \"retention.count\": 500,\n        \"retention.days\": 30,\n        \"runLatestHotkey\": null,\n        \"sendClipboardHotkey\": null\n      }\n    },\n    {\n      \"id\": \"22222224-0000-0000-0000-000000000000\",\n      \"settings\": {\n        \"alerts.1.show\": \"notification\",\n        \"alerts.1.sound\": null,\n        \"alerts.1.timeoutSec\": 20,\n        \"alerts.2.show\": \"notification\",\n        \"alerts.2.sound\": null,\n        \"alerts.2.timeoutSec\": 20,\n        \"alerts.3.show\": \"notification\",\n        \"alerts.3.sound\": null,\n        \"alerts.3.timeoutSec\": 20,\n        \"alerts.4.show\": \"notification\",\n        \"alerts.4.sound\": null,\n        \"alerts.4.timeoutSec\": 20,\n        \"alerts.5.show\": \"notification\",\n        \"alerts.5.sound\": null,\n        \"alerts.5.timeoutSec\": 20,\n        \"copyAttachment\": false,\n        \"copyLatestHotkey\": null,\n        \"copyToClipboard\": false,\n        \"downloadAttachments\": false,\n        \"enabled\": true,\n        \"inPanel\": true,\n        \"popup.level\": \"floating\",\n        \"popup.position\": \"topCenter\",\n        \"popup.showCopy\": true,\n        \"popup.showOpen\": true,\n        \"processMissed\": false,\n        \"retention.count\": 500,\n        \"retention.days\": 30,\n        \"runLatestHotkey\": null,\n        \"sendClipboardHotkey\": null\n      }\n    }\n  ],\n  \"version\": 1\n}\n",
+          "err": "",
+          "exit": 0
+        },
+        {
+          "args": [
+            "settings",
+            "get",
+            "bellOpens",
+            "--json"
+          ],
+          "out": "{\n  \"bellOpens\": \"panel\"\n}\n",
           "err": "",
           "exit": 0
         }
@@ -5661,7 +5679,7 @@
               "source": "bundled",
               "state": "needs-consent",
               "errors": [
-                "first؜‎follow⁧⁩"
+                "first؜‎​⁠﻿follow⁧⁩󠄀󠇯"
               ]
             }
           ],
@@ -5879,6 +5897,157 @@
           }
         ]
       }
+    },
+    {
+      "name": "Existing sign-in refuses matching and different credentials without the switch",
+      "state": {
+        "config": {
+          "servers": [
+            {
+              "id": "11111111-0000-0000-0000-000000000000",
+              "url": "https://ntfy.example",
+              "auth": {
+                "type": "token",
+                "token": "VECTOR_OLD_SIGN_IN"
+              }
+            }
+          ],
+          "publish": {
+            "title": "Example",
+            "deviceTag": "ntfybar-mac"
+          },
+          "topics": [
+            {
+              "id": "22222222-0000-0000-0000-000000000000",
+              "serverId": "11111111-0000-0000-0000-000000000000",
+              "topic": "example-secret",
+              "label": "Notes",
+              "alerts": {}
+            }
+          ]
+        },
+        "rules": [],
+        "now": "2026-12-30T07:00:00Z",
+        "timeZone": "UTC",
+        "version": "1.2.3",
+        "computerName": "Example",
+        "defaultDeviceTag": "ntfybar-mac",
+        "live": {}
+      },
+      "steps": [
+        {
+          "args": [
+            "servers",
+            "login",
+            "1111",
+            "--token-stdin",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"protected\",\"message\":\"sign-in is protected. The user can allow this in Settings › General › Let commands change protected settings.\"}}\n",
+          "exit": 1,
+          "input": "VECTOR_OLD_SIGN_IN"
+        },
+        {
+          "args": [
+            "servers",
+            "login",
+            "1111",
+            "--token-stdin",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"protected\",\"message\":\"sign-in is protected. The user can allow this in Settings › General › Let commands change protected settings.\"}}\n",
+          "exit": 1,
+          "input": "VECTOR_OTHER_SIGN_IN"
+        },
+        {
+          "args": [
+            "servers",
+            "login",
+            "1111",
+            "--token-stdin",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"protected\",\"message\":\"sign-in is protected. The user can allow this in Settings › General › Let commands change protected settings.\"}}\n",
+          "exit": 1,
+          "input": ""
+        }
+      ]
+    },
+    {
+      "name": "Rule text has a total character limit",
+      "state": {
+        "config": {
+          "servers": [
+            {
+              "id": "11111111-0000-0000-0000-000000000000",
+              "url": "https://ntfy.example",
+              "auth": {
+                "type": "none"
+              }
+            }
+          ],
+          "publish": {
+            "title": "Example",
+            "deviceTag": "ntfybar-mac"
+          },
+          "topics": [
+            {
+              "id": "22222222-0000-0000-0000-000000000000",
+              "serverId": "11111111-0000-0000-0000-000000000000",
+              "topic": "example-secret",
+              "label": "Notes",
+              "alerts": {}
+            }
+          ]
+        },
+        "rules": [],
+        "now": "2026-12-30T07:00:00Z",
+        "timeZone": "UTC",
+        "version": "1.2.3",
+        "computerName": "Example",
+        "defaultDeviceTag": "ntfybar-mac",
+        "live": {
+          "steps": [
+            {
+              "id": "builtin.titleContains",
+              "kind": "condition",
+              "name": "Title contains",
+              "params": [
+                {
+                  "key": "needle",
+                  "label": "Text",
+                  "kind": "text"
+                }
+              ]
+            }
+          ]
+        },
+        "ids": [
+          "AAAA0001-0000-0000-0000-000000000000",
+          "AAAA0002-0000-0000-0000-000000000000",
+          "AAAA0003-0000-0000-0000-000000000000",
+          "AAAA0004-0000-0000-0000-000000000000",
+          "AAAA0005-0000-0000-0000-000000000000",
+          "AAAA0006-0000-0000-0000-000000000000"
+        ]
+      },
+      "steps": [
+        {
+          "args": [
+            "rules",
+            "add",
+            "-",
+            "--json"
+          ],
+          "out": "",
+          "err": "{\"error\":{\"code\":\"invalid\",\"message\":\"Use at most 4,000 characters for the rule name and text parameters.\"}}\n",
+          "exit": 1,
+          "input": "{\"name\":\"x\",\"conditions\":[{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},{\"providerId\":\"builtin.titleContains\",\"params\":{\"needle\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}]}"
+        }
+      ]
     }
   ]
 }

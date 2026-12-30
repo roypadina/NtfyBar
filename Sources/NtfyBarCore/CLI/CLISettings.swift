@@ -52,7 +52,7 @@ extension CLI {
                 var values: [String: JSONValue] = [:]
                 for key in keys {
                     let value = key.read(root)
-                    if redactor.changesParam(value) { notes.append("Skipped \(prefix)\(key.key) because its value is private.") }
+                    if !key.type.hasStructuredValue, redactor.changesParam(value) { notes.append("Skipped \(prefix)\(key.key) because its value is private.") }
                     else { values[key.key] = value }
                 }
                 return .object(values)

@@ -38,11 +38,11 @@ struct SendPortTests {
             return CLIAnswer(out: String(repeating: "z", count: 4_000_000))
         })
         defer { port.stop() }
-        let name = name
+        let (name, instance) = (name, port.instance)
         try await offMain {
             let remote = try #require(CFMessagePortCreateRemote(nil, name as CFString))
-            let bad = SendPort.Request(v: 9, id: UUID(), args: ["status"], input: nil, expires: .distantFuture)
-            let late = SendPort.Request(id: UUID(), args: ["status"], input: nil, expires: .distantPast)
+            let bad = SendPort.Request(v: 9, instance: instance, id: UUID(), args: ["status"], input: nil, expires: .distantFuture)
+            let late = SendPort.Request(instance: instance, id: UUID(), args: ["status"], input: nil, expires: .distantPast)
             #expect(SendPort.exchange(SendPort.submit, data: try JSONEncoder().encode(late), on: remote, timeout: 2) == .declined)
             let requests = [(try JSONEncoder().encode(bad), "Restart NtfyBar."),
                             (Data(repeating: 32, count: 4_000_001), "The input is too large")]
@@ -64,10 +64,10 @@ struct SendPortTests {
             return CLIAnswer(out: "done")
         })
         defer { port.stop() }
-        let (name, id) = (name, UUID())
+        let (name, id, instance) = (name, UUID(), port.instance)
         try await offMain {
             let remote = try #require(CFMessagePortCreateRemote(nil, name as CFString))
-            let request = SendPort.Request(id: id, args: ["status"], input: nil, expires: .distantFuture)
+            let request = SendPort.Request(instance: instance, id: id, args: ["status"], input: nil, expires: .distantFuture)
             let bytes = try JSONEncoder().encode(request)
             let first = try #require(SendPort.exchange(SendPort.submit, data: bytes, on: remote, timeout: 2))
             guard case .accepted(let ticket) = first else { Issue.record("Expected acceptance"); return }
@@ -95,6 +95,60 @@ struct SendPortTests {
         for await _ in started { break }
         port.stop()
         #expect(try await answer.err.contains("NtfyBar took this and did not answer. Look before you try again."))
+    }
+
+    @Test func aTicketCannotReadAnotherStartsAnswer() async throws {
+        let first = try #require(SendPort(name: name) { _, _, _ in CLIAnswer(out: "old") })
+        defer { first.stop() }
+        let successorName = name + ".successor"
+        let successor = try #require(SendPort(name: successorName) { _, _, _ in CLIAnswer(out: "new") })
+        defer { successor.stop() }
+        let (name, oldInstance, newInstance) = (name, first.instance, successor.instance)
+        try await offMain {
+            let firstPort = try #require(CFMessagePortCreateRemote(nil, name as CFString))
+            let newPort = try #require(CFMessagePortCreateRemote(nil, successorName as CFString))
+            let encoder = JSONEncoder()
+            let oldRequest = SendPort.Request(instance: oldInstance, id: UUID(), args: ["status"], input: nil, expires: .distantFuture)
+            let bytes = try encoder.encode(oldRequest)
+            let old = SendPort.exchange(SendPort.submit, data: bytes, on: firstPort, timeout: 2)
+            guard case .accepted(let ticket) = old else { Issue.record("Expected an old ticket"); return }
+            #expect(SendPort.send(["status"], on: successorName).out == "new")
+            #expect(ticket.instance == oldInstance && ticket.instance != newInstance)
+            #expect(ticket.number == 1)
+            #expect(SendPort.exchange(SendPort.poll, data: try encoder.encode(ticket), on: newPort, timeout: 2) == .wrongInstance)
+            #expect(SendPort.exchange(SendPort.submit, data: bytes, on: newPort, timeout: 2) == .wrongInstance)
+        }
+    }
+
+    @Test func aReplacedInstanceNeverReceivesARetryAfterLostAcceptance() async throws {
+        let dropper = LostReplies(dropAll: true)
+        let port = try startDroppingPort(dropper, name: name)
+        defer { CFMessagePortInvalidate(port) }
+        dropper.onSubmit = { [weak dropper] in dropper?.instance = UUID() }
+        let name = name
+        let answer = try await offMain { SendPort.send(["status"], on: name, timeout: 1) }
+        #expect(answer.err.contains("NtfyBar took this and did not answer"))
+        #expect(dropper.ids.count == 1)
+    }
+
+    @Test func aVanishedPortNeverReceivesARetryAfterLostAcceptance() async throws {
+        let (requests, signal) = AsyncStream<Void>.makeStream()
+        let dropper = LostReplies(dropAll: true)
+        let port = try startDroppingPort(dropper, name: name)
+        defer { CFMessagePortInvalidate(port) }
+        dropper.onSubmit = { signal.yield() }
+        let name = name
+        async let answer = offMain { SendPort.send(["status"], on: name, timeout: 2) }
+        for await _ in requests { break }
+        CFMessagePortInvalidate(port)
+        var invocations = 0
+        let successor = try #require(SendPort(name: name) { _, _, _ in
+            invocations += 1
+            return CLIAnswer(out: "new")
+        })
+        defer { successor.stop() }
+        #expect(try await answer.err.contains("NtfyBar took this and did not answer"))
+        #expect(invocations == 0)
     }
 
     @Test func clientDoesNotLaunchAnOversizedRequestAndCanWaitForLaunch() async throws {
@@ -125,9 +179,10 @@ struct SendPortTests {
             return CLIAnswer()
         })
         defer { port.stop() }
+        let instance = port.instance
         try await offMain {
             let remote = try #require(CFMessagePortCreateRemote(nil, name as CFString))
-            let request = SendPort.Request(id: UUID(), args: ["status"], input: nil, expires: .distantFuture)
+            let request = SendPort.Request(instance: instance, id: UUID(), args: ["status"], input: nil, expires: .distantFuture)
             let reply = SendPort.exchange(SendPort.submit, data: try JSONEncoder().encode(request), on: remote, timeout: 2)
             #expect(reply == .starting)
         }
@@ -143,12 +198,12 @@ struct SendPortTests {
             gate.release()
             port.stop()
         }
-        let name = name
+        let (name, instance) = (name, port.instance)
         try await offMain {
             let remote = try #require(CFMessagePortCreateRemote(nil, name as CFString))
             let encoder = JSONEncoder()
             for _ in 0..<100 {
-                let request = SendPort.Request(id: UUID(), args: ["status"], input: nil, expires: .distantFuture)
+                let request = SendPort.Request(instance: instance, id: UUID(), args: ["status"], input: nil, expires: .distantFuture)
                 let reply = SendPort.exchange(SendPort.submit, data: try encoder.encode(request), on: remote, timeout: 2)
                 if case .accepted = reply {} else { Issue.record("Expected a ticket") }
             }
@@ -185,8 +240,8 @@ struct SendPortTests {
         context.info = Unmanaged.passUnretained(dropper).toOpaque()
         var unused = DarwinBoolean(false)
         let port = try #require(CFMessagePortCreateLocal(nil, name as CFString, { _, code, data, pointer in
-            guard let pointer, let data else { return nil }
-            let bytes = data as Data
+            guard let pointer else { return nil }
+            let bytes = data.map { $0 as Data } ?? Data()
             let address = UInt(bitPattern: pointer)
             let reply = MainActor.assumeIsolated {
                 let pointer = UnsafeRawPointer(bitPattern: address)!
@@ -240,6 +295,8 @@ struct SendPortTests {
 
 @MainActor private final class LostReplies {
     let dropAll: Bool
+    var instance = UUID()
+    var onSubmit: () -> Void = {}
     var ids: [UUID] = []
     var polls = 0
 
@@ -247,9 +304,12 @@ struct SendPortTests {
 
     func reply(_ code: Int32, data: Data) -> Data? {
         let encoder = JSONEncoder()
+        if code == SendPort.identify { return try? encoder.encode(SendPort.Reply.instance(instance)) }
         if code == SendPort.submit, let request = try? JSONDecoder().decode(SendPort.Request.self, from: data) {
             ids.append(request.id)
-            return dropAll || ids.count == 1 ? nil : try? encoder.encode(SendPort.Reply.accepted(1))
+            onSubmit()
+            return dropAll || ids.count == 1 ? nil :
+                try? encoder.encode(SendPort.Reply.accepted(.init(instance: instance, number: 1)))
         }
         polls += 1
         return polls == 1 ? nil : try? encoder.encode(CLIAnswer(out: "done"))
