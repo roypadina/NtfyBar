@@ -192,3 +192,14 @@ final class SupportMomentTests: XCTestCase {
     }
 }
 
+
+@MainActor
+final class UsageSwitchShownTests: XCTestCase {
+    func testNothingIsSentBeforeWelcomeWasShown() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "usage-switch-shown-test"))
+        defer { defaults.removePersistentDomain(forName: "usage-switch-shown-test") }
+        XCTAssertFalse(AppModel.usageSwitchWasShown(defaults))
+        defaults.set(true, forKey: "didShowWelcome")
+        XCTAssertTrue(AppModel.usageSwitchWasShown(defaults))
+    }
+}
