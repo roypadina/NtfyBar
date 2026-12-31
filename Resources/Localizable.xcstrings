@@ -809,6 +809,16 @@
         }
       }
     },
+    "A new version always shows in the menu and here." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新版本始终会显示在菜单和此处。"
+          }
+        }
+      }
+    },
     "A newer version is already installed" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1143,6 +1153,16 @@
         }
       }
     },
+    "All Notes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部说明"
+          }
+        }
+      }
+    },
     "All Release Notes" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1169,6 +1189,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "所有主题…"
+          }
+        }
+      }
+    },
+    "All Versions…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所有版本…"
           }
         }
       }
@@ -1643,6 +1673,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更改…"
+          }
+        }
+      }
+    },
+    "Check for new versions every day" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每天检查是否有新版本"
           }
         }
       }
@@ -3769,6 +3809,16 @@
         }
       }
     },
+    "installs when you quit" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出时自动安装"
+          }
+        }
+      }
+    },
     "Install…" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4575,12 +4625,12 @@
         }
       }
     },
-    "Never check" : {
+    "Never" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "从不检查"
+            "value" : "从不"
           }
         }
       }
@@ -5721,6 +5771,16 @@
         }
       }
     },
+    "Open the release notes of every version in the browser" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在浏览器中打开所有版本的发行说明"
+          }
+        }
+      }
+    },
     "Open the source code in the browser" : {
       "localizations" : {
         "zh-Hans" : {
@@ -6051,6 +6111,16 @@
         }
       }
     },
+    "Pop-up about a new version" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新版本弹窗"
+          }
+        }
+      }
+    },
     "Popup" : {
       "localizations" : {
         "zh-Hans" : {
@@ -6335,16 +6405,6 @@
         }
       }
     },
-    "Quietly" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "静默提醒"
-          }
-        }
-      }
-    },
     "Quit NtfyBar" : {
       "localizations" : {
         "zh-Hans" : {
@@ -6533,6 +6593,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "版本 4.19.0 正在等待部署到生产环境。"
+          }
+        }
+      }
+    },
+    "Release notes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发行说明"
           }
         }
       }
@@ -6803,16 +6873,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "审阅并启用…"
-          }
-        }
-      }
-    },
-    "Right away" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "立即提醒"
           }
         }
       }
@@ -7783,16 +7843,6 @@
         }
       }
     },
-    "Show a small pop-up once for each version" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "每个版本仅显示一次小弹窗"
-          }
-        }
-      }
-    },
     "Show in Guide" : {
       "localizations" : {
         "zh-Hans" : {
@@ -8229,16 +8279,6 @@
         }
       }
     },
-    "Tell me about new versions" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新版本提醒方式"
-          }
-        }
-      }
-    },
     "Template" : {
       "localizations" : {
         "zh-Hans" : {
@@ -8317,6 +8357,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“历史记录”窗口显示来自“家庭”“构建”和“提醒”主题的三条消息。"
+          }
+        }
+      }
+    },
+    "The app looks for a new version only when you ask it to." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "应用仅在你手动检查时查找新版本。"
           }
         }
       }
@@ -9619,6 +9669,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "收到消息时"
+          }
+        }
+      }
+    },
+    "When it is out" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发布时立即显示"
           }
         }
       }

@@ -83,7 +83,7 @@ xattr -dr com.apple.quarantine "/Applications/NtfyBar.app"
 
 ### Updating
 
-Choose **Right away**, **Once a week**, **Quietly** or **Never check** in Settings → About → Updates. **Check for Updates…** checks now. An in-app update needs no `xattr` step. Homebrew users can also run
+In Settings → About → Updates, choose when a pop-up tells you about a new version: **When it is out**, **Once a week** or **Never**. A new version always shows in Settings and the menu. Turn off **Check for new versions every day** to stop the checks. **Check for Updates…** checks now. An in-app update needs no `xattr` step. Homebrew users can also run
 `brew upgrade --cask ntfybar`.
 
 ### Build from source

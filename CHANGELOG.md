@@ -7,7 +7,7 @@ uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- Choose how often to hear about new versions in Settings.
+- Choose when a pop-up tells you about a new version: when it is out, once a week or never. The menu and Settings always show it, with the changes of every version you missed.
 - Drag pop-ups to move them, or snooze an unread message for 15 minutes, 1 hour or 4 hours.
 
 ## [1.18.0] - 2026-12-30
