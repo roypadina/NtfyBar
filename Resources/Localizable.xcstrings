@@ -1677,22 +1677,22 @@
         }
       }
     },
-    "Check for new versions every day" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "每天检查是否有新版本"
-          }
-        }
-      }
-    },
     "Check for Updates…" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "检查更新…"
+          }
+        }
+      }
+    },
+    "Check for new versions every day" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每天检查是否有新版本"
           }
         }
       }
@@ -3805,16 +3805,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已安装"
-          }
-        }
-      }
-    },
-    "installs when you quit" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "退出时自动安装"
           }
         }
       }
@@ -10121,6 +10111,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "id 必须使用小写的反向 DNS 格式，例如 com.example.my-plugin"
+          }
+        }
+      }
+    },
+    "installs when you quit" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出时自动安装"
           }
         }
       }
