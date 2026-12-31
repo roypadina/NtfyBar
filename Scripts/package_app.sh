@@ -26,6 +26,7 @@ BIN_DIR="$(swift build -c "$BUILD_CONFIG" --arch arm64 --arch x86_64 --show-bin-
 
 rm -rf "$APP_DIR"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
+cp CHANGELOG.md "$RESOURCES_DIR/CHANGELOG.md"
 
 cp "$BIN_DIR/NtfyBarApp" "$MACOS_DIR/$APP_NAME"
 # Sparkle (in-app updates): the framework SwiftPM puts next to the binary; ditto keeps its symlinks.
@@ -164,8 +165,7 @@ if [[ -n "$RELEASE" ]]; then
     if [[ "$("$SPARKLE/generate_keys" -p 2>/dev/null || true)" == "$(/usr/libexec/PlistBuddy -c 'Print SUPublicEDKey' "$CONTENTS_DIR/Info.plist")" ]]; then
         FEED_DIR=$(mktemp -d)
         cp "$ZIP" "$FEED_DIR/"
-        # This version's CHANGELOG section becomes the update prompt's release notes.
-        awk -v v="## [$VERSION]" 'index($0, v) == 1 {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > "$FEED_DIR/$APP_NAME.md"
+        awk -v v="## [$VERSION]" 'index($0, v) == 1 { f=1 } /^\[[^]]+\]:/ { exit } f' "$RESOURCES_DIR/CHANGELOG.md" > "$FEED_DIR/$APP_NAME.md"
         rm -f "$DIST_DIR/appcast.xml"  # generate_appcast merges into an existing file
         "$SPARKLE/generate_appcast" --embed-release-notes \
             --download-url-prefix "https://github.com/roypadina/NtfyBar/releases/download/v$VERSION/" \

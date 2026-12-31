@@ -6,6 +6,10 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Choose how often to hear about new versions in Settings.
+- Drag pop-ups to move them, or snooze an unread message for 15 minutes, 1 hour or 4 hours.
+
 ## [1.18.0] - 2026-12-30
 
 ### Added

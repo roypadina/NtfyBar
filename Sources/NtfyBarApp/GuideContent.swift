@@ -44,9 +44,9 @@ enum GuideApp {
                   title: "Choose what each message does",
                   text: "Under When a message arrives, Show picks a macOS notification, NtfyBar's popup, both or nothing, then how long the popup stays and its sound. Handle important messages differently gives priority 4 and 5 their own plan.",
                   picture: "A topic's plan: notification and popup for 20 seconds, important messages stay with a sound.", art: .plan),
-        GuidePage(tour: "popup", introduced: "1.10.0", updated: "1.11.0", changed: "Popups no longer have keyboard shortcuts; use their buttons.",
+        GuidePage(tour: "popup", introduced: "1.10.0", updated: "NEXT", changed: "Drag a popup to move it or snooze an unread message.",
                   title: "Popups you can act on",
-                  text: "A popup floats above your windows without taking the focus and carries the message's own buttons; Stays keeps it until you dismiss it. Point at a small popup or click it to open it.",
+                  text: "Point at a small popup or click it to open it. Drag it to move it. Use Snooze to see an unread message again later.",
                   picture: "An urgent popup from the Home topic with Open dashboard, Copy and Dismiss buttons.", art: .popup),
         GuidePage(tour: "popup-style", introduced: "1.11.0", updated: "1.12.0", changed: "Several popups at once now share one panel; click a row to open it.",
                   title: "Choose how popups look",
@@ -105,6 +105,10 @@ enum GuideApp {
                   title: "Use NtfyBar from Terminal",
                   text: "Find the setup line in Settings › General › Command line. Use ntfybar to check status, change settings or prepare a message. Allow commands to read or send messages in Settings › Topics › Command line.",
                   picture: "A terminal showing the status command above the topic's two command permissions.", art: .commandLine),
+        GuidePage(news: "update-notices", introduced: "NEXT",
+                  title: "Update choices and movable pop-ups",
+                  text: "Choose when to hear about updates in Settings. Drag a pop-up to move it. Use Snooze to bring an unread message back later.",
+                  picture: "A message pop-up.", art: .popup, guide: "popup"),
         GuidePage(news: "fixes", introduced: "1.15.1", updated: "1.18.0", changed: "Lists the fixes in this update",
                   title: "Fixes in this update",
                   text: "What you sent no longer comes back as a new message after a restart. A message in Publish keeps its topic: when that one is off or gone, NtfyBar asks you to pick one. A downloaded file with a very long name keeps its type.",
@@ -455,7 +459,9 @@ struct GuidePicture: View {
         var settings = PopupSettings()
         settings.showOpen = false
         let content = PopupContent.forMessage(PopupRequest(message: m, label: localized("Home"), settings: settings))
-        return PopupView(state: PopupState(content, style: .hairline))
+        let state = PopupState(content, style: .hairline)
+        state.snooze = { _ in }
+        return PopupView(state: state)
             .scaleEffect(0.8)
             .frame(width: 420, height: 200)
     }

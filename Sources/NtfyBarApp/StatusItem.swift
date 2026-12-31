@@ -244,7 +244,7 @@ final class StatusItem: NSObject, NSPopoverDelegate {
         add(localized("History…")) { HistoryWindow.show(model: model) }
         add(localized("Open Downloads")) { model.performer.openFolder(engine.config.downloadFolder) }
         menu.addItem(.separator())
-        add(Updates.menuTitle) { Updates.check() }
+        add(Updates.menuTitle, enabled: Updates.canCheck) { Updates.installOffered() }
         add(localized("Settings…"), key: ",") { SettingsWindow.show() }
         menu.addItem(.separator())
         add(localized("Report a Bug…"), run: { FeedbackWindow.show(.bug) }, option: localized("Show Feedback Prompt Now")) { model.support.presentFeedback(record: false) }  // no ask recorded

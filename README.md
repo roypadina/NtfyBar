@@ -45,7 +45,7 @@ a copy to the clipboard, a shell command, or rules and plugins.
 - **History** — every message, searchable, per topic, with read/unread.
 - **Calm by design** — flood guard (a burst of messages becomes one notice and one counting popup), pause for 15 min / 1 h / until resumed, quiet hours for anything NtfyBar sends.
 - **English and Simplified Chinese (简体中文)** — it follows the language of your Mac, or the one you choose for NtfyBar in System Settings › General › Language & Region › Applications. The Chinese is machine translated and not yet checked by a native speaker: [corrections are welcome](https://github.com/roypadina/NtfyBar/issues). Texts made by plugins stay in the plugin's language.
-- **Private** — no account; your topics, messages and rules stay on your Mac. Besides your ntfy servers it sends one anonymous usage report a day (you can turn it off, see [Privacy](#privacy)) and a bug report or feature request when you send one. NtfyBar asks once (on its second launch) whether to check for updates automatically; with your yes it checks once a day by downloading the release feed from GitHub, which sends nothing about you.
+- **Private** — no account; your topics, messages and rules stay on your Mac. Besides your ntfy servers it sends one anonymous usage report a day (you can turn it off, see [Privacy](#privacy)) and a bug report or feature request when you send one. NtfyBar asks once (on its second launch) whether to check for updates automatically; you can choose how often to check in Settings. Checks download the release feed from GitHub without sending usage data.
 
 <p align="center">
   <img src="docs/screenshots/panel.png" width="400" alt="The bell's panel: three unread messages, filters for unread and topic, and today's messages, each with Copy, Mark Read and more">
@@ -83,8 +83,7 @@ xattr -dr com.apple.quarantine "/Applications/NtfyBar.app"
 
 ### Updating
 
-NtfyBar asks once whether to check for updates automatically; with your yes it checks once a day and asks before
-installing a new version (**Check for Updates…** in the About window or Settings → About checks now). An in-app update needs no `xattr` step. Homebrew users can also run
+Choose **Right away**, **Once a week**, **Quietly** or **Never check** in Settings → About → Updates. **Check for Updates…** checks now. An in-app update needs no `xattr` step. Homebrew users can also run
 `brew upgrade --cask ntfybar`.
 
 ### Build from source
@@ -216,6 +215,8 @@ or with a regular expression, and **Settings › Plugins** to install plugins or
 A program that runs as you can still read and change NtfyBar's files itself.
 
 ### Popup styles
+
+Drag a pop-up to move it. Use **Snooze** to see an unread message again in 15 minutes, 1 hour or 4 hours.
 
 Settings › General › Popup style picks a style for each priority; **Preview** shows a sample and
 **Restore Defaults** brings back the default: min, low and default messages join the **Thread**, high and
@@ -382,7 +383,7 @@ NtfyBar needs no Accessibility, Full Disk or other special access.
 
 - **Local only.** Settings live in `~/Library/Application Support/NtfyBar/` (folder readable only by you, files mode 600): `config.json` (topics, servers and their credentials), `rules.json`, `state.json`, `history.sqlite` and, after a quit with unsent or unsaved work, `drafts.json` (never a password or token you had not saved). A bug report you have not sent stays in the app's preferences until you send or clear it. A damaged history is kept beside the new one as `history.corrupt-….sqlite`. Messages and drafts are stored **unencrypted** there. **Show Log** in Settings writes what NtfyBar did since it started to `~/Library/Logs/NtfyBar/NtfyBar.log`, without topic names or message text, only when you click it.
 - **Topics are passwords.** On a public server anyone who knows a topic name can read and post to it. Use long random names (Settings has a **Random** button), and see the [ntfy docs](https://docs.ntfy.sh/publish/#message-caching) — ntfy.sh keeps messages for up to 12 hours.
-- **Network.** NtfyBar connects to the servers you configure, to plugin marketplaces when you press Refresh or Install, to GitHub for update checks only if you allowed them when asked (or press **Check for Updates…**), to the relay below for the daily usage report, and to the same relay when you send a bug report or feature request.
+- **Network.** NtfyBar connects to the servers you configure, to plugin marketplaces when you press Refresh or Install, to GitHub for update checks when automatic checks are on or you press **Check for Updates…**, to the relay below for the daily usage report, and to the same relay when you send a bug report or feature request.
 - **Usage data (on by default).** See below.
 - Topic names appear only in the topic editor and the config file; menus, popups, logs and plugins see your labels.
 - Plugins: see [Plugins](#plugins) for what they can and can't do. Hiding topic names and server addresses from plugins is best-effort (text replacement — a sender who encodes them defeats it), and a plugin allowed to open links can send message text to a website in the URL. Grant permissions only to plugins you trust.

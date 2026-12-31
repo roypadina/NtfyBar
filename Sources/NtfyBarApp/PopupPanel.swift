@@ -10,8 +10,29 @@ typealias PopupShape = AlertStyle
 /// A borderless nonactivating NSPanel can never become key by default. Overriding canBecomeKey lets a click make it
 /// key WITHOUT calling makeKey ourselves — no focus stealing. Key holds a compact popup open. The popup has no
 /// keyboard shortcuts (Roy): the menu bar menu (Recent, History…, Dismiss All Popups) is the keyboard path.
-private final class KeyablePanel: NSPanel {
+private final class KeyablePanel: PopupMovePanel {
     override var canBecomeKey: Bool { true }
+}
+
+@MainActor
+final class PopupSnoozes {
+    private var pending: [String: UUID] = [:]
+    var wait: (Int) async -> Void = { seconds in try? await Task.sleep(for: .seconds(seconds)) }
+
+    func contains(_ key: String) -> Bool { pending[key] != nil }
+
+    // shortcut: snoozing hides the card for this message in memory and leaves History untouched.
+    func snooze(_ key: String, seconds: Int, ifUnread: @escaping () -> Bool, show: @escaping () -> Void) {
+        let token = UUID()
+        pending[key] = token
+        Task { [weak self] in
+            guard let self else { return }
+            await wait(seconds)
+            guard pending[key] == token else { return }
+            pending.removeValue(forKey: key)
+            if ifUnread() { show() }
+        }
+    }
 }
 
 /// One message in a popup: Hairline, Capsule and Island panels hold one, a Thread panel one per bubble, a group block one
@@ -28,6 +49,7 @@ final class PopupState: ObservableObject {
     @Published var failed: String?
     /// Its own timeout (a row, or a lone popup); Thread messages share the feed's.
     var timer: Task<Void, Never>?
+    var snooze: ((Int) -> Void)?
 
     init(_ content: PopupContent, style: AlertStyle? = nil) {
         self.content = content
@@ -39,6 +61,7 @@ final class PopupState: ObservableObject {
 @MainActor
 final class PopupFeed: ObservableObject {
     @Published var items: [PopupState] { didSet { watch() } }
+    @Published var dragging = false
     @Published var hovering = false  // pointer over the drawn shape (0.3 s exit delay); every timeout pauses on it
     @Published var isKey = false     // clicked into: holds a compact popup open
     @Published var attached = false  // a lone Island at the menu bar
@@ -51,6 +74,7 @@ final class PopupFeed: ObservableObject {
     /// Open card height, set by the panel after measuring; the block's cap, set by the panel from the room below its top.
     var cardHeight: CGFloat = 0
     var maxHeight: CGFloat = .infinity
+    let move = PopupMove()
     var threadTimer: Task<Void, Never>?
     var raise: () -> Void = {}
     var observers: [NSObjectProtocol] = []
@@ -102,6 +126,7 @@ final class PopupFeed: ObservableObject {
 
     /// Clicked into, or failed: a compact popup shows its full card.
     var pinnedOpen: Bool { isKey || items.contains { $0.failed != nil } }
+    var isOpen: Bool { style.collapsed == nil || hovering || dragging || pinnedOpen || lead.flashed != nil }
 
     /// A message's own change (Copied ✓, plugin reply) redraws the panel.
     private func watch() {
@@ -120,15 +145,18 @@ enum PopupPanel {
     private struct Entry {
         let column: PopupSettings.Position
         let isPreview: Bool
-        let panel: NSPanel
+        let panel: PopupMovePanel
         let feed: PopupFeed
         let floats: PDFloatPanels  // tooltips: the panel is rarely key, where the system shows none
-        let visible: CGRect
-        let top: CGFloat
-        let atMenuBar: Bool  // top is the menu bar (started as an Island)
+        let screenNumber: NSNumber?
+        // The initial distance from the menu bar also keeps a sample clear of the existing panel.
+        let topOffset: CGFloat
+        let atMenuBar: Bool
     }
 
     private static var active: [Entry] = []
+    private static let screenKey = NSDeviceDescriptionKey("NSScreenNumber")
+    private static let snoozes = PopupSnoozes()
     private static let gap: CGFloat = 10
     private static let margin: CGFloat = 12
     private static let previewKey = "preview"
@@ -162,7 +190,8 @@ enum PopupPanel {
     }
 
     static func show(_ content: PopupContent, style: AlertStyle, announce: Bool = true, prepare: ((PopupState) -> Void)? = nil,
-                     perform: @escaping Perform) {
+                     ifUnread: (() -> Bool)? = nil, perform: @escaping Perform) {
+        guard !snoozes.contains(content.key) else { return }
         SupportPanel.interrupt()  // a Ko-fi card still open counts as "Ask me in 2 weeks"
         if let (i, state) = find(key: content.key) {
             state.content = content  // e.g. flood counter, plugin reply; the style stays
@@ -174,6 +203,16 @@ enum PopupPanel {
         }
         let state = PopupState(content, style: style)
         prepare?(state)
+        if let ifUnread {
+            state.snooze = { [weak state] seconds in
+                guard let state else { return }
+                let content = state.content
+                snoozes.snooze(content.key, seconds: seconds, ifUnread: ifUnread) {
+                    show(content, style: style, prepare: prepare, ifUnread: ifUnread, perform: perform)
+                }
+                dismiss(state)
+            }
+        }
         let isPreview = content.key == previewKey
         // One panel for every topic (as the Thread always was): two popups never sit side by side or overlap.
         if !isPreview, let i = active.firstIndex(where: { !$0.isPreview }) {
@@ -191,7 +230,7 @@ enum PopupPanel {
         guard let screen = screenUnderMouse() else {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(30))
-                show(content, style: style, announce: announce, prepare: prepare, perform: perform)
+                show(content, style: style, announce: announce, prepare: prepare, ifUnread: ifUnread, perform: perform)
             }
             return
         }
@@ -216,8 +255,23 @@ enum PopupPanel {
             let other = PopupSettings.Position.allCases.first { c in !active.contains { $0.column == c } }
             if let other { column = other } else { top = taken.panel.frame.minY - gap }
         }
-        let entry = Entry(column: column, isPreview: isPreview, panel: panel, feed: feed, floats: floats, visible: visible, top: top,
-                          atMenuBar: top == menuBarBottom)
+        panel.popupMove = feed.move
+        feed.move.attach(to: panel, card: { [weak feed] _ in card(feed?.style ?? style, open: feed?.isOpen ?? true) },
+                         onDragChange: { [weak feed] dragging in
+            guard let feed else { return }
+            feed.dragging = dragging
+            update(active.firstIndex { $0.feed === feed })
+        })
+        feed.observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                                                     object: nil, queue: .main) { [weak feed] _ in
+            MainActor.assumeIsolated {
+                guard let feed else { return }
+                update(active.firstIndex { $0.feed === feed }, animated: false)
+            }
+        })
+        let entry = Entry(column: column, isPreview: isPreview, panel: panel, feed: feed, floats: floats,
+                          screenNumber: screen.deviceDescription[screenKey] as? NSNumber,
+                          topOffset: menuBarBottom - top, atMenuBar: top == menuBarBottom)
         active.append(entry)
         update(active.count - 1, animated: false)
         let final = panel.frame
@@ -288,7 +342,7 @@ enum PopupPanel {
         DispatchQueue.main.async { update(active.firstIndex { $0.feed === feed }) }
     }
 
-    private static func makePanel(style: AlertStyle) -> NSPanel {
+    private static func makePanel(style: AlertStyle) -> PopupMovePanel {
         let panel = KeyablePanel(contentRect: NSRect(x: 0, y: 0, width: AlertStyle.width + 2 * style.inset, height: 120),
                                  styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false  // Swift owns it via `active`
@@ -326,7 +380,7 @@ enum PopupPanel {
                 try? await Task.sleep(for: .milliseconds(250))
                 if Task.isCancelled { return }
                 guard let feed else { return }
-                if !feed.hovering { left -= 0.25 }
+                if !feed.hovering && !feed.move.isDragging { left -= 0.25 }
             }
             done()
         }
@@ -338,6 +392,7 @@ enum PopupPanel {
         entry.feed.items.forEach { $0.timer?.cancel() }
         entry.feed.observers.forEach(NotificationCenter.default.removeObserver)
         let panel = entry.panel
+        entry.feed.move.detach()
         entry.floats.detach(panel)
         let finish = {
             // close, not orderOut: a hidden panel keeps rendering forever (MeetAlert CPU leak)
@@ -364,8 +419,13 @@ enum PopupPanel {
         let e = active[i]
         let feed = e.feed
         let style = feed.style
-        feed.attached = style == .island && e.atMenuBar
-        feed.maxHeight = e.top - e.visible.minY - margin
+        guard let screen = NSScreen.screens.first(where: { $0.deviceDescription[screenKey] as? NSNumber == e.screenNumber })
+                ?? screenUnderMouse() else { return }
+        let visible = screen.visibleFrame
+        let top = min(visible.maxY, screen.frame.maxY - screen.safeAreaInsets.top) - e.topOffset
+        let card = card(style, open: feed.isOpen)
+        feed.attached = style == .island && e.atMenuBar && !feed.move.hasPlacement
+        feed.maxHeight = max(40, feed.move.roomBelow(top - visible.minY - margin, card: card, bottomMargin: margin))
         e.panel.hasShadow = style.inset == 0  // compact styles draw their own shadow inside the transparent inset
         // Over full-screen apps only while a message asks for it; back to floating when it leaves.
         if feed.items.contains(where: { $0.content.level == .overFullScreen }) {
@@ -379,20 +439,35 @@ enum PopupPanel {
             view.layoutSubtreeIfNeeded()
             feed.cardHeight = min(max(view.fittingSize.height - style.inset, 40), feed.maxHeight)
         }
-        let frame = frame(column: e.column, style: style, cardHeight: feed.cardHeight, top: e.top, visible: e.visible)
+        let frame = layout(column: e.column, style: style, cardHeight: feed.cardHeight, top: top, visible: visible,
+                           move: feed.move, open: feed.isOpen)
         guard frame != e.panel.frame else { return }
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        guard animated, !reduce else { e.panel.setFrame(frame, display: true); return }
+        guard animated, !reduce else { feed.move.setFrame(frame, on: e.panel); return }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.2
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            e.panel.animator().setFrame(frame, display: true)
+            feed.move.setFrame(frame, on: e.panel, animated: true)
         }
     }
 
     private static func screenUnderMouse() -> NSScreen? {
         let location = NSEvent.mouseLocation
         return NSScreen.screens.first { $0.frame.contains(location) } ?? NSScreen.main ?? NSScreen.screens.first
+    }
+
+    static func card(_ style: AlertStyle, open: Bool = true) -> PopupMove.Card {
+        let width = open ? AlertStyle.width : style.collapsed?.width ?? AlertStyle.width
+        return .init(width: width, leftInset: style.inset + (AlertStyle.width - width) / 2)
+    }
+
+    static func layout(column: PopupSettings.Position, style: AlertStyle, cardHeight: CGFloat, top: CGFloat,
+                       visible: CGRect, move: PopupMove, open: Bool = true) -> CGRect {
+        let fallback = frame(column: column, style: style, cardHeight: cardHeight, top: top, visible: visible)
+        // The dragged display may have more room than the default column.
+        let height = move.hasPlacement ? cardHeight + style.inset : fallback.height
+        let fitted = CGRect(x: fallback.minX, y: top - height, width: fallback.width, height: height)
+        return move.placed(fitted, card: card(style, open: open))
     }
 
     /// A panel's frame: hangs from `top` (it only grows downward), never below the visible frame, centred or at the right
@@ -452,9 +527,7 @@ struct PopupView: View {
     }
 
     private var style: AlertStyle { feed.style }
-    private var open: Bool {
-        style.collapsed == nil || forceOpen || feed.hovering || feed.pinnedOpen || feed.lead.flashed != nil
-    }
+    private var open: Bool { forceOpen || feed.isOpen }
 
     var body: some View {
         cards()
@@ -466,7 +539,10 @@ struct PopupView: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .animation(reduceMotion ? nil : .spring(duration: 0.3), value: open)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: feed.clicked)
-        // A row opening or closing: the panel grows or shrinks downward from its fixed top. Hover changes nothing.
+        .onChange(of: open) {
+            if feed.move.hasPlacement { DispatchQueue.main.async { relayout() } }
+        }
+        // A row opening or closing grows or shrinks the panel downward from its fixed top.
         .onChange(of: feed.clicked) { DispatchQueue.main.async { relayout() } }
         .onChange(of: feed.auto) { DispatchQueue.main.async { relayout() } }
         .onChange(of: feed.items.map(\.failed)) { DispatchQueue.main.async { relayout() } }  // a failed row opens
@@ -540,7 +616,24 @@ struct PopupView: View {
                     help: b.senderHost.map { localized("From the message: \($0)") } ?? (symbol == nil ? "" : localized("Copy the message")),
                     accessibilityLabel: b.senderHost.map { localized("\(b.label), link to \($0)") } ?? b.label,
                     perform: { if b.action == .dismiss { dismissThis() } else { perform(b, state) } })
-            })
+            } + (state.snooze.map { snooze in
+                [PopupCard.Action(id: "ntfybar.snooze", label: localized("Snooze"), help: localized("Show this pop-up again later"),
+                                  menu: [(SnoozeLabel.minutes15, 900), (.hour1, 3600), (.hours4, 14_400)].map { choice, seconds in
+                    .init(title: choice.title) { snooze(seconds) }
+                }, perform: {})]
+            } ?? []))
+    }
+
+    private enum SnoozeLabel {
+        case minutes15, hour1, hours4
+
+        var title: String {
+            switch self {
+            case .minutes15: localized("15 minutes")
+            case .hour1: localized("1 hour")
+            case .hours4: localized("4 hours")
+            }
+        }
     }
 
     /// Blocks, tags and attachment: the body every style shows when open.

@@ -1,5 +1,5 @@
 // NtfyBar demo: the real PopupView (scenes 2 and 3) and the real bell panel, RecentPanelView (scene 4), fed by the real engine and history with fake data.
-// The app's sources are compiled unchanged as a module (render.sh); only Updates.swift (Sparkle) is stubbed (stubs.swift).
+// The app's sources are compiled unchanged as a module (render.sh).
 // The bell is the app's own template glyph (Assets/icons/menubar@2x.png) plus the unread count, as the app's status item draws them.
 import AppKit
 @testable import NtfyBarApp

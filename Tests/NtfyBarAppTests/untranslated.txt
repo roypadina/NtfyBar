@@ -199,3 +199,4 @@ CommandLineClient.swift	NTFYBAR_TEST=1 needs NTFYBAR_HOME or NTFYBAR_CONFIG_DIR.
 SettingsView.swift	ln -sf "%" %/ntfybar
 SettingsView.swift	sudo mkdir -p /usr/local/bin && sudo ln -sf "%" /usr/local/bin/ntfybar
 Engine.swift	rules.json can't be read.
+UpdateNotice.swift	An update is ready for a user-initiated check.

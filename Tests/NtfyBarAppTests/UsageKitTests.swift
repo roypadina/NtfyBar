@@ -27,13 +27,13 @@ final class UsageKitTests: XCTestCase {
         defer { d.removePersistentDomain(forName: name) }
         XCTAssertEqual(UsageData.updateSettings(info: [:], defaults: d, sparkle: false), ["updateChecks": "none"])
         XCTAssertEqual(UsageData.updateSettings(info: [:], defaults: d, sparkle: true),
-                       ["updateChecks": "unset", "autoInstall": "false", "skippedVersion": "false"])
+                       ["updateChoice": "rightAway", "updateChecks": "unset", "autoInstall": "false", "skippedVersion": "false"])
         XCTAssertEqual(UsageData.updateSettings(info: ["SUEnableAutomaticChecks": true], defaults: d, sparkle: true)["updateChecks"], "true")
         d.set(false, forKey: "SUEnableAutomaticChecks")
         d.set(true, forKey: "SUAutomaticallyUpdate")
         d.set("1.2.3", forKey: "SUSkippedVersion")
         XCTAssertEqual(UsageData.updateSettings(info: ["SUEnableAutomaticChecks": true], defaults: d, sparkle: true),
-                       ["updateChecks": "false", "autoInstall": "true", "skippedVersion": "true"])
+                       ["updateChoice": "never", "updateChecks": "false", "autoInstall": "true", "skippedVersion": "true"])
     }
 
     func testLaunchCounts() {

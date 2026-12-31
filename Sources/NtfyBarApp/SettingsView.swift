@@ -541,7 +541,6 @@ struct AboutTab: View {
                     Text("NtfyBar").font(PDType.sentence)
                     Text("Version \(info["CFBundleShortVersionString"] as? String ?? "dev") (\(info["CFBundleVersion"] as? String ?? "dev"))")
                         .foregroundStyle(Theme.look.secondaryInk)
-                    Button("Check for Updates…") { Updates.check() }.pdButton(tip: localized("Look for a newer version"))
                     HStack {
                         Button("About NtfyBar…") { AboutWindow.show() }.pdButton(tip: localized("Who made it, and links"))
                         Button("Welcome Guide…") { WelcomeWindow.show() }.pdButton(tip: localized("The first-launch window again"))
@@ -553,6 +552,7 @@ struct AboutTab: View {
                 }
                 .padding(.vertical, 24).frame(maxWidth: .infinity)
             }
+            UpdateSettingsGroup(notice: Updates.notice)
         }
     }
 }

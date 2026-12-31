@@ -40,6 +40,13 @@ struct PopupCard: Identifiable {
         var help = ""
         var accessibilityLabel: String? = nil
         var disabled = false     // "Dismiss All" skips it
+        struct MenuChoice: Identifiable {
+            var id: String { title }
+            let title: String
+            let run: () -> Void
+        }
+
+        var menu: [MenuChoice] = []
         var perform: () -> Void
     }
 
@@ -261,7 +268,7 @@ struct PopupCardView<Details: View>: View {
                     }
                     if quiet == nil || rest.count > 1 {
                         Menu {
-                            ForEach(rest) { a in Button(a.label, action: a.perform) }
+                            ForEach(rest) { menuItem($0) }
                         } label: {
                             Image(systemName: "ellipsis")
                         }
@@ -598,7 +605,7 @@ struct PopupCardView<Details: View>: View {
             if let primary { actionButton(primary, level: c.level) }
             if !rest.isEmpty {
                 Menu {
-                    ForEach(rest) { a in Button(a.label, action: a.perform) }
+                    ForEach(rest) { menuItem($0) }
                 } label: {
                     Image(systemName: "ellipsis")
                 }
@@ -661,7 +668,7 @@ struct PopupCardView<Details: View>: View {
                 ForEach(shown) { a in actionButton(a, level: level).fixedSize() }
                 if !overflow.isEmpty {
                     Menu("More") {
-                        ForEach(overflow) { a in Button(a.label, action: a.perform) }
+                        ForEach(overflow) { menuItem($0) }
                     }
                     .menuStyle(.button)
                     .pdButton(tip: String(localized: "More actions"))
@@ -679,7 +686,27 @@ struct PopupCardView<Details: View>: View {
         }
     }
 
+    @ViewBuilder
+    private func menuItem(_ a: PopupCard.Action) -> some View {
+        if a.menu.isEmpty {
+            Button(a.label, action: a.perform)
+        } else {
+            Menu(a.label) { ForEach(a.menu) { Button($0.title, action: $0.run) } }
+        }
+    }
+
+    @ViewBuilder
     private func actionButton(_ a: PopupCard.Action, level: PopupLevel) -> some View {
+        if a.menu.isEmpty {
+            plainActionButton(a, level: level)
+        } else {
+            Menu(a.label) { ForEach(a.menu) { Button($0.title, action: $0.run) } }
+                .menuStyle(.button)
+                .pdButton(tip: a.help)
+        }
+    }
+
+    private func plainActionButton(_ a: PopupCard.Action, level: PopupLevel) -> some View {
         let button = Button(action: a.perform) {
             if let image = a.systemImage { Label(a.label, systemImage: image) } else { Text(a.label) }
         }

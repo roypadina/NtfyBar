@@ -52,7 +52,9 @@ final class EffectPerformer {
                 showPopup(request, playSound: false)
             case let .pluginPopup(request):
                 let content = request.content
-                PopupPanel.show(content, style: style(content)) { [weak self] button, state in self?.handle(button, in: state) }
+                PopupPanel.show(content, style: style(content), ifUnread: unreadCheck(for: content)) { [weak self] button, state in
+                    self?.handle(button, in: state)
+                }
             case let .summaryPopup(topicId, label, count):
                 showSummaryPopup(topicId: topicId, label: label, count: count)
             case let .copy(text):
@@ -269,9 +271,14 @@ final class EffectPerformer {
         PopupPanel.show(content, style: style(content), prepare: { [weak self] state in
             self?.watchPicture(state)
             if let failed { state.failed = failed }
-        }) { [weak self] button, state in
+        }, ifUnread: unreadCheck(for: content)) { [weak self] button, state in
             self?.handle(button, in: state)
         }
+    }
+
+    private func unreadCheck(for content: PopupContent) -> (() -> Bool)? {
+        guard let topic = content.topicId, let id = content.messageId else { return nil }
+        return { [weak self] in self?.model.engine.history.message(topicId: topic, id: id)?.read == false }
     }
 
     /// Resolved once, when the popup opens.

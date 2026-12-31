@@ -31,6 +31,22 @@
         }
       }
     },
+    "%@ %@ is ready" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@ is ready"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ %@ 已就绪"
+          }
+        }
+      }
+    },
     "%@ (plugin unavailable)" : {
       "localizations" : {
         "zh-Hans" : {
@@ -519,6 +535,32 @@
         }
       }
     },
+    "%lld updates since %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld updates since %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自 %2$@ 以来的 %1$lld 次更新"
+          }
+        }
+      }
+    },
+    "%lld versions newer than yours" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "比当前版本新 %lld 个版本"
+          }
+        }
+      }
+    },
     "%lld · %@" : {
       "localizations" : {
         "en" : {
@@ -572,6 +614,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 天"
+          }
+        }
+      }
+    },
+    "1 hour" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 小时"
           }
         }
       }
@@ -646,6 +698,16 @@
         }
       }
     },
+    "15 minutes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "15 分钟"
+          }
+        }
+      }
+    },
     "2" : {
       "shouldTranslate" : false
     },
@@ -655,6 +717,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "20 秒"
+          }
+        }
+      }
+    },
+    "4 hours" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "4 小时"
           }
         }
       }
@@ -725,6 +797,18 @@
         }
       }
     },
+    "A message pop-up." : {
+      "comment" : "Guide page, picture",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一条消息的弹窗。"
+          }
+        }
+      }
+    },
     "A newer version is already installed" : {
       "localizations" : {
         "zh-Hans" : {
@@ -743,18 +827,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "一条“已保存 3 个文件”的通知，下方是下载文件夹的设置。"
-          }
-        }
-      }
-    },
-    "A popup floats above your windows without taking the focus and carries the message's own buttons; Stays keeps it until you dismiss it. Point at a small popup or click it to open it." : {
-      "comment" : "Guide page, text",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "弹窗出现在窗口上方时不会抢占焦点。你可以直接使用消息自带的按钮。选取“一直显示”后，弹窗会一直保留，直到你将其关闭。将指针移到小弹窗上或点按即可展开。"
           }
         }
       }
@@ -1659,6 +1731,18 @@
         }
       }
     },
+    "Choose when to hear about updates in Settings. Drag a pop-up to move it. Use Snooze to bring an unread message back later." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在设置中选择何时接收更新提醒。拖动即可移动弹窗。点击「稍后提醒」可再次显示未读消息。"
+          }
+        }
+      }
+    },
     "Choose where to save received files" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1813,6 +1897,16 @@
         }
       }
     },
+    "Close" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭"
+          }
+        }
+      }
+    },
     "Close (Esc); the %@ Guide stays in the app's menus" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1839,6 +1933,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示时长"
+          }
+        }
+      }
+    },
+    "Close the pop-up for this version" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭此版本的更新弹窗"
           }
         }
       }
@@ -2829,6 +2933,18 @@
         }
       }
     },
+    "Drag a popup to move it or snooze an unread message." : {
+      "comment" : "Guide page, changed",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拖动即可移动弹窗，也可稍后提醒未读消息。"
+          }
+        }
+      }
+    },
     "Drop files here, or Add…" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3603,6 +3719,16 @@
         }
       }
     },
+    "In a week" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一周后"
+          }
+        }
+      }
+    },
     "Include app and Mac details" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3769,6 +3895,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "名称"
+          }
+        }
+      }
+    },
+    "Later" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "稍后"
           }
         }
       }
@@ -3961,6 +4097,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "由 Roy Padina 开发"
+          }
+        }
+      }
+    },
+    "Manual check" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手动检查"
           }
         }
       }
@@ -4425,6 +4571,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NtfyBar ★ 收据"
+          }
+        }
+      }
+    },
+    "Never check" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从不检查"
           }
         }
       }
@@ -5213,6 +5369,16 @@
         }
       }
     },
+    "Once a week" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每周一次"
+          }
+        }
+      }
+    },
     "One more thing to do" : {
       "localizations" : {
         "zh-Hans" : {
@@ -5873,6 +6039,18 @@
         }
       }
     },
+    "Point at a small popup or click it to open it. Drag it to move it. Use Snooze to see an unread message again later." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将指针移到小弹窗上或点击即可展开。拖动即可移动。点击「稍后提醒」可再次显示未读消息。"
+          }
+        }
+      }
+    },
     "Popup" : {
       "localizations" : {
         "zh-Hans" : {
@@ -5919,18 +6097,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "弹窗一直显示"
-          }
-        }
-      }
-    },
-    "Popups no longer have keyboard shortcuts; use their buttons." : {
-      "comment" : "Guide page, changed",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "现在可使用弹窗按钮进行操作，弹窗快捷键已移除。"
           }
         }
       }
@@ -6169,6 +6335,16 @@
         }
       }
     },
+    "Quietly" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "静默提醒"
+          }
+        }
+      }
+    },
     "Quit NtfyBar" : {
       "localizations" : {
         "zh-Hans" : {
@@ -6215,6 +6391,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "读取触发插件的主题中较早的消息。"
+          }
+        }
+      }
+    },
+    "Read the changes and install the update" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看更新内容并安装"
           }
         }
       }
@@ -6367,6 +6553,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重新载入插件"
+          }
+        }
+      }
+    },
+    "Remind me later" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "稍后提醒我"
           }
         }
       }
@@ -6607,6 +6803,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "审阅并启用…"
+          }
+        }
+      }
+    },
+    "Right away" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立即提醒"
           }
         }
       }
@@ -7577,6 +7783,16 @@
         }
       }
     },
+    "Show a small pop-up once for each version" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每个版本仅显示一次小弹窗"
+          }
+        }
+      }
+    },
     "Show in Guide" : {
       "localizations" : {
         "zh-Hans" : {
@@ -7687,6 +7903,16 @@
         }
       }
     },
+    "Show this pop-up again later" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "稍后重新显示此弹窗"
+          }
+        }
+      }
+    },
     "Show unread messages only" : {
       "localizations" : {
         "zh-Hans" : {
@@ -7763,6 +7989,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "跳过主题原有操作"
+          }
+        }
+      }
+    },
+    "Snooze" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "稍后提醒"
           }
         }
       }
@@ -7989,6 +8225,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "任务“**照片**”：3 小时 12 分钟内处理了 412 GB，`0 个错误`。"
+          }
+        }
+      }
+    },
+    "Tell me about new versions" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新版本提醒方式"
           }
         }
       }
@@ -8637,6 +8883,16 @@
         }
       }
     },
+    "Tomorrow" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "明天"
+          }
+        }
+      }
+    },
     "Too many reports from this network right now. Try again later, or open the report on GitHub." : {
       "localizations" : {
         "zh-Hans" : {
@@ -8975,6 +9231,28 @@
         }
       }
     },
+    "Update choices and movable pop-ups" : {
+      "comment" : "Guide page, title",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新提醒选项和可移动的弹窗"
+          }
+        }
+      }
+    },
+    "Update ready" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新已就绪"
+          }
+        }
+      }
+    },
     "Updated" : {
       "localizations" : {
         "zh-Hans" : {
@@ -8991,6 +9269,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 中的更新内容"
+          }
+        }
+      }
+    },
+    "Updates" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新"
+          }
+        }
+      }
+    },
+    "Updates install automatically when you quit." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出时自动安装更新。"
           }
         }
       }
@@ -9109,6 +9407,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "版本 %1$@（%2$@）"
+          }
+        }
+      }
+    },
+    "Version %@ is ready" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "版本 %@ 已就绪"
+          }
+        }
+      }
+    },
+    "Version history" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "版本历史"
           }
         }
       }
@@ -9245,6 +9563,16 @@
         }
       }
     },
+    "What's New and Install…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看更新内容并安装…"
+          }
+        }
+      }
+    },
     "What's New in %@" : {
       "localizations" : {
         "zh-Hans" : {
@@ -9271,6 +9599,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NtfyBar 新功能 · 未读"
+          }
+        }
+      }
+    },
+    "What's New…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新内容…"
           }
         }
       }

@@ -22,7 +22,7 @@ final class LanguageGuideTests: XCTestCase {
             XCTAssertEqual(GuideSchedule.pending([page], seen: "1.1.0", current: "1.2.0").map(\.id), ["news-id"])
             let badge = GuideSchedule.badge(page, seen: "1.1.0")
             XCTAssertEqual(badge.version, "1.2.0")
-            GuideSchedule.closedNews(store, from: "1.1.0", current: badge.version)
+            GuideSchedule.closedNews(store, batch: GuideBatch(pages: [page], from: "1.1.0", through: badge.version))
             XCTAssertEqual(store.newsFrom, "1.1.0")
             XCTAssertEqual(store.newsSeenVersion, "1.2.0")
         }
@@ -59,17 +59,11 @@ final class LanguageGuideTests: XCTestCase {
     }
 
     func testUpdateVersionStaysSeparateFromTheMenuTitle() throws {
-        let info = Updates.Info.shared
-        let old = info.version
-        defer { info.version = old }
         try withLanguage(["Install Update %@…": "安装更新 %@…", "Check for Updates…": "检查更新…", "1.12.3": "版本"]) {
-            info.version = nil
-            XCTAssertEqual(Updates.menuTitle, "检查更新…")
-            info.version = "1.12.3"
-            XCTAssertEqual(Updates.menuTitle, "安装更新 1.12.3…")
-            XCTAssertEqual(Updates.availableVersion, "1.12.3")
+            XCTAssertEqual(Updates.menuTitle(for: nil), "检查更新…")
+            XCTAssertEqual(Updates.menuTitle(for: "1.12.3"), "安装更新 1.12.3…")
         }
-        XCTAssertEqual(Updates.menuTitle, "Install Update 1.12.3…")
+        XCTAssertEqual(Updates.menuTitle(for: "1.12.3"), "Install Update 1.12.3…")
     }
 
     func testUsageReportsTheFirstPreferredLanguageCode() throws {

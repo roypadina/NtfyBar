@@ -14,11 +14,13 @@ swiftc -swift-version 6 -Onone -parse-as-library -module-name NtfyBarCore -emit-
   -emit-library -static -o "$BUILD/libNtfyBarCore.a" $(find "$APP/Sources/NtfyBarCore" -name '*.swift' | sort)
 # The look: the package at the version SwiftPM fetched (`swift build` once first), as a static module.
 "${PDS:-$APP/.build/checkouts/PadinaDesignSystem}/Scripts/build-module.sh" "$BUILD/pds" "$(uname -m)-apple-macos14"
-# The app target as a module, minus its @main (Entry.swift) and Sparkle (Updates.swift, stubbed): the scene draws the real popup and panel.
+# Sparkle is linked by the app target. The demo omits the app entry point.
+SPARKLE="${SPARKLE:-$APP/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64}"
 swiftc -swift-version 5 -parse-as-library -Onone -enable-testing -module-name NtfyBarApp -emit-module -emit-module-path "$BUILD/NtfyBarApp.swiftmodule" \
-  -emit-library -static -o "$BUILD/libNtfyBarApp.a" -I "$BUILD" -I "$BUILD/pds" \
-  $(find "$APP/Sources/NtfyBarApp" -name '*.swift' ! -name Entry.swift ! -name Updates.swift | sort) "$HERE/stubs.swift"
-swiftc -swift-version 5 -parse-as-library -O -I "$BUILD" -L "$BUILD" -lNtfyBarApp -lNtfyBarCore -licucore -I "$BUILD/pds" -L "$BUILD/pds" -lPadinaDesignSystem -o "$BUILD/demo" \
+  -emit-library -static -o "$BUILD/libNtfyBarApp.a" -I "$BUILD" -I "$BUILD/pds" -F "$SPARKLE" \
+  $(find "$APP/Sources/NtfyBarApp" -name '*.swift' ! -name Entry.swift | sort)
+swiftc -swift-version 5 -parse-as-library -O -I "$BUILD" -L "$BUILD" -lNtfyBarApp -lNtfyBarCore -licucore -I "$BUILD/pds" -L "$BUILD/pds" -lPadinaDesignSystem \
+  -F "$SPARKLE" -framework Sparkle -Xlinker -rpath -Xlinker "$SPARKLE" -o "$BUILD/demo" \
   "$KIT/DemoKit.swift" "$HERE/scene.swift"
 rm -rf "$BUILD/frames"
 rm -rf "$BUILD/cfg" "$BUILD/home"                                                # throwaway config, history and preferences
