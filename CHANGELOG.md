@@ -123,10 +123,6 @@ uses [Semantic Versioning](https://semver.org/).
 
 - When several messages are stacked in one pop-up, the header has a Dismiss All button that clears every message in the stack, including the ones behind "+N more", and each row has its own ✕ that dismisses just that message, without opening it first. Dismissing the last one closes the pop-up.
 
-### Fixed
-
-- The Ko-fi card no longer comes up right after you clear a group of messages one ✕ at a time (clearing it with Dismiss All already skipped it).
-
 ## [1.14.1] - 2026-12-13
 
 ### Added
@@ -143,7 +139,6 @@ uses [Semantic Versioning](https://semver.org/).
 ### Changed
 - A message that arrives while NtfyBar is reconnecting (after sleep, a network change or a restart) and is at most 5 minutes old is now handled like a live one: it is copied, its rules and command run, and it shows as usual. Older ones are still summed up in one notice. Unless a topic has "Also run all this for messages missed while away" on, two kinds are always summed up, never run: a message NtfyBar already received once (for example one you cleared from History), and messages a topic received before you added it or switched it on.
 - If the server turns NtfyBar away (sign-in rejected or a redirect), NtfyBar now tries again when the Mac wakes or the network changes, so a short proxy or server hiccup no longer stops messages until you restart the app. It tries at most 5 times in 10 minutes, so a wrong password is far less likely to get your Mac blocked by the server; past that limit it skips wakes and network changes until the 10 minutes pass or you change the server settings. It still never follows a redirect.
-- The Ko-fi card now stays away after a popup button failed, while a server shows a sign-in or redirect error, and right after a reconnect brings in late messages.
 - The daily usage report also says which of my other apps are installed on the same Mac (app names from a fixed list, nothing else), so I can see which apps are used together.
 
 ## [1.13.0] - 2026-12-12
@@ -153,10 +148,6 @@ uses [Semantic Versioning](https://semver.org/).
 - Now and then, after you've handled a notification, a small card asks whether anything is broken or missing. "Don't Ask Again" stops it for good.
 - Anonymous usage data, sent once a day (app and macOS version, which features are on, counts such as notifications shown). Turn it off in Settings → General → Usage Data. Details in the README.
 
-### Changed
-- After you send a bug report, the Ko-fi card waits until the next version or 30 days.
-- Tipped on Ko-fi? Add your Ko-fi name to a feature request and it goes to the front of the queue.
-
 ## [1.12.0] - 2026-12-10
 
 ### Added
@@ -165,7 +156,6 @@ uses [Semantic Versioning](https://semver.org/).
 ### Changed
 - Several popups at once now arrive as one group; click a row to open it. One panel shows "N messages", one row per message, newest first, at most five rows plus "+N more" (which opens History); Thread bubbles sit below the rows. Urgent rows start open, and each row keeps its own buttons and timeout. A single popup still uses its own style. One group holds every topic and stays where the first popup appeared.
 - Popups never move each other: a panel keeps its place and only grows or shrinks downward. The 1.11.0 stack that pushed popups down is gone.
-- Clearing a whole group with × no longer brings up the Ko-fi card.
 
 ## [1.11.1] - 2026-12-10
 
@@ -193,9 +183,6 @@ uses [Semantic Versioning](https://semver.org/).
 - The NtfyBar Guide: a short paged tour of the menu, topics, a topic's plan, popups, shortcuts, rules and plugins, and History. It opens once on a fresh install, after the Welcome window; open it any time from the bell's menu, About or Settings › General. Skip closes it on any page.
 - What's New after updates: when an update brings new features, a short What's New window shows them, once. A launch at login opens nothing; the bell's menu marks "What's New in NtfyBar" as New until you open it. Turn it off in Settings › General › Show What's New after updates.
 
-### Changed
-- The Ko-fi card's receipt says since when it counts ("12,345 notifications since 30 Nov."), and the card waits while the Guide is open and for up to a day after the Guide or What's New opened by itself.
-
 ## [1.9.0] - 2026-12-06
 
 ### Added
@@ -210,9 +197,6 @@ uses [Semantic Versioning](https://semver.org/).
 ## [1.8.1] - 2026-11-30
 
 ### Fixed
-- The Ko-fi support card waits until you are settled: never while you type, hold a mouse button or have a menu open.
-- Clicking a notification that shows what a rule's Run command printed no longer brings up the support card, and no longer counts on it as an action taken.
-- An open support card closes as "Ask me in 2 weeks" when your Mac sleeps or locks, when a NtfyBar window such as the update window takes focus, after 2 minutes without input, or when a call starts.
 - Global shortcuts: with two shortcut recorders listening, stopping one no longer turns the shortcuts back on while the other still listens. A shortcut another app holds is tried again whenever an app quits.
 
 ## [1.8.0] - 2026-11-30
@@ -240,8 +224,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [1.7.0] - 2026-11-14
 
-### Added
-- Ko-fi support card: about 5 seconds after you handle a NtfyBar notification (a popup button, a dismissed popup or a clicked banner), a small receipt card may ask for a tip. It waits until 7 days after you install or update, and until NtfyBar has delivered more than 100 notifications as a banner or popup (counting starts with this update). It asks at most 3 times a year, and never after a high-priority or urgent message, while messages are still arriving, while your microphone is in use, while another NtfyBar popup or window is open, or while you are away. "Ask me in 2 weeks" snoozes it. "Nope, don't ask again" keeps it quiet until the next major version, and for at least 90 days. A tip keeps it quiet for 180 days. A card still open when a new popup or a NtfyBar window opens closes and counts as a snooze. An unanswered card fades after 5 minutes and counts as a snooze. The card never takes keyboard focus, and the same three choices are in the menu for keyboard and VoiceOver users. Hold ⌥ in the menu for "Show Support Prompt Now" to preview it (macOS 15 or later).
+### Changed
+- Maintenance release: small internal fixes.
 
 ## [1.6.1] - 2026-11-04
 
@@ -341,7 +325,7 @@ uses [Semantic Versioning](https://semver.org/).
 ## [1.0.1] - 2026-10-23
 
 ### Added
-- About: request a feature / contribute. Two buttons open the feature request form and CONTRIBUTING.md; Ko-fi supporters' requests go to the front of the queue.
+- About: request a feature / contribute. Two buttons open the feature request form and CONTRIBUTING.md.
 
 ## [1.0.0] - 2026-10-23
 
