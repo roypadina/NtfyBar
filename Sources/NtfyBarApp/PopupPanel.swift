@@ -21,8 +21,13 @@ final class PopupSnoozes {
 
     func contains(_ key: String) -> Bool { pending[key] != nil }
 
+    func allowsPopup(_ key: String, reopening: Bool) -> Bool {
+        if reopening { pending.removeValue(forKey: key) }
+        return !contains(key)
+    }
+
     // shortcut: snoozing hides the card for this message in memory and leaves History untouched.
-    func snooze(_ key: String, seconds: Int, ifUnread: @escaping () -> Bool, show: @escaping () -> Void) {
+    func snooze(_ key: String, seconds: Int, ifEligible: @escaping () -> Bool, show: @escaping () -> Void) {
         let token = UUID()
         pending[key] = token
         Task { [weak self] in
@@ -30,7 +35,15 @@ final class PopupSnoozes {
             await wait(seconds)
             guard pending[key] == token else { return }
             pending.removeValue(forKey: key)
-            if ifUnread() { show() }
+            if ifEligible() { show() }
+        }
+    }
+
+    @discardableResult
+    func retry(ifEligible: @escaping () -> Bool, show: @escaping () -> Void) -> Task<Void, Never> {
+        Task {
+            await wait(30)
+            if ifEligible() { show() }
         }
     }
 }
@@ -190,10 +203,25 @@ enum PopupPanel {
     }
 
     static func show(_ content: PopupContent, style: AlertStyle, announce: Bool = true, prepare: ((PopupState) -> Void)? = nil,
-                     ifUnread: (() -> Bool)? = nil, perform: @escaping Perform) {
-        guard !snoozes.contains(content.key) else { return }
+                     ifUnread: (() -> Bool)? = nil, canReplay: (() -> Bool)? = nil, reopening: Bool = false,
+                     perform: @escaping Perform) {
+        guard snoozes.allowsPopup(content.key, reopening: reopening) else { return }
         SupportPanel.interrupt()  // a Ko-fi card still open counts as "Ask me in 2 weeks"
-        if let (i, state) = find(key: content.key) {
+        let existing = find(key: content.key)
+        let state = existing?.1 ?? PopupState(content, style: style)
+        let eligible = { ifUnread?() != false && canReplay?() != false }
+        state.snooze = nil
+        if let ifUnread, ifUnread() {
+            state.snooze = { [weak state] seconds in
+                guard let state, ifUnread() else { return }
+                let content = state.content, style = state.style
+                snoozes.snooze(content.key, seconds: seconds, ifEligible: eligible) {
+                    show(content, style: style, prepare: prepare, ifUnread: ifUnread, canReplay: canReplay, perform: perform)
+                }
+                dismiss(state)
+            }
+        }
+        if let (i, _) = existing {
             state.content = content  // e.g. flood counter, plugin reply; the style stays
             prepare?(state)
             restartTimer(state, in: active[i].feed)
@@ -201,18 +229,7 @@ enum PopupPanel {
             DispatchQueue.main.async { update(active.firstIndex { $0.feed.items.contains { $0 === state } }) }
             return
         }
-        let state = PopupState(content, style: style)
         prepare?(state)
-        if let ifUnread {
-            state.snooze = { [weak state] seconds in
-                guard let state else { return }
-                let content = state.content
-                snoozes.snooze(content.key, seconds: seconds, ifUnread: ifUnread) {
-                    show(content, style: style, prepare: prepare, ifUnread: ifUnread, perform: perform)
-                }
-                dismiss(state)
-            }
-        }
         let isPreview = content.key == previewKey
         // One panel for every topic (as the Thread always was): two popups never sit side by side or overlap.
         if !isPreview, let i = active.firstIndex(where: { !$0.isPreview }) {
@@ -228,9 +245,9 @@ enum PopupPanel {
         if !isPreview { dismiss(key: previewKey) }  // a real popup arriving: the Settings sample goes, never covered
         // No screen (waking from sleep, displays not attached yet): retry instead of losing it.
         guard let screen = screenUnderMouse() else {
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(30))
-                show(content, style: style, announce: announce, prepare: prepare, ifUnread: ifUnread, perform: perform)
+            snoozes.retry(ifEligible: { reopening || eligible() }) {
+                show(content, style: style, announce: announce, prepare: prepare, ifUnread: ifUnread,
+                     canReplay: canReplay, reopening: reopening, perform: perform)
             }
             return
         }

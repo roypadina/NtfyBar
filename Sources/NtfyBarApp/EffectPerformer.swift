@@ -52,7 +52,8 @@ final class EffectPerformer {
                 showPopup(request, playSound: false)
             case let .pluginPopup(request):
                 let content = request.content
-                PopupPanel.show(content, style: style(content), ifUnread: unreadCheck(for: content)) { [weak self] button, state in
+                PopupPanel.show(content, style: style(content), ifUnread: unreadCheck(for: content),
+                                canReplay: replayCheck(for: content)) { [weak self] button, state in
                     self?.handle(button, in: state)
                 }
             case let .summaryPopup(topicId, label, count):
@@ -263,7 +264,7 @@ final class EffectPerformer {
         NSWorkspace.shared.open(url)
     }
 
-    func showPopup(_ request: PopupRequest, playSound: Bool, failed: String? = nil) {
+    func showPopup(_ request: PopupRequest, playSound: Bool, failed: String? = nil, reopening: Bool = false) {
         let content = PopupContent.forMessage(request)
         if playSound, let sound = request.settings.sound(forPriority: request.message.priority) {
             NSSound(named: NSSound.Name(sound))?.play()
@@ -271,14 +272,23 @@ final class EffectPerformer {
         PopupPanel.show(content, style: style(content), prepare: { [weak self] state in
             self?.watchPicture(state)
             if let failed { state.failed = failed }
-        }, ifUnread: unreadCheck(for: content)) { [weak self] button, state in
+        }, ifUnread: unreadCheck(for: content), canReplay: replayCheck(for: content), reopening: reopening) { [weak self] button, state in
             self?.handle(button, in: state)
         }
     }
 
-    private func unreadCheck(for content: PopupContent) -> (() -> Bool)? {
+    func unreadCheck(for content: PopupContent) -> (() -> Bool)? {
         guard let topic = content.topicId, let id = content.messageId else { return nil }
         return { [weak self] in self?.model.engine.history.message(topicId: topic, id: id)?.read == false }
+    }
+
+    func replayCheck(for content: PopupContent) -> (() -> Bool)? {
+        guard let topicID = content.topicId else { return nil }
+        return { [weak self] in
+            guard let config = self?.model.engine.config, let topic = config.topic(topicID) else { return false }
+            let now = Date()
+            return !config.isPaused(at: now) && !topic.isMuted(at: now)
+        }
     }
 
     /// Resolved once, when the popup opens.

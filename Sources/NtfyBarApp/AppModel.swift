@@ -151,7 +151,7 @@ final class AppModel {
 
     func showRecent(_ m: Message) {
         engine.markRead(m)
-        performer.showPopup(request(for: m), playSound: false)
+        performer.showPopup(request(for: m), playSound: false, reopening: true)
     }
 
     /// `m` as its topic's popup shows it.
