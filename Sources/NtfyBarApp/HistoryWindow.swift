@@ -93,7 +93,11 @@ struct HistoryView: View {
                     Text("\(note.title). \(note.body)").font(PDType.meta).foregroundStyle(Theme.look.secondaryInk)
                         .textSelection(.enabled).padding(10).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                if let offer = model.undo.offer { UndoBar(undo: model.undo, offer: offer) }
+                if let offer = model.undo.offer {
+                    UndoBar(undo: model.undo, offer: offer)
+                } else if model.agentCopy.messageID != nil {
+                    AgentCopyBar()
+                }
             }
             .background(Theme.look.window)
         }

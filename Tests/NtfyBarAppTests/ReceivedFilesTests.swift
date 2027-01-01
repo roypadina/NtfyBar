@@ -58,10 +58,10 @@ final class ReceivedFilesTests: QACase {
         let menu = StatusItem.makeMenu(app.model)
         XCTAssertEqual(menu.items[try XCTUnwrap(menu.items.firstIndex { $0.title == "History…" }) + 1].title, "Open Downloads")
         let recent = try XCTUnwrap(menu.item(withTitle: "Recent")?.submenu)
-        XCTAssertEqual(recent.item(withTitle: app.model.recentTitle(plain))?.submenu?.items.map(\.title), ["Copy", "Open"])
+        XCTAssertEqual(recent.item(withTitle: app.model.recentTitle(plain))?.submenu?.items.map(\.title), ["Copy", "Copy for Agent", "Open"])
         for message in [link, picture] {
             XCTAssertEqual(recent.item(withTitle: app.model.recentTitle(message))?.submenu?.items.map(\.title),
-                           ["Copy", "Open", "Show Its Popup Again"])
+                           ["Copy", "Copy for Agent", "Open", "Show Its Popup Again"])
         }
         let copy = try XCTUnwrap(recent.item(withTitle: app.model.recentTitle(picture))?.submenu?.item(withTitle: "Copy"))
         XCTAssertTrue(NSApplication.shared.sendAction(try XCTUnwrap(copy.action), to: copy.target, from: copy))

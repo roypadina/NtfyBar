@@ -841,6 +841,18 @@
         }
       }
     },
+    "A received message popup with the Copy for Agent button." : {
+      "comment" : "Guide page, picture",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收到的消息弹窗，其中有“拷贝给智能体”按钮。"
+          }
+        }
+      }
+    },
     "A short guide walks through topics, popups, shortcuts, rules and History. Open it any time from NtfyBar Guide in the bell's menu, in About or in Settings › General." : {
       "comment" : "Guide page, text",
       "extractionState" : "manual",
@@ -1473,6 +1485,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "上一页"
+          }
+        }
+      }
+    },
+    "Backup failed" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "备份失败"
           }
         }
       }
@@ -2227,6 +2249,16 @@
         }
       }
     },
+    "Copied" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已拷贝"
+          }
+        }
+      }
+    },
     "Copied (%lld characters)" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2243,6 +2275,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已拷贝 ✓"
+          }
+        }
+      }
+    },
+    "Copied. Paste it into an agent's session." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已拷贝。请粘贴到智能体会话中。"
           }
         }
       }
@@ -2317,6 +2359,28 @@
         }
       }
     },
+    "Copy a prompt about a received message and paste it into an agent session you already have open. Find Copy for Agent in popups and message menus." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝收到的消息的提示词，并将其粘贴到已打开的智能体会话中。弹窗和消息菜单中都有“拷贝给智能体”。"
+          }
+        }
+      }
+    },
+    "Copy a prompt for an agent session that is already running" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝提示词，供已打开的智能体会话使用"
+          }
+        }
+      }
+    },
     "Copy button" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2333,6 +2397,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拷贝文件"
+          }
+        }
+      }
+    },
+    "Copy for Agent" : {
+      "comment" : "Guide page, title",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝给智能体"
           }
         }
       }
@@ -2969,18 +3045,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在下载并验证 %@…"
-          }
-        }
-      }
-    },
-    "Drag a popup to move it or snooze an unread message." : {
-      "comment" : "Guide page, changed",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "拖动即可移动弹窗，也可稍后提醒未读消息。"
           }
         }
       }
@@ -6089,14 +6153,14 @@
         }
       }
     },
-    "Point at a small popup or click it to open it. Drag it to move it. Use Snooze to see an unread message again later." : {
+    "Point at a small popup or click it to open it. Drag it to move it. Snooze brings an unread message back later. Use Copy for Agent to copy a prompt, or look under Snooze or More when space is tight." : {
       "comment" : "Guide page, text",
       "extractionState" : "manual",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "将指针移到小弹窗上或点击即可展开。拖动即可移动。点击「稍后提醒」可再次显示未读消息。"
+            "value" : "将指针移到小弹窗上或点击它即可展开。拖动弹窗可移动它。使用“稍后提醒”可让未读消息稍后再次弹出。使用“拷贝给智能体”可拷贝提示词。如果按钮放不下，可在“稍后提醒”或“更多”菜单中找到它。"
           }
         }
       }
@@ -8573,6 +8637,16 @@
         }
       }
     },
+    "The nightly backup stopped after 3 of 12 files." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "夜间备份在完成 12 个文件中的 3 个后停止。"
+          }
+        }
+      }
+    },
     "The offsite NAS hasn't confirmed last night's copy." : {
       "localizations" : {
         "zh-Hans" : {
@@ -9389,6 +9463,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请使用 24 小时制，格式为 HH:MM，例如 20:00。设置尚未保存。"
+          }
+        }
+      }
+    },
+    "Use Copy for Agent to take a received message into an agent session." : {
+      "comment" : "Guide page, changed",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用“拷贝给智能体”将收到的消息带入智能体会话。"
           }
         }
       }

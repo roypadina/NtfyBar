@@ -77,7 +77,7 @@ final class RecentPanelTests: XCTestCase {
                               "About NtfyBar", "NtfyBar Guide", "⌥ Show All What's New Pages", "Support on Ko-fi ☕", "⌥ Show Support Prompt Now", "-", "Quit NtfyBar"])
         XCTAssertFalse(menu.items[0].isEnabled, "the state is a line, not a command")
         XCTAssertEqual(menu.items[1].submenu?.items.map(\.title), ["Copy Latest Message", "Open Latest Link", "", model.recentTitle(model.engine.recent[0])])
-        XCTAssertEqual(menu.items[1].submenu?.items.last?.submenu?.items.map(\.title), ["Copy", "Open", "Show Its Popup Again"])
+        XCTAssertEqual(menu.items[1].submenu?.items.last?.submenu?.items.map(\.title), ["Copy", "Copy for Agent", "Open", "Show Its Popup Again"])
         XCTAssertEqual(menu.items[5].submenu?.items.map(\.title), ["For 15 Minutes", "For 1 Hour", "Until Resumed"])
         model.engine.markAllRead()
         XCTAssertEqual(StatusItem.makeMenu(model).items.first { $0.title == "Mark All Read" }?.isEnabled, false)
@@ -253,7 +253,7 @@ final class RecentPanelTests: XCTestCase {
         add("new", time: 2, click: "https://example.com")
         let list = list(), m = list.messages[0]
         func titles(_ menu: NSMenu) -> [String] { menu.items.map { $0.isSeparatorItem ? "-" : $0.title } }
-        XCTAssertEqual(titles(list.menu(m)), ["Open Link", "Copy Message", "Copy Title", "Copy Link", "-", "Mark Read", "Mark Older as Read", "-",
+        XCTAssertEqual(titles(list.menu(m)), ["Open Link", "Copy Message", "Copy Title", "Copy Link", "Copy for Agent", "-", "Mark Read", "Mark Older as Read", "-",
                                               "Show Its Popup Again", "Open in History", "Mute This Topic", "-", "Delete from History"])
         XCTAssertEqual(list.menu(m).items.filter { !$0.keyEquivalent.isEmpty }.map(\.keyEquivalent), ["c", "r", "\u{8}"])
         XCTAssertTrue(list.menu(m).items.allSatisfy { $0.keyEquivalent.isEmpty || $0.keyEquivalentModifierMask.isEmpty })
@@ -268,6 +268,60 @@ final class RecentPanelTests: XCTestCase {
         XCTAssertTrue(model.engine.config.topics[0].isMuted(at: Date()))
         model.engine.mute(m.topicId, until: nil)
         XCTAssertTrue(titles(list.menu(m)).contains("Mute This Topic"))
+    }
+
+    func testAgentCopyKeepsMessageAndPopupState() throws {
+        add("received", time: 1)
+        let list = list(), message = try XCTUnwrap(list.messages.first)
+        let performer = model.performer
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        performer.pasteboard = board
+        let config = model.engine.config, historyChanges = model.engine.historyChanges
+        let support = model.engine.supportPrompt.actions
+
+        let item = try XCTUnwrap(list.menu(message).items.first { $0.title == "Copy for Agent" })
+        XCTAssertEqual(item.keyEquivalent, "")
+        XCTAssertTrue(NSApplication.shared.sendAction(try XCTUnwrap(item.action), to: item.target, from: item))
+        XCTAssertTrue(try XCTUnwrap(board.string(forType: .string)).contains("Commands may not read"))
+        XCTAssertEqual(model.agentCopy.messageID, message.id)
+        XCTAssertNotNil(list.menu(message).items.first { $0.title == "Copied" })
+
+        let request = model.request(for: message)
+        let state = PopupState(PopupContent.forMessage(request))
+        let timer = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
+        defer { timer.cancel() }
+        state.timer = timer
+        state.snooze = { _ in XCTFail("Copy must not snooze the popup") }
+        performer.prepareAgentCopy(request, in: state)
+        let view = PopupView(state: state)
+        let card = view.card(state)
+        XCTAssertFalse(card.actions.contains { $0.id == card.agentCopy?.id })
+        let agentCopy = try XCTUnwrap(card.agentCopy)
+        XCTAssertFalse(agentCopy.prominent)
+        XCTAssertEqual(card.withAgentCopyInMenu(card.actions).first { $0.id == "ntfybar.snooze" }?.menuTail?.title, "Copy for Agent")
+        agentCopy.perform()
+        XCTAssertEqual(view.card(state).agentCopy?.label, "Copied")
+        XCTAssertEqual(view.card(state).agentCopy?.systemImage, "checkmark")
+        XCTAssertFalse(timer.isCancelled)
+        XCTAssertNotNil(state.timer)
+        XCTAssertEqual(model.engine.history.message(topicId: message.topicId, id: message.ntfy.id), message)
+        XCTAssertEqual(model.engine.historyChanges, historyChanges)
+        XCTAssertEqual(model.engine.supportPrompt.actions, support)
+        XCTAssertEqual(model.engine.config, config)
+        XCTAssertNil(model.undo.offer)
+
+        var sent = message
+        sent.sent = true
+        XCTAssertNil(model.agentCopyItem(for: sent))
+        let sentRequest = model.request(for: sent)
+        let sentState = PopupState(PopupContent.forMessage(sentRequest))
+        performer.prepareAgentCopy(sentRequest, in: sentState)
+        XCTAssertNil(view.card(sentState).agentCopy)
+        XCTAssertNil(view.card(PopupState(PopupContent.flood(topicId: message.topicId, label: "Builds", count: 7))).agentCopy)
+        let plugin = try PopupSpec.parse(JSONValue.parse(#"{"title":"A plugin popup","blocks":[]}"#)!)
+            .content(key: "popup", label: "Builds", pluginName: "Demo", topicId: message.topicId, messageId: message.ntfy.id)
+        XCTAssertNil(view.card(PopupState(plugin)).agentCopy)
     }
 
     // MARK: topics in the panel

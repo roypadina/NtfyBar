@@ -44,9 +44,9 @@ enum GuideApp {
                   title: "Choose what each message does",
                   text: "Under When a message arrives, Show picks a macOS notification, NtfyBar's popup, both or nothing, then how long the popup stays and its sound. Handle important messages differently gives priority 4 and 5 their own plan.",
                   picture: "A topic's plan: notification and popup for 20 seconds, important messages stay with a sound.", art: .plan),
-        GuidePage(tour: "popup", introduced: "1.10.0", updated: "1.19.0", changed: "Drag a popup to move it or snooze an unread message.",
+        GuidePage(tour: "popup", introduced: "1.10.0", updated: "NEXT", changed: "Use Copy for Agent to take a received message into an agent session.",
                   title: "Popups you can act on",
-                  text: "Point at a small popup or click it to open it. Drag it to move it. Use Snooze to see an unread message again later.",
+                  text: "Point at a small popup or click it to open it. Drag it to move it. Snooze brings an unread message back later. Use Copy for Agent to copy a prompt, or look under Snooze or More when space is tight.",
                   picture: "An urgent popup from the Home topic with Open dashboard, Copy and Dismiss buttons.", art: .popup),
         GuidePage(tour: "popup-style", introduced: "1.11.0", updated: "1.12.0", changed: "Several popups at once now share one panel; click a row to open it.",
                   title: "Choose how popups look",
@@ -109,6 +109,10 @@ enum GuideApp {
                   title: "Update choices and movable pop-ups",
                   text: "Choose when to hear about updates in Settings. Drag a pop-up to move it. Use Snooze to bring an unread message back later.",
                   picture: "A message pop-up.", art: .popup, guide: "popup"),
+        GuidePage(news: "copy-for-agent", introduced: "NEXT",
+                  title: "Copy for Agent",
+                  text: "Copy a prompt about a received message and paste it into an agent session you already have open. Find Copy for Agent in popups and message menus.",
+                  picture: "A received message popup with the Copy for Agent button.", art: .copyForAgent, guide: "popup"),
         GuidePage(news: "fixes", introduced: "1.15.1", updated: "1.18.0", changed: "Lists the fixes in this update",
                   title: "Fixes in this update",
                   text: "What you sent no longer comes back as a new message after a restart. A message in Publish keeps its topic: when that one is off or gone, NtfyBar asks you to pick one. A downloaded file with a very long name keeps its type.",
@@ -117,7 +121,7 @@ enum GuideApp {
 }
 
 /// One picture per page; a What's New page adds its case here and its view in `GuidePicture`.
-enum GuideArt: CaseIterable { case menuBar, recentPanel, topics, plan, popup, shortcuts, plugins, history, styles, styleCases, groupBlock, language, sendFiles, savedFiles, commandLine }
+enum GuideArt: CaseIterable { case menuBar, recentPanel, topics, plan, popup, shortcuts, plugins, history, styles, styleCases, groupBlock, language, sendFiles, savedFiles, commandLine, copyForAgent }
 
 /// One page's picture: NtfyBar's own views (popup, History row, sidebar row, pill) with made-up, fixed data, or a
 /// drawn copy of a menu or form with the app's real labels. Never the user's config, inert, fits 512 × 250.
@@ -141,6 +145,7 @@ struct GuidePicture: View {
         case .sendFiles: sendFiles
         case .savedFiles: savedFiles
         case .commandLine: commandLine
+        case .copyForAgent: copyForAgent
         }
     }
 
@@ -375,8 +380,10 @@ struct GuidePicture: View {
 
     /// A real popup with made-up messages (several = a Thread), as it first appears (compact styles closed) or open;
     /// transparent inset cropped, scaled, inert.
-    static func popup(_ contents: [PopupContent], style: AlertStyle, open: Bool = false, scale: CGFloat) -> some View {
+    static func popup(_ contents: [PopupContent], style: AlertStyle, open: Bool = false, scale: CGFloat,
+                      configure: (PopupState) -> Void = { _ in }) -> some View {
         let feed = PopupFeed(contents.map { PopupState($0, style: style) })
+        feed.items.forEach(configure)
         feed.attached = true
         let view = PopupView(feed: feed, perform: { _, _ in }, relayout: {}, forceOpen: open)
         let height = open || style.collapsed == nil
@@ -392,6 +399,15 @@ struct GuidePicture: View {
 
     static func popup(_ u: PopupUrgency, style: AlertStyle? = nil, open: Bool = false, scale: CGFloat) -> some View {
         popup([PopupFixtures.content(u)], style: style ?? u.defaultStyle, open: open, scale: scale)
+    }
+
+    private var copyForAgent: some View {
+        let demo = PopupFixtures.message(localized("Home"), title: localized("Backup failed"),
+                                         body: localized("The nightly backup stopped after 3 of 12 files."), priority: 4)
+        return Self.popup([demo], style: .hairline, scale: 0.9) {
+            $0.snooze = { _ in }
+            $0.copyForAgent = { false }
+        }
     }
 
     private func caption(_ text: String) -> some View {

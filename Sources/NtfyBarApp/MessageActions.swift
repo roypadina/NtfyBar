@@ -30,7 +30,39 @@ final class UndoOffer {
     }
 }
 
+@MainActor @Observable
+final class AgentCopyNotice {
+    static var label: String { localized("Copy for Agent") }
+    static var copied: String { localized("Copied") }
+    static var tip: String { localized("Copy a prompt for an agent session that is already running") }
+    static var done: String { localized("Copied. Paste it into an agent's session.") }
+
+    private(set) var messageID: String?
+    @ObservationIgnored private var timer: Task<Void, Never>?
+
+    func show(_ message: Message) {
+        messageID = message.id
+        timer?.cancel()
+        timer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { self?.messageID = nil }
+        }
+    }
+}
+
 extension AppModel {
+    func agentCopyItem(for message: Message) -> NSMenuItem? {
+        guard !message.sent else { return nil }
+        let copied = agentCopy.messageID == message.id
+        let item = ClosureMenuItem(title: copied ? AgentCopyNotice.copied : AgentCopyNotice.label) { [weak self] in
+            guard let self, performer.copyForAgent(message, label: label(for: message.topicId)) else { return }
+            agentCopy.show(message)
+        }
+        item.image = NSImage(systemSymbolName: copied ? "checkmark" : "doc.on.doc", accessibilityDescription: nil)
+        item.toolTip = AgentCopyNotice.tip
+        return item
+    }
+
     /// Every bulk Mark Read goes through here, so each one can be undone.
     func markRead(_ filter: HistoryFilter, times: Range<Int64>? = nil, olderThan: Message? = nil) {
         let rows = engine.markRead(matching: filter, times: times, olderThan: olderThan)
@@ -123,6 +155,7 @@ enum MessageMenu {
         add(localized("Copy Message"), key: "c", run: copy)
         if let title = m.title, !title.isEmpty { add(localized("Copy Title")) { model.performer.copy(title) } }
         if let link { add(localized("Copy Link")) { model.performer.copy(link.absoluteString) } }
+        if let item = model.agentCopyItem(for: m) { menu.addItem(item) }
         menu.addItem(.separator())
         if !m.sent { add(m.read ? localized("Mark Unread") : localized("Mark Read"), key: "r") { model.setRead(m, !m.read) } }
         add(localized("Mark Older as Read"), enabled: model.engine.history.unreadCount(matching: list, olderThan: m) > 0) { model.markRead(list, olderThan: m) }
@@ -165,6 +198,15 @@ struct RightClickMenu: NSViewRepresentable {
         }
 
         override func menu(for event: NSEvent) -> NSMenu? { make?() }
+    }
+}
+
+struct AgentCopyBar: View {
+    var body: some View {
+        PDDone(AgentCopyNotice.done)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, PDSpace.edge).padding(.vertical, 9)
+            .overlay(alignment: .top) { Rectangle().fill(Theme.look.stroke).frame(height: 1) }
     }
 }
 

@@ -6,6 +6,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Copy for Agent** copies a prompt about a received message to paste into an agent session you already have open.
+
 ## [1.19.0] - 2026-12-31
 
 ### Added

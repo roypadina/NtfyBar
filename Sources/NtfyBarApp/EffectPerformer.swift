@@ -1,5 +1,6 @@
 import AppKit
 import NtfyBarCore
+import SwiftUI
 
 /// Carries out the Dispatcher's effects. Every URL goes through SafeOpen (http/https only).
 @MainActor
@@ -167,6 +168,17 @@ final class EffectPerformer {
         pasteboard.setString(text, forType: .string)
     }
 
+    // Manual copy, outside the popup action handler: no message handling or usage bookkeeping.
+    @discardableResult
+    func copyForAgent(_ message: Message, label: String) -> Bool {
+        guard let prompt = MessageAgentPrompt.make(message, label: label, config: model.engine.config,
+                                                  executable: Bundle.main.executableURL?.path ?? "", now: Date()) else { return false }
+        pasteboard.clearContents()
+        guard pasteboard.setString(prompt, forType: .string) else { return false }
+        AccessibilityNotification.Announcement(AgentCopyNotice.copied).post()
+        return true
+    }
+
     /// message id -> saved file, so Copy file after Download (or an auto-download) doesn't fetch twice.
     private var savedFiles: [String: URL] = [:]
     private var downloads: [String: Task<URL, Error>] = [:]
@@ -271,10 +283,19 @@ final class EffectPerformer {
         }
         PopupPanel.show(content, style: style(content), prepare: { [weak self] state in
             self?.watchPicture(state)
+            self?.prepareAgentCopy(request, in: state)
             if let failed { state.failed = failed }
         }, ifUnread: unreadCheck(for: content), canReplay: replayCheck(for: content), reopening: reopening) { [weak self] button, state in
             self?.handle(button, in: state)
         }
+    }
+
+    func prepareAgentCopy(_ request: PopupRequest, in state: PopupState) {
+        guard !request.message.sent else {
+            state.copyForAgent = nil
+            return
+        }
+        state.copyForAgent = { [weak self] in self?.copyForAgent(request.message, label: request.label) == true }
     }
 
     func unreadCheck(for content: PopupContent) -> (() -> Bool)? {

@@ -214,6 +214,7 @@ final class StatusItem: NSObject, NSPopoverDelegate {
                             if hasFile { model.performer.useRecentFile(m, copy: true) }
                             else { model.performer.copy(AppModel.copyText(m)) }
                         })
+                        if let item = model.agentCopyItem(for: m) { message.addItem(item) }
                         message.addItem(ClosureMenuItem(title: localized("Open")) {
                             if hasFile {
                                 model.performer.useRecentFile(m, copy: false)

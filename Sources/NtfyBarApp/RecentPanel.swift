@@ -424,7 +424,12 @@ struct RecentPanelView: View {
     // MARK: footer
 
     @ViewBuilder private var footer: some View {
-        if let offer = list.model.undo.offer { UndoBar(undo: list.model.undo, offer: offer, keys: focus != .search) } else { ways }
+        if let offer = list.model.undo.offer {
+            UndoBar(undo: list.model.undo, offer: offer, keys: focus != .search)
+        } else {
+            if list.model.agentCopy.messageID != nil { AgentCopyBar() }
+            ways
+        }
     }
 
     private var ways: some View {

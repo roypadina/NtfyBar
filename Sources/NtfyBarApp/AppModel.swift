@@ -12,6 +12,7 @@ final class AppModel {
     let support: SupportPrompt  // the Ko-fi card's timing (SupportPrompt.swift)
     let hotkeys = GlobalHotkeys()
     let undo = UndoOffer()
+    let agentCopy = AgentCopyNotice()
     let settingsEdits = SettingsEdits()
     lazy var publishDraft = PublishDraft(title: engine.config.publish.title)
     private(set) lazy var performer = EffectPerformer(model: self)

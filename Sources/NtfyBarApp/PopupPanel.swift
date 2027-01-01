@@ -63,6 +63,19 @@ final class PopupState: ObservableObject {
     /// Its own timeout (a row, or a lone popup); Thread messages share the feed's.
     var timer: Task<Void, Never>?
     var snooze: ((Int) -> Void)?
+    var copyForAgent: (() -> Bool)?
+    @Published var agentCopied = false
+    private var agentCopyTimer: Task<Void, Never>?
+
+    func agentCopy() {
+        guard copyForAgent?() == true else { return }
+        agentCopied = true
+        agentCopyTimer?.cancel()
+        agentCopyTimer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { self?.agentCopied = false }
+        }
+    }
 
     init(_ content: PopupContent, style: AlertStyle? = nil) {
         self.content = content
@@ -638,7 +651,12 @@ struct PopupView: View {
                                   menu: [(SnoozeLabel.minutes15, 900), (.hour1, 3600), (.hours4, 14_400)].map { choice, seconds in
                     .init(title: choice.title) { snooze(seconds) }
                 }, perform: {})]
-            } ?? []))
+            } ?? []),
+            agentCopy: state.copyForAgent.map { _ in
+                PopupCard.Action(id: "ntfybar.agent-copy", label: state.agentCopied ? AgentCopyNotice.copied : AgentCopyNotice.label,
+                                 systemImage: state.agentCopied ? "checkmark" : "doc.on.doc",
+                                 help: AgentCopyNotice.tip, perform: state.agentCopy)
+            })
     }
 
     private enum SnoozeLabel {

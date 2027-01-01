@@ -43,10 +43,12 @@ struct PopupCard: Identifiable {
         struct MenuChoice: Identifiable {
             var id: String { title }
             let title: String
+            var systemImage: String? = nil
             let run: () -> Void
         }
 
         var menu: [MenuChoice] = []
+        var menuTail: MenuChoice? = nil
         var perform: () -> Void
     }
 
@@ -62,6 +64,16 @@ struct PopupCard: Identifiable {
     var level: PopupLevel
     var close: Action? = nil   // the block row's ✕ and "Dismiss All": its own dismiss (nil: none)
     var actions: [Action]
+    // Kept separate so the compact layouts never choose it as their primary or symbol-only button.
+    var agentCopy: Action? = nil
+
+    func withAgentCopyInMenu(_ actions: [Action]) -> [Action] {
+        guard let agentCopy else { return actions }
+        guard let snooze = actions.firstIndex(where: { $0.id == "ntfybar.snooze" }) else { return actions + [agentCopy] }
+        var result = actions
+        result[snooze].menuTail = .init(title: agentCopy.label, systemImage: agentCopy.systemImage, run: agentCopy.perform)
+        return result
+    }
 
     /// The filled button, kept in Capsule's top row.
     var primary: Action? { actions.first { $0.prominent } ?? actions.first { $0.isDismiss } }
@@ -268,7 +280,7 @@ struct PopupCardView<Details: View>: View {
                     }
                     if quiet == nil || rest.count > 1 {
                         Menu {
-                            ForEach(rest) { menuItem($0) }
+                            ForEach(card.withAgentCopyInMenu(rest)) { menuItem($0) }
                         } label: {
                             Image(systemName: "ellipsis")
                         }
@@ -598,9 +610,11 @@ struct PopupCardView<Details: View>: View {
     /// A closed row's buttons: its primary (unfilled: one row is not the whole card) and "…" with the rest; Dismiss is the ✕.
     private func rowButtons(_ c: PopupCard) -> some View {
         let actions = c.actions.filter { !$0.isDismiss }
-        var primary = actions.first { $0.prominent } ?? actions.first
-        let rest = actions.filter { $0.id != primary?.id }
+        let primaryID = (actions.first { $0.prominent } ?? actions.first)?.id
+        let withMenu = c.withAgentCopyInMenu(actions)
+        var primary = withMenu.first { $0.id == primaryID }
         primary?.prominent = false
+        let rest = withMenu.filter { $0.id != primaryID }
         return HStack(spacing: 6) {
             if let primary { actionButton(primary, level: c.level) }
             if !rest.isEmpty {
@@ -655,10 +669,13 @@ struct PopupCardView<Details: View>: View {
         let primary = skipPrimary ? c.primary : nil
         let quiet = skipQuiet ? c.quiet : nil
         let all = c.actions.filter { $0.id != primary?.id && $0.id != quiet?.id && !(skipDismiss && $0.isDismiss) }
-        if !all.isEmpty { actionRows(all, level: c.level).padding(.top, topPadding) }
+        if !all.isEmpty || c.agentCopy != nil {
+            actionRows(c, all: all).padding(.top, topPadding)
+        }
     }
 
-    private func actionRows(_ all: [PopupCard.Action], level: PopupLevel) -> some View {
+    private func actionRows(_ card: PopupCard, all: [PopupCard.Action]) -> some View {
+        let level = card.level
         let dismiss = all.first { $0.isDismiss }
         let others = all.filter { !$0.isDismiss }
         let first = others.filter(\.prominent)
@@ -678,20 +695,31 @@ struct PopupCardView<Details: View>: View {
                 if let dismiss { actionButton(dismiss, level: level).fixedSize() }
             }
         }
+        let fallback = card.withAgentCopyInMenu(rest)
+        let hasSnooze = rest.contains { $0.id == "ntfybar.snooze" }
         return ViewThatFits(in: .horizontal) {
-            row(first + rest, [])
-            row(first + rest.prefix(1), Array(rest.dropFirst(1)))
-            row(first, rest)
-            row([], others)
+            if let agentCopy = card.agentCopy { row(first + rest + [agentCopy], []) }
+            if hasSnooze || card.agentCopy == nil {
+                row(first + fallback, [])
+            } else if let agentCopy = card.agentCopy {
+                row(first + rest, [agentCopy])
+            }
+            row(first + fallback.prefix(1), Array(fallback.dropFirst(1)))
+            row(first, fallback)
+            row([], card.withAgentCopyInMenu(others))
         }
     }
 
     @ViewBuilder
     private func menuItem(_ a: PopupCard.Action) -> some View {
         if a.menu.isEmpty {
-            Button(a.label, action: a.perform)
+            if a.id == "ntfybar.agent-copy", let image = a.systemImage {
+                Button(action: a.perform) { Label(a.label, systemImage: image) }
+            } else {
+                Button(a.label, action: a.perform)
+            }
         } else {
-            Menu(a.label) { ForEach(a.menu) { Button($0.title, action: $0.run) } }
+            Menu(a.label) { menuChoices(a) }
         }
     }
 
@@ -700,15 +728,36 @@ struct PopupCardView<Details: View>: View {
         if a.menu.isEmpty {
             plainActionButton(a, level: level)
         } else {
-            Menu(a.label) { ForEach(a.menu) { Button($0.title, action: $0.run) } }
+            Menu(a.label) { menuChoices(a) }
                 .menuStyle(.button)
                 .pdButton(tip: a.help)
         }
     }
 
+    @ViewBuilder
+    private func menuChoices(_ a: PopupCard.Action) -> some View {
+        ForEach(a.menu) { Button($0.title, action: $0.run) }
+        if let tail = a.menuTail {
+            Divider()
+            Button(action: tail.run) {
+                if let image = tail.systemImage { Label(tail.title, systemImage: image) }
+                else { Text(tail.title) }
+            }
+        }
+    }
+
     private func plainActionButton(_ a: PopupCard.Action, level: PopupLevel) -> some View {
         let button = Button(action: a.perform) {
-            if let image = a.systemImage { Label(a.label, systemImage: image) } else { Text(a.label) }
+            if a.id == "ntfybar.agent-copy", let image = a.systemImage {
+                ZStack {
+                    Label(AgentCopyNotice.label, systemImage: "doc.on.doc").hidden().accessibilityHidden(true)
+                    Label(a.label, systemImage: image)
+                }
+            } else if let image = a.systemImage {
+                Label(a.label, systemImage: image)
+            } else {
+                Text(a.label)
+            }
         }
         return Group {
             if a.prominent { button.buttonStyle(SignalButtonStyle(level: level)).pdTip(a.help) } else { button.pdButton(tip: a.help) }

@@ -152,6 +152,51 @@ final class PopupRenderTests: XCTestCase {
         }
     }
 
+    func testRenderAgentCopy() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let out = environment["RENDER_AGENT_COPY"] else { throw XCTSkip("set RENDER_AGENT_COPY=<dir> to render") }
+        let root = URL(fileURLWithPath: out)
+        func render(_ dir: URL) throws {
+            let demo = PopupFixtures.message(localized("Home"), title: localized("Backup failed"),
+                                             body: localized("The nightly backup stopped after 3 of 12 files."), priority: 4)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            func state(_ content: PopupContent, style: AlertStyle? = nil, copied: Bool) -> PopupState {
+                let state = PopupState(content, style: style)
+                state.snooze = { _ in }
+                state.copyForAgent = { false }
+                state.agentCopied = copied
+                return state
+            }
+            for dark in [false, true] {
+                let appearance = dark ? "dark" : "light"
+                for copied in [false, true] {
+                    let suffix = copied ? "copied-\(appearance)" : appearance
+                    for style in AlertStyle.allCases {
+                        let view = PopupView(state: state(demo, style: style, copied: copied), forceOpen: true)
+                        try Self.png(view, name: "\(style.rawValue)-\(suffix)", dark: dark, dir: dir)
+                        let long = PopupView(state: state(Self.worst(), style: style, copied: copied), forceOpen: true)
+                        try Self.png(long, name: "\(style.rawValue)-long-\(suffix)", dark: dark, dir: dir)
+                    }
+                    let group = PopupFeed(PopupFixtures.group().prefix(3).map { state($0, copied: copied) })
+                    group.toggle(group.items[1].content.key)
+                    try Self.png(PopupView(feed: group, perform: { _, _ in }, relayout: {}), name: "group-\(suffix)", dark: dark, dir: dir)
+                }
+                let model = GuideModel(pages: GuideApp.news, labels: nil, isNews: true)
+                model.page = try XCTUnwrap(GuideApp.news.firstIndex { $0.id == "copy-for-agent" })
+                try Self.png(GuideView(model: model, close: {}).background(Color(nsColor: .windowBackgroundColor)),
+                             size: CGSize(width: 560, height: 520), name: "news-copy-for-agent-\(appearance)", dark: dark, dir: dir)
+            }
+        }
+        try render(root)
+        if let path = environment["RENDER_AGENT_COPY_ZH"] {
+            let bundle = try XCTUnwrap(Bundle(url: URL(fileURLWithPath: path)))
+            try withLanguage(bundle) {
+                XCTAssertEqual(AgentCopyNotice.label, "拷贝给智能体")
+                try render(root.appendingPathComponent("zh-Hans"))
+            }
+        }
+    }
+
     func testRenderStyles() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["RENDER_STYLES"] == "1", "dev-only")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
