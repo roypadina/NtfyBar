@@ -185,6 +185,8 @@ def readable_literals():
     """(place, line in untranslated.txt, form, compiler location) of every literal that could be a shown text and is not on that list."""
     allowed = set(ALLOWED.read_text().splitlines()) if ALLOWED.exists() else set()
     for f in sorted((ROOT / "Sources").rglob("*.swift")):
+        if f == ROOT / "Sources/NtfyBarCore/History/NoticeHistory.swift":
+            continue  # The unchanged HistoryKit model's English defaults are never shown by NtfyBar.
         if f"{f.name}\t*" in allowed:
             continue
         src = f.read_text()

@@ -30,8 +30,10 @@ public final class Engine {
 
     @ObservationIgnored public let store: ConfigStore
     @ObservationIgnored public let history: HistoryStore
+    @ObservationIgnored public let ownNotices: NoticeHistory
     @ObservationIgnored public let dispatcher: Dispatcher
     @ObservationIgnored public var onEffects: (([Effect]) -> Void)?
+    @ObservationIgnored public var onHistoryCleared: (() -> Void)?
     @ObservationIgnored public var onServerRefusal: ((NotificationText) -> Void)?
     /// AppKit side effects for plugins (clipboard, browser), set by the app.
     @ObservationIgnored public var onCopy: ((String) -> Void)?
@@ -80,6 +82,7 @@ public final class Engine {
         self.config = loadedConfig ?? Config()
         let history = try HistoryStore(url: store.historyURL)
         self.history = history
+        ownNotices = NoticeHistory(url: store.directory.appendingPathComponent("notices.jsonl"))
         // A new history doesn't know the newest message, which the server sends again: its command would run twice.
         if history.damagedCopy != nil { state.lastEventTime = state.lastEventTime.mapValues { $0 &+ 1 } }
         self.state = state
@@ -149,12 +152,16 @@ public final class Engine {
     // MARK: lifecycle
 
     public func start() {
+        let started = now()
+        history.interruptOpen(now: started)
+        ownNotices.interruptOpen(where: { _ in true }, now: started)
         resumeWaitingWork()
         applyStreams(liveWindow: true)
         purgeAll()
         dailyTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(24 * 3600))
+                do { try await Task.sleep(for: .seconds(24 * 3600)) }
+                catch { return }
                 self?.purgeAll()
             }
         }
@@ -636,8 +643,15 @@ public final class Engine {
         refreshCounters()
     }
 
-    public func delete(_ m: Message) {
-        history.delete(m)
+    @discardableResult
+    public func delete(_ m: Message) -> HistoryStore.Deleted? {
+        defer { refreshCounters() }
+        return history.delete(m)
+    }
+
+    public func restore(_ deleted: HistoryStore.Deleted) {
+        guard config.topic(deleted.message.topicId) != nil else { return }
+        history.restore(deleted)
         refreshCounters()
     }
 
@@ -659,12 +673,36 @@ public final class Engine {
         refreshCounters()
     }
 
-    public func clearHistory(topicId: UUID?) {
+    public func record(_ step: NoticeStep, topicId: UUID, id: String) {
+        history.addStep(step, topicId: topicId, id: id)
+        historyChanges += 1
+    }
+
+    @discardableResult
+    public func clearHistory(topicId: UUID?) -> Bool {
+        onHistoryCleared?()
+        defer { refreshCounters() }
+        let cleared: Bool
         if let topicId, config.topic(topicId) == nil {
-            history.removeTopic(topicId)
+            cleared = history.removeTopic(topicId)
         } else {
-            history.clear(topicId: topicId)
+            cleared = history.clear(topicId: topicId)
         }
+        do {
+            if let topicId {
+                try ownNotices.remove { $0.refs["topic"] == topicId.uuidString }
+            } else {
+                try ownNotices.clear()
+            }
+            return cleared
+        } catch {
+            return false
+        }
+    }
+
+    public func applyRetention(topicId: UUID) {
+        guard let topic = config.topic(topicId) else { return }
+        history.purge(topicId: topicId, keep: topic.retention.count, days: topic.retention.days, now: now())
         refreshCounters()
     }
 
@@ -875,9 +913,13 @@ public final class Engine {
         guard let topic = config.topic(m.topicId) else { return }
         let saved = WaitingCommand(topicId: m.topicId, messageId: m.ntfy.id, label: label ?? topic.displayLabel,
                                    settings: settings, output: output, text: m.body)
-        var job = CommandQueue.Job(topicId: m.topicId, isWanted: { [weak self] in self?.wantsCommand(saved) == true }, run: {
-            await CommandRunner.run(settings, message: m, topic: topic)
-        }, onDone: { result in
+        var job = CommandQueue.Job(topicId: m.topicId, isWanted: { [weak self] in self?.wantsCommand(saved) == true }, run: { [weak self] in
+            await self?.recordRun(.runStarted, code: "command", message: m)
+            return await CommandRunner.run(settings, message: m, topic: topic)
+        }, onDone: { [weak self] result in
+            if !result.succeeded {
+                self?.recordRun(.runFailed, code: result.timedOut ? "timeout" : "command", message: m)
+            }
             Log.command.info("command exit \(result.exitCode, privacy: .public)\(result.timedOut ? " (timed out)" : "", privacy: .public) stdout: \(result.stdout, privacy: .private) stderr: \(result.stderr, privacy: .private)")
             onResult?(result)
             if !result.succeeded && settings.notifyOnFailure {
@@ -890,15 +932,28 @@ public final class Engine {
     }
 
     public func runShortcut(name: String, message m: Message, onFailure: @escaping @MainActor (String) -> Void) {
+        runShortcut(name: name, message: m, run: { await CommandRunner.runShortcut(name: name, message: m) }, onFailure: onFailure)
+    }
+
+    func runShortcut(name: String, message m: Message, run: @escaping @Sendable () async -> CommandResult,
+                     onFailure: @escaping @MainActor (String) -> Void) {
         let saved = WaitingCommand(topicId: m.topicId, messageId: m.ntfy.id, label: config.topic(m.topicId)?.displayLabel ?? "", shortcut: name, text: m.body)
-        var job = CommandQueue.Job(topicId: m.topicId, isWanted: { [weak self] in self?.wantsCommand(saved) == true }, run: {
-            await CommandRunner.runShortcut(name: name, message: m)
-        }, onDone: { result in
-            if !result.succeeded { onFailure(localized("Shortcut \"\(name)\" failed (exit \(result.exitCode))")) }
+        var job = CommandQueue.Job(topicId: m.topicId, isWanted: { [weak self] in self?.wantsCommand(saved) == true }, run: { [weak self] in
+            await self?.recordRun(.runStarted, code: "shortcut", message: m)
+            return await run()
+        }, onDone: { [weak self] result in
+            if !result.succeeded {
+                self?.recordRun(.runFailed, code: result.timedOut ? "timeout" : "shortcut", message: m)
+                onFailure(localized("Shortcut \"\(name)\" failed (exit \(result.exitCode))"))
+            }
         })
         job.saved = saved
         commands.enqueue(job)
         saveHeldCommands()
+    }
+
+    private func recordRun(_ what: NoticeStep.What, code: String, message: Message) {
+        record(NoticeStep(at: now(), what: what, who: .rule, code: code), topicId: message.topicId, id: message.ntfy.id)
     }
 
     /// A crash during a long download must not lose the commands behind it.
@@ -1135,7 +1190,12 @@ public final class Engine {
     }
 
     private func dispatch(_ m: Message) {
-        let effects = dispatcher.handle(m, config: config, now: now()).filter {
+        let at = now()
+        let decision = dispatcher.decide(m, config: config, now: at)
+        if let code = decision.notShown {
+            record(NoticeStep(at: at, what: .notShown, who: .app, code: code), topicId: m.topicId, id: m.ntfy.id)
+        }
+        let effects = decision.effects.filter {
             if case .copy = $0 { return claimCopy(for: m) }
             return true
         }
@@ -1143,7 +1203,22 @@ public final class Engine {
             state.supportPrompt.delivered += 1
             saveStateSoon()
         }
-        if !effects.isEmpty { onEffects?(effects) }
+        if let onEffects, !effects.isEmpty {
+            var recorded: Set<String> = []
+            for effect in effects {
+                let code: String
+                switch effect {
+                case .copy: code = "copied"
+                case .openURL: code = "opened"
+                case .publish: code = "forwarded"
+                default: continue
+                }
+                if recorded.insert(code).inserted {
+                    record(NoticeStep(at: at, what: .acted, who: .rule, code: code), topicId: m.topicId, id: m.ntfy.id)
+                }
+            }
+            onEffects(effects)
+        }
         if dispatcher.hasPendingCatchUp { scheduleCatchUpFlush() }
     }
 
@@ -1197,9 +1272,11 @@ public final class Engine {
     }
 
     private func purgeAll() {
+        let at = now()
         for topic in config.topics {
-            history.purge(topicId: topic.id, keep: topic.retention.count, days: topic.retention.days, now: now())
+            history.purge(topicId: topic.id, keep: topic.retention.count, days: topic.retention.days, now: at)
         }
+        try? ownNotices.trim(days: config.topics.map(\.retention.days).max() ?? 30, now: at)
         refreshCounters()
     }
 }

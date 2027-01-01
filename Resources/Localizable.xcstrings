@@ -1489,6 +1489,26 @@
         }
       }
     },
+    "Back %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 再次提醒"
+          }
+        }
+      }
+    },
+    "Back at %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 再次提醒"
+          }
+        }
+      }
+    },
     "Backup failed" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2029,6 +2049,16 @@
         }
       }
     },
+    "Closed by itself" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已自动关闭"
+          }
+        }
+      }
+    },
     "Code {output} copied" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2265,6 +2295,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已拷贝（%lld 个字符）"
+          }
+        }
+      }
+    },
+    "Copied to the clipboard by itself" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已自动拷贝到剪贴板"
           }
         }
       }
@@ -3903,6 +3943,16 @@
         }
       }
     },
+    "Interrupted: NtfyBar was closed" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已中断：NtfyBar 已关闭"
+          }
+        }
+      }
+    },
     "Invalid URL" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3953,12 +4003,92 @@
         }
       }
     },
+    "Its command failed" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此消息的命令运行失败"
+          }
+        }
+      }
+    },
+    "Its command started" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此消息的命令已开始运行"
+          }
+        }
+      }
+    },
+    "Its command took too long" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此消息的命令运行超时"
+          }
+        }
+      }
+    },
+    "Its file could not be downloaded" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法下载此消息的文件"
+          }
+        }
+      }
+    },
+    "Its file was saved" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存此消息的文件"
+          }
+        }
+      }
+    },
+    "Its file was saved and copied" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存并拷贝此消息的文件"
+          }
+        }
+      }
+    },
     "Its saved data and permissions are removed. You can install it again from Available." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "将移除插件已保存的数据和权限。你可以从“可用”重新安装。"
+          }
+        }
+      }
+    },
+    "Its shortcut failed" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此消息的快捷指令运行失败"
+          }
+        }
+      }
+    },
+    "Its shortcut started" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此消息的快捷指令已开始运行"
           }
         }
       }
@@ -4529,6 +4659,26 @@
         }
       }
     },
+    "Missed: closed by itself" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已错过：提醒已自动关闭"
+          }
+        }
+      }
+    },
+    "Missed: notifications were paused" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已错过：通知已暂停"
+          }
+        }
+      }
+    },
     "Missing something? Describe what you're trying to do. Good ideas usually ship fast." : {
       "localizations" : {
         "zh-Hans" : {
@@ -4565,6 +4715,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更多操作"
+          }
+        }
+      }
+    },
+    "More news joined it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已合并更多消息"
           }
         }
       }
@@ -4953,6 +5113,16 @@
         }
       }
     },
+    "No pop-up or notification set for it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未为此消息设置弹窗或通知"
+          }
+        }
+      }
+    },
     "No rules" : {
       "localizations" : {
         "zh-Hans" : {
@@ -5079,6 +5249,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "尚未启用。"
+          }
+        }
+      }
+    },
+    "Not shown" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未显示"
+          }
+        }
+      }
+    },
+    "Not shown: NtfyBar was away" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未显示：NtfyBar 当时未运行"
+          }
+        }
+      }
+    },
+    "Not shown: many messages at once" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未显示：同时收到太多消息"
+          }
+        }
+      }
+    },
+    "Not shown: notifications were paused" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未显示：通知已暂停"
+          }
+        }
+      }
+    },
+    "Not shown: topic muted" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未显示：主题已静音"
           }
         }
       }
@@ -5861,6 +6081,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在浏览器中打开网页链接（仅限 HTTP 和 HTTPS）。链接可能会把消息正文传到目标网站。"
+          }
+        }
+      }
+    },
+    "Opened by itself" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已自动打开"
           }
         }
       }
@@ -7415,6 +7645,26 @@
         }
       }
     },
+    "Sent on to another topic" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已转发到另一个主题"
+          }
+        }
+      }
+    },
+    "Sent to Notification Center" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已发送到通知中心"
+          }
+        }
+      }
+    },
     "Sent to “%@”" : {
       "localizations" : {
         "zh-Hans" : {
@@ -8027,6 +8277,36 @@
         }
       }
     },
+    "Shown" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已显示"
+          }
+        }
+      }
+    },
+    "Shown again" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已再次显示"
+          }
+        }
+      }
+    },
+    "Shown as a pop-up" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已显示弹窗"
+          }
+        }
+      }
+    },
     "Shown in menus and popups" : {
       "localizations" : {
         "zh-Hans" : {
@@ -8103,6 +8383,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "稍后提醒"
+          }
+        }
+      }
+    },
+    "Something happened to it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此消息有一项活动"
           }
         }
       }
@@ -8473,6 +8763,16 @@
         }
       }
     },
+    "The button did not work" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按钮操作失败"
+          }
+        }
+      }
+    },
     "The camera saw a courier at **2:53**." : {
       "localizations" : {
         "zh-Hans" : {
@@ -8663,6 +8963,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "旧文件已损坏，已在 NtfyBar 的文件夹中另存为 %@。"
+          }
+        }
+      }
+    },
+    "The result of its command was shown" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已显示此消息的命令结果"
           }
         }
       }
@@ -9809,12 +10119,192 @@
         }
       }
     },
+    "You acted on it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你对此消息执行了操作"
+          }
+        }
+      }
+    },
     "You already subscribe to this topic on this server." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "你已经订阅了此服务器上的这个主题。"
+          }
+        }
+      }
+    },
+    "You copied it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你拷贝了此消息"
+          }
+        }
+      }
+    },
+    "You copied it for an agent" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你拷贝了此消息供智能体使用"
+          }
+        }
+      }
+    },
+    "You copied its file" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你拷贝了此消息的文件"
+          }
+        }
+      }
+    },
+    "You dismissed it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你关闭了此提醒"
+          }
+        }
+      }
+    },
+    "You downloaded its file" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你下载了此消息的文件"
+          }
+        }
+      }
+    },
+    "You marked it read" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你将此消息标记为已读"
+          }
+        }
+      }
+    },
+    "You marked it unread" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你将此消息标记为未读"
+          }
+        }
+      }
+    },
+    "You opened a link in it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你打开了此消息中的链接"
+          }
+        }
+      }
+    },
+    "You opened it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你打开了此消息"
+          }
+        }
+      }
+    },
+    "You opened its folder" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你打开了此消息的文件夹"
+          }
+        }
+      }
+    },
+    "You pressed its button" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你点按了此消息的按钮"
+          }
+        }
+      }
+    },
+    "You showed it again" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你再次显示了此消息"
+          }
+        }
+      }
+    },
+    "You snoozed it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你设置了稍后提醒"
+          }
+        }
+      }
+    },
+    "You snoozed it for 1 hour" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你设置了 1 小时后再次提醒"
+          }
+        }
+      }
+    },
+    "You snoozed it for 15 minutes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你设置了 15 分钟后再次提醒"
+          }
+        }
+      }
+    },
+    "You snoozed it for 4 hours" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你设置了 4 小时后再次提醒"
+          }
+        }
+      }
+    },
+    "You snoozed it until %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你设置了在 %@ 再次提醒"
           }
         }
       }

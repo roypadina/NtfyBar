@@ -42,6 +42,14 @@ public final class HistoryStore {
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
     public private(set) var damagedCopy: URL?
+    public private(set) var stepsAvailable = false
+    // The app offers Undo for the most recent bulk mark. Keep its exact step numbers.
+    private var bulkReadSteps: [Int64: Int64] = [:]
+
+    public struct Deleted: Sendable {
+        public let message: Message
+        public let steps: [NoticeStep]
+    }
 
     public init(url: URL) throws {
         let fm = FileManager.default
@@ -116,6 +124,32 @@ public final class HistoryStore {
         try exec("CREATE INDEX IF NOT EXISTS deleted_topic_time ON deleted(topic_id, time)")
         try exec("CREATE INDEX IF NOT EXISTS messages_topic_time ON messages(topic_id, time)")
         try exec("CREATE INDEX IF NOT EXISTS messages_time ON messages(time)")  // the bell's panel: every topic by time
+        openSteps()
+    }
+
+    private func openSteps() {
+        // Failure here must not go through the damaged-history recovery path.
+        stepsAvailable = transaction {
+            run("""
+                CREATE TABLE IF NOT EXISTS steps (
+                  n INTEGER PRIMARY KEY AUTOINCREMENT, topic_id TEXT, id TEXT, at REAL,
+                  what TEXT, who TEXT, code TEXT, name TEXT, until REAL)
+                """, [])
+                && run("SELECT n, topic_id, id, at, what, who, code, name, until FROM steps LIMIT 0", [])
+                && run("CREATE INDEX IF NOT EXISTS steps_message ON steps(topic_id, id, n)", [])
+                && run("""
+                    CREATE TRIGGER IF NOT EXISTS steps_delete_message AFTER DELETE ON messages BEGIN
+                      DELETE FROM steps WHERE topic_id = OLD.topic_id AND id = OLD.id;
+                    END
+                    """, [])
+                && run("""
+                    CREATE TRIGGER IF NOT EXISTS steps_limit AFTER INSERT ON steps BEGIN
+                      DELETE FROM steps WHERE n = (
+                        SELECT n FROM steps WHERE topic_id = NEW.topic_id AND id = NEW.id ORDER BY n LIMIT 1 OFFSET 1)
+                      AND (SELECT count(*) FROM steps WHERE topic_id = NEW.topic_id AND id = NEW.id) > 50;
+                    END
+                    """, [])
+        }
     }
 
     private static func sidecar(_ url: URL, _ suffix: String) -> URL {
@@ -199,6 +233,8 @@ public final class HistoryStore {
     public func close() {
         sqlite3_close(db)
         db = nil
+        stepsAvailable = false
+        bulkReadSteps.removeAll()
     }
 
     /// topicId nil = every topic; id nil = every message of the topic(s).
@@ -216,14 +252,45 @@ public final class HistoryStore {
     public func markRead(matching filter: HistoryFilter, times: Range<Int64>? = nil, olderThan: Message? = nil) -> [Int64] {
         let (clause, args) = Self.clause(filter, times: times, before: olderThan)
         var rows: [Int64] = []
-        each("UPDATE messages SET read = 1 WHERE read = 0 AND sent = 0 AND \(clause) RETURNING rowid", args) { rows.append(sqlite3_column_int64($0, 0)) }
+        var recorded: [Int64: Int64] = [:]
+        let didMark = transaction {
+            let sql = "UPDATE messages SET read = 1 WHERE read = 0 AND sent = 0 AND \(clause) RETURNING rowid"
+            guard each(sql, args, row: { rows.append(sqlite3_column_int64($0, 0)) }) else { return false }
+            if stepsAvailable, !rows.isEmpty {
+                let at = SQLValue.real(Date().timeIntervalSince1970)
+                let marked = rows.map(String.init).joined(separator: ",")
+                // Record in one statement so an error cannot leave a partial set of steps.
+                each("""
+                    INSERT INTO steps (topic_id, id, at, what, who, code)
+                    SELECT topic_id, id, ?, 'acted', 'you', 'read' FROM messages WHERE rowid IN (\(marked))
+                    RETURNING (SELECT rowid FROM messages WHERE topic_id = steps.topic_id AND id = steps.id), n
+                    """, [at]) { stmt in
+                    recorded[sqlite3_column_int64(stmt, 0)] = sqlite3_column_int64(stmt, 1)
+                }
+            }
+            return true
+        }
+        guard didMark else { return [] }
+        if !rows.isEmpty { bulkReadSteps = recorded }
         return rows
     }
 
     public func markUnread(rows: [Int64]) {
-        for start in stride(from: 0, to: rows.count, by: 5000) {  // far below SQLite's limit for one statement
-            run("UPDATE messages SET read = 0 WHERE sent = 0 AND rowid IN (\(rows[start..<min(start + 5000, rows.count)].map(String.init).joined(separator: ",")))", [])
+        guard !rows.isEmpty else { return }
+        let changed = transaction {
+            for start in stride(from: 0, to: rows.count, by: 5000) {  // far below SQLite's limit for one statement
+                guard run("UPDATE messages SET read = 0 WHERE sent = 0 AND rowid IN (\(rows[start..<min(start + 5000, rows.count)].map(String.init).joined(separator: ",")))", []) else { return false }
+            }
+            let stepNumbers = rows.compactMap { bulkReadSteps[$0] }.map(String.init).joined(separator: ",")
+            if stepsAvailable, !stepNumbers.isEmpty {
+                run("""
+                    DELETE FROM steps AS s WHERE s.n IN (\(stepNumbers)) AND s.n = (
+                      SELECT n FROM steps WHERE topic_id = s.topic_id AND id = s.id ORDER BY n DESC LIMIT 1)
+                    """, [])
+            }
+            return true
         }
+        if changed { for row in rows { bulkReadSteps.removeValue(forKey: row) } }
     }
 
     public func markUnread(_ m: Message) {
@@ -231,52 +298,97 @@ public final class HistoryStore {
     }
 
     /// Its id is kept until the topic's retention is over: a reconnect asks for the newest message again, and it must not come back.
-    public func delete(_ m: Message) {
-        run("INSERT OR REPLACE INTO deleted (topic_id, id, time) VALUES (?, ?, ?)", [.text(m.topicId.uuidString), .text(m.ntfy.id), .int(m.ntfy.time)])
-        run("DELETE FROM messages WHERE topic_id = ? AND id = ?", [.text(m.topicId.uuidString), .text(m.ntfy.id)])
+    @discardableResult
+    public func delete(_ m: Message) -> Deleted? {
+        let key = Self.messageKey(m)
+        var deleted: Deleted?
+        var deletedRow = false
+        let ok = transaction {
+            if let stored = message(topicId: m.topicId, id: m.ntfy.id) {
+                deleted = Deleted(message: stored, steps: steps(for: [stored])[stored.id] ?? [])
+            }
+            guard run("INSERT OR REPLACE INTO deleted (topic_id, id, time) VALUES (?, ?, ?)", key + [.int(m.ntfy.time)]),
+                  run("DELETE FROM messages WHERE topic_id = ? AND id = ?", key) else { return false }
+            deletedRow = sqlite3_changes(db) == 1
+            return true
+        }
+        return ok && deletedRow ? deleted : nil
     }
 
     /// Undo of `delete`.
+    public func restore(_ deleted: Deleted) {
+        restore(deleted.message, steps: deleted.steps)
+    }
+
     public func restore(_ m: Message) {
-        run("DELETE FROM deleted WHERE topic_id = ? AND id = ?", [.text(m.topicId.uuidString), .text(m.ntfy.id)])
-        insert(m)
+        restore(m, steps: [])
+    }
+
+    private func restore(_ m: Message, steps: [NoticeStep]) {
+        transaction {
+            guard run("DELETE FROM deleted WHERE topic_id = ? AND id = ?", Self.messageKey(m)) else { return false }
+            switch insert(m) {
+            case .failed: return false
+            case .duplicate: return true  // An earlier Undo or another writer already put the message back.
+            case .inserted:
+                return !stepsAvailable || steps.allSatisfy { insertStep($0, topicId: m.topicId, id: m.ntfy.id) }
+            }
+        }
+    }
+
+    private static let purgeSelection = """
+        m.topic_id = ?1 AND m.waiting = 0 AND (m.time < ?2 OR m.rowid NOT IN (
+          SELECT rowid FROM messages WHERE topic_id = ?1 ORDER BY time DESC, rowid DESC LIMIT ?3))
+        """
+
+    private static func purgeArgs(topicId: UUID, keep: Int, days: Int, now: Date) -> [SQLValue] {
+        let cutoff = Int64(now.timeIntervalSince1970) - Int64(days) * 86_400
+        return [.text(topicId.uuidString), .int(cutoff), .int(Int64(max(keep, 0)))]
     }
 
     /// Keeps the newest `keep` messages of the topic and drops anything older than `days`.
     public func purge(topicId: UUID, keep: Int, days: Int, now: Date = Date()) {
-        let cutoff = Int64(now.timeIntervalSince1970) - Int64(days) * 86_400
-        discard(where: """
-            m.topic_id = ?1 AND m.waiting = 0 AND (m.time < ?2 OR m.rowid NOT IN (
-              SELECT rowid FROM messages WHERE topic_id = ?1 ORDER BY time DESC, rowid DESC LIMIT ?3))
-            """, args: [.text(topicId.uuidString), .int(cutoff), .int(Int64(max(keep, 0)))])
-        run("DELETE FROM deleted WHERE topic_id = ?1 AND time < ?2 AND replay = 0", [.text(topicId.uuidString), .int(cutoff)])
+        let args = Self.purgeArgs(topicId: topicId, keep: keep, days: days, now: now)
+        discard(where: Self.purgeSelection, args: args)
+        run("DELETE FROM deleted WHERE topic_id = ?1 AND time < ?2 AND replay = 0", Array(args.prefix(2)))
+    }
+
+    public func purgeCount(topicId: UUID, keep: Int, days: Int, now: Date = Date()) -> Int? {
+        var count: Int?
+        let ok = each("SELECT count(*) FROM messages AS m WHERE \(Self.purgeSelection)",
+                      Self.purgeArgs(topicId: topicId, keep: keep, days: days, now: now)) {
+            count = Int(sqlite3_column_int64($0, 0))
+        }
+        return ok ? count : nil
     }
 
     /// topicId nil = everything.
-    public func clear(topicId: UUID? = nil) {
+    @discardableResult
+    public func clear(topicId: UUID? = nil) -> Bool {
         if let topicId {
-            discard(where: "m.topic_id = ?1", args: [.text(topicId.uuidString)])
-        } else {
-            discard(where: "1", args: [])
+            return discard(where: "m.topic_id = ?1", args: [.text(topicId.uuidString)])
         }
+        return discard(where: "1", args: [])
     }
 
-    func removeTopic(_ topicId: UUID) {
+    @discardableResult
+    func removeTopic(_ topicId: UUID) -> Bool {
         let args: [SQLValue] = [.text(topicId.uuidString)]
-        transaction {
+        return transaction {
             run("DELETE FROM messages WHERE topic_id = ?1", args)
                 && run("DELETE FROM deleted WHERE topic_id = ?1", args)
         }
     }
 
-    private func discard(where selection: String, args: [SQLValue]) {
+    @discardableResult
+    private func discard(where selection: String, args: [SQLValue]) -> Bool {
         let newest = """
             MAX(COALESCE((SELECT MAX(time) FROM messages WHERE topic_id = m.topic_id), m.time),
                 COALESCE((SELECT MAX(time) FROM deleted WHERE topic_id = m.topic_id), m.time))
             """
         let topic = args.isEmpty ? "1" : "m.topic_id = ?1"
         // Inclusive replay can still reach the most recent discarded rows.
-        transaction {
+        return transaction {
             run("""
                 INSERT OR IGNORE INTO deleted (topic_id, id, time, replay)
                 SELECT m.topic_id, m.id, m.time, 1 FROM messages AS m
@@ -287,9 +399,73 @@ public final class HistoryStore {
         }
     }
 
-    private func transaction(_ changes: () -> Bool) {
-        guard run("BEGIN IMMEDIATE", []) else { return }
-        if !changes() || !run("COMMIT", []) { run("ROLLBACK", []) }
+    @discardableResult
+    private func transaction(_ changes: () -> Bool) -> Bool {
+        guard run("BEGIN IMMEDIATE", []) else { return false }
+        if changes(), run("COMMIT", []) { return true }
+        run("ROLLBACK", [])
+        return false
+    }
+
+    // MARK: message steps
+
+    public func addStep(_ step: NoticeStep, topicId: UUID, id: String) {
+        guard stepsAvailable else { return }
+        insertStep(step, topicId: topicId, id: id)
+    }
+
+    @discardableResult
+    private func insertStep(_ step: NoticeStep, topicId: UUID, id: String) -> Bool {
+        run("""
+            INSERT INTO steps (topic_id, id, at, what, who, code, name, until)
+            SELECT topic_id, id, ?3, ?4, ?5, ?6, ?7, ?8 FROM messages WHERE topic_id = ?1 AND id = ?2
+            """, [.text(topicId.uuidString), .text(id), .real(step.at.timeIntervalSince1970),
+                   .text(step.what.rawValue), .text(step.who.rawValue), .textOrNull(step.code),
+                   .textOrNull(step.name), step.until.map { .real($0.timeIntervalSince1970) } ?? .null])
+    }
+
+    public func steps(for messages: [Message]) -> [Message.ID: [NoticeStep]] {
+        guard stepsAvailable else { return [:] }
+        let keys = Dictionary(messages.map { ($0.id, Self.messageKey($0)) }, uniquingKeysWith: { first, _ in first }).values
+        let args = Array(keys)
+        var result: [Message.ID: [NoticeStep]] = [:]
+        for start in stride(from: 0, to: args.count, by: 500) {
+            let batch = args[start..<min(start + 500, args.count)]
+            let pairs = Array(repeating: "(?, ?)", count: batch.count).joined(separator: ",")
+            each("""
+                WITH requested(topic_id, id) AS (VALUES \(pairs))
+                SELECT s.topic_id, s.id, s.at, s.what, s.who, s.code, s.name, s.until
+                FROM requested JOIN steps AS s USING (topic_id, id) ORDER BY s.n
+                """, batch.flatMap { $0 }) { stmt in
+                func string(_ column: Int32) -> String? { sqlite3_column_text(stmt, column).map { String(cString: $0) } }
+                guard let topic = string(0), let id = string(1), let what = string(3), let who = string(4) else { return }
+                let until = sqlite3_column_type(stmt, 7) == SQLITE_NULL ? nil : Date(timeIntervalSince1970: sqlite3_column_double(stmt, 7))
+                result["\(topic)/\(id)", default: []].append(
+                    NoticeStep(at: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 2)),
+                               what: .init(rawValue: what), who: .init(rawValue: who), code: string(5), name: string(6), until: until))
+            }
+        }
+        return result
+    }
+
+    public func interruptOpen(now: Date = Date()) {
+        guard stepsAvailable else { return }
+        run("""
+            INSERT INTO steps (topic_id, id, at, what, who, code)
+            SELECT s.topic_id, s.id, ?, 'interrupted', 'app', 'quit'
+            FROM messages AS m JOIN steps AS s ON s.n = (
+              SELECT n FROM steps
+              WHERE topic_id = m.topic_id AND id = m.id
+                AND ((what = 'shown' AND code = 'popup') OR
+                     what IN ('shownAgain', 'snoozed', 'timedOut', 'dismissed', 'closed', 'acted', 'notShown'))
+              ORDER BY n DESC LIMIT 1)
+            WHERE s.what IN ('shown', 'shownAgain', 'snoozed') AND NOT EXISTS (
+              SELECT 1 FROM steps WHERE topic_id = s.topic_id AND id = s.id AND n > s.n AND what = 'interrupted')
+            """, [.real(now.timeIntervalSince1970)])
+    }
+
+    private static func messageKey(_ message: Message) -> [SQLValue] {
+        [.text(message.topicId.uuidString), .text(message.ntfy.id)]
     }
 
     // MARK: reads (newest first)
@@ -437,7 +613,7 @@ public final class HistoryStore {
     // MARK: SQLite plumbing
 
     enum SQLValue {
-        case text(String), textOrNull(String?), int(Int64), real(Double)
+        case text(String), textOrNull(String?), int(Int64), real(Double), null
     }
 
     private static let columns = "topic_id, json, received_at, catch_up, read, server, sent"
@@ -472,9 +648,7 @@ public final class HistoryStore {
 
     @discardableResult
     private func run(_ sql: String, _ args: [SQLValue]) -> Bool {
-        var ok = false
-        each(sql, args, row: { _ in }, done: { ok = $0 })
-        return ok
+        each(sql, args) { _ in }
     }
 
     private func query(_ sql: String, _ args: [SQLValue]) -> [Message] {
@@ -493,12 +667,12 @@ public final class HistoryStore {
         return out
     }
 
-    private func each(_ sql: String, _ args: [SQLValue], row: (OpaquePointer) -> Void, done: (Bool) -> Void = { _ in }) {
+    @discardableResult
+    private func each(_ sql: String, _ args: [SQLValue], row: (OpaquePointer) -> Void) -> Bool {
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else {
             Log.history.error("prepare failed: \(String(cString: sqlite3_errmsg(self.db)), privacy: .public)")
-            done(false)
-            return
+            return false
         }
         defer { sqlite3_finalize(stmt) }
         for (i, arg) in args.enumerated() {
@@ -509,14 +683,14 @@ public final class HistoryStore {
                 if let s { sqlite3_bind_text(stmt, idx, s, -1, Self.transient) } else { sqlite3_bind_null(stmt, idx) }
             case let .int(v): sqlite3_bind_int64(stmt, idx, v)
             case let .real(v): sqlite3_bind_double(stmt, idx, v)
+            case .null: sqlite3_bind_null(stmt, idx)
             }
         }
         while true {
             let rc = sqlite3_step(stmt)
             if rc == SQLITE_ROW { row(stmt); continue }
             if rc != SQLITE_DONE { Log.history.error("step failed: \(String(cString: sqlite3_errmsg(self.db)), privacy: .public)") }
-            done(rc == SQLITE_DONE)
-            return
+            return rc == SQLITE_DONE
         }
     }
 }

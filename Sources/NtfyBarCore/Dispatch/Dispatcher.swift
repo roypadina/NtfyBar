@@ -48,34 +48,52 @@ public final class Dispatcher {
         self.flood = flood
     }
 
+    public struct Decision: Equatable, Sendable {
+        public let effects: [Effect]
+        public let notShown: String?
+    }
+
     public func handle(_ m: Message, config: Config, now: Date) -> [Effect] {
-        guard let topic = config.topic(m.topicId) else { return [] }
+        decide(m, config: config, now: now).effects
+    }
+
+    public func decide(_ m: Message, config: Config, now: Date) -> Decision {
+        guard let topic = config.topic(m.topicId) else { return Decision(effects: [], notShown: nil) }
         if m.isCatchUp && !topic.processMissed {
             recordMissed(topicId: m.topicId)
-            return []
+            return Decision(effects: [], notShown: "away")
         }
         let outcome = rules.evaluate(m, topic: topic, config: config)
         var effects = outcome.skipTopicDefaults ? [] : plan(m, topic: topic, config: config)
         effects += outcome.effects
+        let hadAlert = effects.contains(where: Self.isAlert)
+        var notShown = hadAlert ? nil : "off"
 
         // Flood guard (live or processMissed messages only — plain catch-up returned above): during a
         // burst, banners, popups and sounds collapse into one notice + one counting popup.
-        if effects.contains(where: Self.isAlert), let collapsed = flood.record(m.topicId, at: now) {
+        if hadAlert, let collapsed = flood.record(m.topicId, at: now) {
+            notShown = "flood"
             let hadPopup = effects.contains(where: Self.isPopup)
             let hadNotify = effects.contains { if case .notify = $0 { true } else { false } }
             effects.removeAll { Self.isAlert($0) || Self.isSound($0) }
             if collapsed == 1, hadNotify { effects.append(.floodNotification(topicId: m.topicId, label: topic.localizedLabel)) }
             if hadPopup { effects.append(.summaryPopup(topicId: m.topicId, label: topic.localizedLabel, count: collapsed)) }
         }
-        if topic.isMuted(at: now) { effects.removeAll(where: \.isMutable) }
-        if config.isPaused(at: now) { effects.removeAll(where: \.interrupts) }
+        let muted = topic.isMuted(at: now)
+        if muted { effects.removeAll(where: \.isMutable) }
+        let paused = config.isPaused(at: now)
+        if paused { effects.removeAll(where: \.interrupts) }
+        if hadAlert {
+            if muted { notShown = "muted" }
+            else if paused { notShown = "paused" }
+        }
         if !effects.contains(where: { if case .notify = $0 { true } else { false } }) {
             effects.removeAll {
                 if case let .attachment(message, _) = $0 { return !AttachmentFile.autoDownloadAllowed(size: message.ntfy.attachment?.size) }
                 return false
             }
         }
-        return effects
+        return Decision(effects: effects, notShown: notShown)
     }
 
     /// One "N messages while away" notification per topic, for catch-up messages collected since
