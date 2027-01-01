@@ -31,3 +31,45 @@ extension AppModel {
         }
     }
 }
+
+/// Both views read the same snapshot. The history queue does the disk read; only publishing the result runs on the main actor.
+@MainActor @Observable
+final class OwnNoticeList {
+    private(set) var entries: [NoticeEntry] = []
+    private let history: NoticeHistory
+    private var pending = false
+    private var needsReload = false
+
+    init(history: NoticeHistory) {
+        self.history = history
+        history.onChange = { [weak self] in Task { @MainActor in self?.reload() } }
+        reload()
+    }
+
+    private func reload() {
+        guard !pending else { needsReload = true; return }
+        pending = true
+        history.load { [weak self] snapshot in
+            Task { @MainActor in
+                guard let self else { return }
+                self.pending = false
+                if self.needsReload {
+                    self.needsReload = false
+                    self.reload()
+                } else {
+                    self.entries = snapshot.entries
+                }
+            }
+        }
+    }
+
+    func delete(_ notice: NoticeEntry, undo: UndoOffer) {
+        guard let removed = try? history.remove(where: { $0.id == notice.id }), !removed.isEmpty else { return }
+        entries.removeAll { $0.id == notice.id }
+        reload()
+        undo.show(localized("Deleted: \(notice.historyTitle)"), tip: localized("Restore this notice to History")) { [weak self, history] in
+            try? history.restore(removed)
+            self?.reload()
+        }
+    }
+}

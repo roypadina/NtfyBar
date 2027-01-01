@@ -8,6 +8,7 @@ final class AppModel {
     static let shared = AppModel()
 
     let engine: Engine
+    let notices: OwnNoticeList
     let notifier = Notifier()
     let support: SupportPrompt  // the Ko-fi card's timing (SupportPrompt.swift)
     let hotkeys = GlobalHotkeys()
@@ -36,6 +37,7 @@ final class AppModel {
     /// Tests bring their own engine.
     init(engine: Engine) {
         self.engine = engine
+        notices = OwnNoticeList(history: engine.ownNotices)
         support = SupportPrompt(engine: engine)
         notifier.model = self
         engine.onHistoryCleared = { [weak undo] in undo?.cancel() }

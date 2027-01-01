@@ -25,7 +25,7 @@ struct StepWordsTests {
             (step(.acted, "opened", .you), "You opened it"),
             (step(.acted, "copied", .you), "You copied it"),
             (step(.acted, "agent", .you), "You copied it for an agent"),
-            (step(.acted, "read", .you), "You marked it read"),
+            (step(.acted, "read", .you), "You read it"),
             (step(.acted, "unread", .you), "You marked it unread"),
             (step(.acted, "file", .you), "You downloaded its file"),
             (step(.acted, "fileCopied", .you), "You copied its file"),

@@ -1,7 +1,15 @@
 import Foundation
 
 public enum StepWords {
-    public static func sentence(_ step: NoticeStep) -> String {
+    public static func sentence(_ step: NoticeStep, ownNoticeKind: String? = nil) -> String {
+        switch (ownNoticeKind, step.what, step.code) {
+        case ("files", .joined, "saved"): return localized("One more file was saved")
+        case ("files", .acted, "folder"): return localized("You opened the folder")
+        case (_, .snoozed, "updateLater"):
+            if let until = step.until { return localized("You put it off until \(dayAndTime(until, from: step.at))") }
+        case (_, .acted, "updateOpened"): return localized("You opened What's New")
+        default: break
+        }
         switch step.what {
         case .shown:
             switch step.code {
@@ -32,6 +40,8 @@ public enum StepWords {
             return action(step)
         case .dismissed:
             return localized("You dismissed it")
+        case .closed where step.who == .you:
+            return localized("You closed it")
         case .closed, .timedOut:
             return localized("Closed by itself")
         case .runStarted:
@@ -68,7 +78,7 @@ public enum StepWords {
         case (.you, "opened"): return localized("You opened it")
         case (.you, "copied"): return localized("You copied it")
         case (.you, "agent"): return localized("You copied it for an agent")
-        case (.you, "read"): return localized("You marked it read")
+        case (.you, "read"): return localized("You read it")
         case (.you, "unread"): return localized("You marked it unread")
         case (.you, "file"): return localized("You downloaded its file")
         case (.you, "fileCopied"): return localized("You copied its file")
@@ -100,9 +110,15 @@ public struct MessageStatus: Equatable, Sendable {
     }
 
     static func of(steps: [NoticeStep], read: Bool, backAt: Date?, showing: Bool, now: Date) -> MessageStatus? {
+        decision(steps: steps, read: read, backAt: backAt, showing: showing, now: now)?.status
+    }
+
+    /// The step that supplies the status also supplies its symbol.
+    public static func decision(steps: [NoticeStep], read: Bool, backAt: Date?, showing: Bool,
+                                now: Date = Date()) -> (status: MessageStatus, step: NoticeStep?)? {
         if let backAt {
             let when = StepWords.dayAndTime(backAt, from: now)
-            return MessageStatus(kind: .snoozed, text: Calendar.current.isDate(backAt, inSameDayAs: now) ? localized("Back at \(when)") : localized("Back \(when)"))
+            return (MessageStatus(kind: .snoozed, text: Calendar.current.isDate(backAt, inSameDayAs: now) ? localized("Back at \(when)") : localized("Back \(when)")), nil)
         }
         guard !showing else { return nil }
         let entry = NoticeEntry(kind: "", title: "", steps: steps.filter {
@@ -114,11 +130,11 @@ public struct MessageStatus: Equatable, Sendable {
         case .showing: return nil
         case .snoozed:
             guard let newest = entry.steps.last, newest.what != .snoozed else { return nil }
-            return MessageStatus(kind: .quiet, text: StepWords.sentence(newest))
+            return (MessageStatus(kind: .quiet, text: StepWords.sentence(newest)), newest)
         case .missed:
             if !read {
                 let text = deciding.what == .timedOut ? localized("Missed: closed by itself") : localized("Missed: notifications were paused")
-                return MessageStatus(kind: .missed, text: text)
+                return (MessageStatus(kind: .missed, text: text), deciding)
             }
             kind = .quiet
         case .failed: kind = .failed
@@ -128,6 +144,6 @@ public struct MessageStatus: Equatable, Sendable {
         if deciding.what == .shown || deciding.what == .snoozed ||
             (deciding.what == .notShown && deciding.code == "off") ||
             (deciding.what == .acted && deciding.code == "read") { return nil }
-        return MessageStatus(kind: kind, text: StepWords.sentence(deciding))
+        return (MessageStatus(kind: kind, text: StepWords.sentence(deciding)), deciding)
     }
 }

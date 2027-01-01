@@ -336,10 +336,7 @@ struct TopicEditor: View {
                     }
                 }
 
-                PDGroup(localized("History")) {
-                    PDStepper(localized("Keep the last"), localized("\(draft.retention.count) messages"), value: $edit.draft.retention.count, in: 10...10_000, step: 50)
-                    PDStepper(localized("…for at most"), draft.retention.days == 1 ? localized("1 days") : localized("\(draft.retention.days) days"), value: $edit.draft.retention.days, in: 1...365)
-                }
+                TopicHistorySettings(engine: engine, edit: edit)
             }
             // Discard Edit leaves no room beside the buttons: what the bar says goes above them.
             let above = !edit.isNew && !edit.isClean
@@ -515,6 +512,7 @@ struct TopicEditor: View {
             return topic
         }
         var topic = normalized(draft)
+        let savedRetention = engine.config.topic(topic.id)?.retention
         var permissionsCleared = false
         do {
             try engine.update { c in
@@ -546,6 +544,7 @@ struct TopicEditor: View {
             edit.say(problem: localized("Couldn't save the topic."))
             return
         }
+        if topic.retention != savedRetention { engine.applyRetention(topicId: topic.id) }
         let custom = edit.mode == .custom
         edit.follow(topic)
         if custom { edit.mode = .custom }  // the table stays open, also when its rows are alike
@@ -563,6 +562,81 @@ struct TopicEditor: View {
                 edit.say(done: localized("Sent"))
             } catch {
                 edit.say(problem: localized("Couldn't send: \((error as? PublishError)?.reason ?? error.localizedDescription)"))
+            }
+        }
+    }
+}
+
+enum TopicHistoryRetention {
+    static let daysRange = 1...365
+
+    static func digits(_ text: String) -> String { text.filter { ("0"..."9").contains($0) && $0.isASCII } }
+
+    static func days(_ digits: String) -> Int? {
+        guard !digits.isEmpty else { return nil }
+        let significant = digits.drop(while: { $0 == "0" })
+        if significant.isEmpty { return daysRange.lowerBound }
+        return min(Int(significant) ?? daysRange.upperBound, daysRange.upperBound)
+    }
+
+    static func warning(saved: Retention?, draft: Retention, count: () -> Int?) -> String? {
+        guard let saved, draft.days < saved.days || draft.count < saved.count else { return nil }
+        switch count() {
+        case nil: return localized("Saving may delete older messages from this Mac.")
+        case 0: return nil
+        case 1: return localized("Saving deletes 1 message from this Mac.")
+        case let total?: return localized("Saving deletes \(total) messages from this Mac.")
+        }
+    }
+}
+
+struct TopicHistorySettings: View {
+    let engine: Engine
+    @Bindable var edit: TopicEdit
+    @State private var typed: String?
+    @FocusState private var typing: Bool
+
+    private var days: Int { edit.draft.retention.days }
+    private var number: Binding<String> {
+        Binding(get: { typed ?? String(days) }, set: { text in
+            let digits = TopicHistoryRetention.digits(text)
+            typed = digits
+            if let value = TopicHistoryRetention.days(digits) { edit.draft.retention.days = value }
+        })
+    }
+
+    private var stepper: Binding<Int> {
+        Binding(get: { min(max(days, 1), 365) }, set: { value in
+            typed = nil
+            edit.draft.retention.days = value
+        })
+    }
+
+    var body: some View {
+        let retention = edit.draft.retention
+        PDGroup(localized("History"), caption: localized("NtfyBar keeps its own notices as long as the topic that keeps messages the longest.")) {
+            PDStepper(localized("Keep the last"), localized("\(retention.count) messages"), value: $edit.draft.retention.count, in: 10...10_000, step: 50)
+            PDLine(localized("…for at most")) {
+                HStack(spacing: 6) {
+                    TextField("Days to keep messages", text: number).labelsHidden().monospacedDigit().multilineTextAlignment(.trailing)
+                        .pdField(width: 60).focused($typing)
+                        .onSubmit { typed = nil; typing = false }
+                        .onChange(of: typing) { if !typing { typed = nil } }
+                        .onChange(of: days) {
+                            if let typed, TopicHistoryRetention.days(typed) != days { self.typed = nil }
+                        }
+                    Text(days == 1 ? localized("day") : localized("days"))
+                    Stepper("Days to keep messages", value: stepper, in: TopicHistoryRetention.daysRange)
+                        .labelsHidden().accessibilityValue(String(days))
+                }
+            }
+            if let warning = TopicHistoryRetention.warning(saved: edit.isNew ? nil : engine.config.topic(edit.draft.id)?.retention, draft: retention, count: {
+                _ = engine.historyChanges
+                return engine.history.purgeCount(topicId: edit.draft.id, keep: retention.count, days: retention.days)
+            }) {
+                Text(verbatim: warning).font(PDType.meta).foregroundStyle(Theme.look.tone(.fix).ink)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, PDSpace.inner).padding(.vertical, 6)
             }
         }
     }

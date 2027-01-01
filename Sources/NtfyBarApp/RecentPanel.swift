@@ -3,16 +3,21 @@ import NtfyBarCore
 import PadinaDesignSystem
 import SwiftUI
 
-/// What the bell's panel lists: History's messages through a filter, a page at a time.
+/// Messages and NtfyBar notices through a filter, a page at a time.
 @MainActor @Observable
 final class RecentList {
     static let page = 50
     private static let filterKey = "recentPanelFilter"
 
     let model: AppModel
-    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let defaults: UserDefaults?
+    let inPanel: Bool
+    private var pageSize: Int { inPanel ? Self.page : 200 }
+    private var pageMessages: [Message] = []
     private(set) var messages: [Message] = []
-    /// The last page was full: there may be more.
+    private(set) var steps: [Message.ID: [NoticeStep]] = [:]
+    private(set) var items: [HistoryItem] = []
+    /// An older message exists beyond the loaded pages.
     private(set) var hasMore = false
     /// The open row. It stays while it is open, also when reading it takes it out of the filter.
     private(set) var open: String?
@@ -21,8 +26,8 @@ final class RecentList {
     var filter: HistoryFilter {
         didSet {
             guard filter != oldValue else { return }
-            defaults.set(try? JSONEncoder().encode(filter), forKey: Self.filterKey)
-            (messages, open, cursor) = ([], nil, nil)
+            defaults?.set(try? JSONEncoder().encode(filter), forKey: Self.filterKey)
+            (pageMessages, open, cursor) = ([], nil, nil)
             reload()
         }
     }
@@ -32,16 +37,26 @@ final class RecentList {
     var engine: Engine { model.engine }
 
     init(model: AppModel, defaults: UserDefaults = .standard) {
-        (self.model, self.defaults) = (model, defaults)
+        self.model = model
+        self.defaults = defaults
+        inPanel = true
         filter = defaults.data(forKey: Self.filterKey).flatMap { try? JSONDecoder().decode(HistoryFilter.self, from: $0) } ?? HistoryFilter()
         if let id = filter.topicId, model.engine.config.topic(id)?.inPanel != true { filter.topicId = nil }  // removed or left out since
+        reload()
+    }
+
+    init(history model: AppModel) {
+        self.model = model
+        defaults = nil
+        inPanel = false
+        filter = HistoryFilter()
         reload()
     }
 
     /// `filter` without the topics Settings leaves out.
     var scope: HistoryFilter {
         var scope = filter
-        scope.hidden = engine.hiddenInPanel
+        if inPanel { scope.hidden = engine.hiddenInPanel }
         return scope.resolvingTopics(in: engine.config)
     }
     /// Unread messages the filter lets through, on pages not loaded yet too: what Mark Read marks.
@@ -49,22 +64,58 @@ final class RecentList {
 
     /// As many as were loaded: something arrived, was read or was cleared.
     func reload() {
-        let old = messages
-        let limit = max(messages.count, Self.page), kept = open.flatMap { id in messages.first { $0.id == id } }
-        var fresh = engine.history.page(scope, limit: limit)
+        let limit = max(pageMessages.count, pageSize)
+        let scope = scope
+        let fresh = engine.history.page(scope, limit: limit + 1)
+        pageMessages = Array(fresh.prefix(limit))
         unread = engine.history.unreadCount(matching: scope)
-        hasMore = fresh.count == limit
-        if let kept, !fresh.contains(where: { $0.id == kept.id }), let now = engine.history.message(topicId: kept.topicId, id: kept.ntfy.id) {
-            fresh.insert(now, at: fresh.firstIndex { $0.ntfy.time <= now.ntfy.time } ?? fresh.count)
+        hasMore = fresh.count > limit
+        updateMessages()
+    }
+
+    func topicsChanged() {
+        if let topicID = filter.topicId,
+           let topic = engine.config.topic(topicID), !inPanel || topic.inPanel {
+            reload()
+        } else if filter.topicId != nil {
+            filter.topicId = nil
+        } else {
+            reload()
         }
-        messages = fresh
+    }
+
+    private func updateMessages() {
+        let kept = messages.first { $0.id == open }
+        messages = pageMessages
+        if let kept, !messages.contains(where: { $0.id == kept.id }),
+           let now = engine.history.message(topicId: kept.topicId, id: kept.ntfy.id) {
+            messages.insert(now, at: messages.firstIndex { $0.ntfy.time <= now.ntfy.time } ?? messages.count)
+        }
+        steps = engine.history.steps(for: messages)
         refreshActions()
-        if let open, !fresh.contains(where: { $0.id == open }) { self.open = nil }
-        // Its card left the list: on to the next one still listed, else the one above, so R and Delete can be pressed again.
-        if let cursor, !fresh.contains(where: { $0.id == cursor }) {
-            let at = old.firstIndex { $0.id == cursor } ?? old.endIndex, listed = Set(fresh.map(\.id))
+        refreshItems()
+    }
+
+    func refreshItems() {
+        let merged = HistoryItem.merge(messages, notices: model.notices.entries, beforeNextPage: hasMore ? pageMessages.last?.date : nil,
+                                       filter: filter, config: engine.config, inPanel: inPanel)
+        guard merged != items else { return }
+        let old = items
+        items = merged
+        let listed = Set(merged.map(\.id))
+        if let open, !listed.contains(open) { self.open = nil }
+        // Its card left the list: select the next old neighbor still listed, or the one above.
+        if let cursor, !listed.contains(cursor), let at = old.firstIndex(where: { $0.id == cursor }) {
             self.cursor = (old.dropFirst(at + 1).first { listed.contains($0.id) } ?? old.prefix(at).last { listed.contains($0.id) })?.id
         }
+    }
+
+    var current: HistoryItem? { items.first { $0.id == cursor } }
+
+    func status(for m: Message) -> HistoryStatusLine? {
+        HistoryStatusLine.message(steps: steps[m.id] ?? [], read: m.read,
+                                  backAt: m.read ? nil : PopupPanel.snoozedUntil(topicId: m.topicId, messageId: m.ntfy.id),
+                                  showing: PopupPanel.isShowing(topicId: m.topicId, messageId: m.ntfy.id))
     }
 
     /// "Mark All Read", or with a filter on how many that is.
@@ -76,39 +127,58 @@ final class RecentList {
         model.markRead(scope, times: Int64(start.timeIntervalSince1970)..<Int64(end.timeIntervalSince1970))
     }
 
-    func delete(_ m: Message) {
-        model.delete(m)
-        reload()
+    func delete(_ m: Message) { delete(.message(m)) }
+
+    func delete(_ item: HistoryItem) {
+        switch item {
+        case .message(let message):
+            model.delete(message)
+            reload()
+        case .notice(let notice):
+            model.notices.delete(notice, undo: model.undo)
+            refreshItems()
+        }
     }
 
     /// "Copied ✓" shows on the card's own button.
     func copy(_ m: Message) { model.performer.handle(RecentRow.copyButton(m), in: state(m)) }
 
     func menu(_ m: Message) -> NSMenu {
-        MessageMenu.make(m, model: model, list: scope, inPanel: true, copy: { self.copy(m) }, delete: { self.delete(m) })
+        MessageMenu.make(m, model: model, list: scope, inPanel: inPanel, copy: { self.copy(m) }, delete: { self.delete(m) })
+    }
+
+    func noticeMenu(_ notice: NoticeEntry) -> NSMenu {
+        let menu = NSMenu()
+        menu.addItem(ClosureMenuItem(title: localized("Delete from History")) { self.delete(.notice(notice)) })
+        return menu
     }
 
     func loadMore() {
-        guard hasMore, let last = messages.last else { return }
-        let next = engine.history.page(scope, before: last, limit: Self.page)
-        hasMore = next.count == Self.page
-        messages += next
+        guard hasMore, let last = pageMessages.last else { return }
+        let next = engine.history.page(scope, before: last, limit: pageSize + 1)
+        hasMore = next.count > pageSize
+        pageMessages += next.prefix(pageSize)
+        updateMessages()
     }
 
+    func toggle(_ m: Message) { toggle(.message(m)) }
+
     /// Opening a message reads it, as its popup does.
-    func toggle(_ m: Message) {
-        cursor = m.id
-        open = open == m.id ? nil : m.id
-        if open == m.id { model.setRead(m, true) }
-        reload()  // read now; and one that was only kept because it was open goes
+    func toggle(_ item: HistoryItem) {
+        let wasOpenMessage = messages.contains { $0.id == open }
+        cursor = item.id
+        open = open == item.id ? nil : item.id
+        if open == item.id, let message = item.message { model.setRead(message, true) }
+        // The old message may have stayed only because it was open under Unread.
+        if item.message != nil || wasOpenMessage { reload() }
     }
 
     func move(_ step: Int) {
-        guard !messages.isEmpty else { return }
-        let at = messages.firstIndex { $0.id == cursor }
-        let next = at.map { min(max($0 + step, 0), messages.count - 1) } ?? 0
-        cursor = messages[next].id
-        if next == messages.count - 1 { loadMore() }
+        guard !items.isEmpty else { return }
+        let at = items.firstIndex { $0.id == cursor }
+        let next = at.map { min(max($0 + step, 0), items.count - 1) } ?? 0
+        cursor = items[next].id
+        if next == items.count - 1 { loadMore() }
     }
 
     func state(_ m: Message) -> PopupState {
@@ -135,21 +205,25 @@ final class RecentList {
         }
     }
 
-    /// The messages by day, newest first.
+    /// Both kinds share the same day headings. Only messages can be marked read.
     struct Day: Identifiable {
         let title: String
         let start: Date
-        var messages: [Message]
+        var items: [HistoryItem]
+        var messages: [Message] { items.compactMap(\.message) }
         var id: Date { start }
     }
 
     static func days(_ messages: [Message], now: Date = Date(), calendar: Calendar = .current) -> [Day] {
+        days(messages.map(HistoryItem.message), now: now, calendar: calendar)
+    }
+
+    static func days(_ items: [HistoryItem], now: Date = Date(), calendar: Calendar = .current) -> [Day] {
         var out: [Day] = []
-        var day: Date?
-        for m in messages {
-            let start = calendar.startOfDay(for: m.date)
-            if start != day { out.append(Day(title: title(start, now: now, calendar: calendar), start: start, messages: [])); day = start }
-            out[out.count - 1].messages.append(m)
+        for item in items {
+            let start = calendar.startOfDay(for: item.date)
+            if start != out.last?.start { out.append(Day(title: title(start, now: now, calendar: calendar), start: start, items: [])) }
+            out[out.count - 1].items.append(item)
         }
         return out
     }
@@ -224,7 +298,8 @@ struct RecentPanelView: View {
         .environment(\.pdTheme, theme)
         .onChange(of: engine.historyChanges) { list.reload() }
         .onChange(of: PopupPanel.presentation.changes) { list.refreshActions() }
-        .onChange(of: engine.config.topics.map(\.localizedLabel)) { if !list.filter.text.isEmpty { list.reload() } }
+        .onChange(of: engine.config.topics) { list.topicsChanged() }
+        .onChange(of: list.model.notices.entries, initial: true) { list.refreshItems() }
     }
 
     // MARK: header
@@ -351,8 +426,8 @@ struct RecentPanelView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: PDSpace.gap) {
-                    if list.messages.isEmpty { empty }
-                    ForEach(RecentList.days(list.messages)) { day in
+                    if list.items.isEmpty { empty }
+                    ForEach(RecentList.days(list.items)) { day in
                         HStack {
                             PDHeading(day.title)
                             Spacer()
@@ -362,14 +437,11 @@ struct RecentPanelView: View {
                                     .accessibilityLabel("Mark Read: \(day.title)")
                             }
                         }
-                        ForEach(day.messages) { m in
-                            RecentRow(message: m, label: list.model.label(for: m.topicId), senderName: engine.config.publish.title,
-                                      state: list.state(m), isOpen: list.open == m.id,
-                                      muted: engine.config.topic(m.topicId)?.isMuted(at: Date()) == true, perform: list.model.performer.handle,
-                                      setRead: { list.model.setRead(m, $0) }, menu: { list.menu(m) }) { toggle(m) }
-                                .pdSelected(focus == .list && list.cursor == m.id)
-                                .id(m.id)
-                                .onAppear { if m.id == list.messages.last?.id { list.loadMore() } }
+                        ForEach(day.items) { item in
+                            row(item)
+                                .pdSelected(focus == .list && list.cursor == item.id)
+                                .id(item.id)
+                                .onAppear { if item.id == list.items.last?.id { list.loadMore() } }
                         }
                     }
                 }
@@ -387,27 +459,35 @@ struct RecentPanelView: View {
                 return .handled
             }
             .onKeyPress(keys: [.space, .leftArrow, .rightArrow], phases: .down) { press in
-                guard let m = current, press.key == .space || (press.key == .rightArrow) != (list.open == m.id) else { return .ignored }
-                toggle(m)
+                guard let item = list.current, press.key == .space || (press.key == .rightArrow) != (list.open == item.id) else { return .ignored }
+                toggle(item)
                 return .handled
             }
             .onKeyPress(.return, phases: .down) { _ in
-                guard let m = current else { return .ignored }
-                // Its link, else the row. Never a button the sender made up (`PopupContent.forMessage`).
-                let state = list.state(m)
-                if let link = state.content.buttons.first(where: { $0.id == "open" }) { list.model.performer.handle(link, in: state) } else { toggle(m) }
+                guard let item = list.current else { return .ignored }
+                if let message = item.message {
+                    // Its link, else the row. Never a button the sender made up (`PopupContent.forMessage`).
+                    let state = list.state(message)
+                    if let link = state.content.buttons.first(where: { $0.id == "open" }) {
+                        list.model.performer.handle(link, in: state)
+                        return .handled
+                    }
+                }
+                toggle(item)
                 return .handled
             }
             // "C" and "R": Caps Lock on. U+007F: what the Backspace key sends (`.delete` is U+0008).
             .onKeyPress(keys: ["c", "C", "r", "R", "\u{7F}", .delete, .deleteForward], phases: .down) { press in  // shown in the card's menu
                 // Caps Lock and the function flag (forward Delete) don't count.
-                guard let m = current, press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]) else { return .ignored }
+                guard let item = list.current, press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]) else { return .ignored }
                 switch press.key {
-                case "c", "C": list.copy(m)
+                case "c", "C":
+                    guard let message = item.message else { return .ignored }
+                    list.copy(message)
                 case "r", "R":
-                    guard !m.sent else { return .ignored }
-                    list.model.setRead(m, !m.read)
-                default: withAnimation(PDMotion.open(reduceMotion)) { list.delete(m) }
+                    guard let message = item.message, !message.sent else { return .ignored }
+                    list.model.setRead(message, !message.read)
+                default: withAnimation(PDMotion.open(reduceMotion)) { list.delete(item) }
                 }
                 return .handled
             }
@@ -416,8 +496,23 @@ struct RecentPanelView: View {
         }
     }
 
-    private var current: Message? { list.messages.first { $0.id == list.cursor } }
-    private func toggle(_ m: Message) { withAnimation(PDMotion.open(reduceMotion)) { list.toggle(m) } }
+    @ViewBuilder private func row(_ item: HistoryItem) -> some View {
+        switch item {
+        case .message(let m):
+            RecentRow(message: m, label: list.model.label(for: m.topicId), senderName: engine.config.publish.title,
+                      state: list.state(m), isOpen: list.open == m.id,
+                      muted: engine.config.topic(m.topicId)?.isMuted(at: Date()) == true, status: list.status(for: m),
+                      steps: list.steps[m.id] ?? [], perform: list.model.performer.handle,
+                      setRead: { list.model.setRead(m, $0) }, menu: { list.menu(m) }) { toggle(item) }
+        case .notice(let notice):
+            OwnNoticeRow(notice: notice, list: list) { toggle(item) }
+                .padding(.horizontal, PDSpace.inner).padding(.vertical, 2).pdCard()
+        }
+    }
+
+    private func toggle(_ item: HistoryItem) {
+        withAnimation(PDMotion.open(reduceMotion)) { list.toggle(item) }
+    }
 
     @ViewBuilder private var empty: some View {
         if list.filter != HistoryFilter() {
@@ -469,6 +564,8 @@ struct RecentRow: View {
     @ObservedObject var state: PopupState
     let isOpen: Bool
     var muted = false
+    var status: HistoryStatusLine?
+    var steps: [NoticeStep] = []
     let perform: PopupPanel.Perform
     let setRead: (Bool) -> Void
     let menu: () -> NSMenu
@@ -480,13 +577,16 @@ struct RecentRow: View {
     var body: some View {
         let popup = PopupView(state: state, perform: perform)
         VStack(alignment: .leading, spacing: 0) {
-            let row = HistoryRow(message: message, label: label, senderName: senderName, inPanel: true, isOpen: isOpen, muted: muted)
+            let row = HistoryRow(message: message, label: label, senderName: senderName, inPanel: true, isOpen: isOpen, muted: muted, status: status)
             row.contentShape(Rectangle()).onTapGesture(perform: toggle)
                 .accessibilityElement(children: .ignore).accessibilityLabel(row.spoken)
                 .accessibilityAddTraits(.isButton).accessibilityValue(isOpen ? "Expanded" : "Collapsed").accessibilityAction { toggle() }
             VStack(alignment: .leading, spacing: 8) {
-                if isOpen { popup.bare }
-                actions(popup)
+                if isOpen {
+                    OpenMessageContent(popup: popup, steps: steps) { actions(popup) }
+                } else {
+                    actions(popup)
+                }
             }
             .padding(.leading, 38).padding(.bottom, isOpen ? 6 : 4)  // level with the words
         }

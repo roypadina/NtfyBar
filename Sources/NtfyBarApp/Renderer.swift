@@ -10,6 +10,11 @@ import SwiftUI
 enum Renderer {
     static func run(_ flag: String, to url: URL) -> Bool {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ntfybar-render-\(UUID().uuidString)")
+        let environment = ProcessInfo.processInfo.environment
+        let panelMode = environment["NTFYBAR_RENDER_PANEL"] ?? ""
+        let historyOpen = flag == "--render-history" && environment["NTFYBAR_RENDER_HISTORY"] == "open"
+        let historyExamples = historyOpen || (flag == "--render-panel" && ["steps", "notice", "snoozed"].contains(panelMode))
+        let retentionExample = flag == "--render-settings" && environment["NTFYBAR_RENDER_RETENTION"] == "1"
         setenv("NTFYBAR_CONFIG_DIR", dir.path, 1)  // a view that reads AppModel.shared must never reach the real settings
         defer { try? FileManager.default.removeItem(at: dir) }
         _ = NSApplication.shared
@@ -23,7 +28,7 @@ enum Renderer {
         defer { session.invalidateAndCancel() }
         let model: AppModel
         do {
-            try DemoData.write(to: store)
+            try DemoData.write(to: store, historyExamples: historyExamples, retentionExample: retentionExample)
             let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.0"
             model = AppModel(engine: try Engine(store: store, session: session,
                                                bundledPlugins: Bundle.main.resourceURL?.appendingPathComponent("BundledPlugins"), appVersion: version))
@@ -32,9 +37,19 @@ enum Renderer {
             return false
         }
         if let assets = ProcessInfo.processInfo.environment["NTFYBAR_ASSETS"] { PDApp.icon = NSImage(contentsOfFile: assets + "/AppIcon.icns") }  // no bundle, no icon
-        defer { model.engine.stop() }
+        defer {
+            model.engine.stop()
+            if historyExamples, panelMode == "snoozed" { PopupPanel.snoozes.cancel(message: "\(DemoData.builds.uuidString)/demo1") }
+        }
         if let picture = model.engine.history.message(topicId: DemoData.home, id: DemoData.pictureID) {
             model.performer.recordSavedFile(dir.appendingPathComponent("photo.png"), for: picture)
+        }
+        if historyExamples {
+            let deadline = Date().addingTimeInterval(1)
+            while model.notices.entries.count < 2, Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            }
+            guard model.notices.entries.count == 2 else { return false }
         }
         let view: AnyView
         switch flag {
@@ -43,9 +58,17 @@ enum Renderer {
                                      forceOpen: true)
                 .padding(24))
         case "--render-panel":  // NTFYBAR_RENDER_PANEL: open, filter, empty, offline, paused, muted, undo, topics (the Settings list)
-            let state = ProcessInfo.processInfo.environment["NTFYBAR_RENDER_PANEL"] ?? ""
+            let state = panelMode
             let list = RecentList(model: model, defaults: UserDefaults(suiteName: "ntfybar-render-\(UUID().uuidString)")!)  // never written
             switch state {
+            case "steps", "notice", "snoozed":
+                if state == "steps", let message = list.messages.first { list.toggle(message) }
+                if state == "notice" {
+                    if let notice = model.notices.entries.first(where: { $0.kind == "files" }) { list.toggle(.notice(notice)) }
+                }
+                if state == "snoozed", let message = list.messages.first(where: { !$0.read }) {
+                    PopupPanel.snoozes.snooze(message.id, seconds: 900, ifEligible: { false }) {}
+                }
             case "open": list.toggle(list.messages[0])
             case "picture":
                 if let picture = list.messages.first(where: { $0.ntfy.id == DemoData.pictureID }) { list.toggle(picture) }
@@ -63,13 +86,17 @@ enum Renderer {
             case "paused": model.pause(until: .distantFuture)
             default: break
             }
-            view = AnyView(RecentPanelView(list: list, connection: state == "offline" ? .init(localized("Reconnecting…"), problem: .reconnecting) : .init(localized("Connected · 3 topics"))))
+            let demoHeights: [String: CGFloat] = ["steps": 1150, "notice": 1030, "snoozed": 965]
+            view = AnyView(RecentPanelView(list: list, height: demoHeights[state] ?? RecentPanelView.size.height,
+                                           connection: state == "offline" ? .init(localized("Reconnecting…"), problem: .reconnecting) : .init(localized("Connected · 3 topics"))))
         case "--render-popups":
             return renderPopups(model, to: url)
         case "--render-menus":
             return (try? menus(model).write(to: url, atomically: true, encoding: .utf8)) != nil
         case "--render-history":
-            view = AnyView(HistoryView(model: model, engine: model.engine).frame(width: 640, height: 460).background(windowBackground))
+            let list = RecentList(history: model)
+            if historyOpen, let message = list.messages.first { list.toggle(message) }
+            view = AnyView(HistoryView(list: list).frame(width: 640, height: historyOpen ? 860 : 460).background(windowBackground))
         case "--render-publish":
             view = AnyView(PublishView(model: model, engine: model.engine, message: "Build logs from tonight's run.",
                                        files: ["build-482.log", "screenshot.png"].map { URL(fileURLWithPath: "/tmp/\($0)") })
@@ -92,9 +119,16 @@ enum Renderer {
                 let app = FeedbackApp(name: "NtfyBar", slug: "ntfybar", repo: "roypadina/NtfyBar", compiledEndpoint: "http://127.0.0.1:8787",
                                       diagnostics: { [localized("macOS notifications: allowed"), localized("Topics: \(3) (\(3) on)")] }, supporterNote: "")
                 view = AnyView(FeedbackForm(model: FeedbackFormModel(app: app, kind: .bug)).frame(width: 500, height: 500).background(windowBackground))
-            } else if tab == "topics-tall", let t = topic {  // the whole editor, unscrolled
-                view = AnyView(TopicEditor(model: model, engine: model.engine, edit: TopicEdit(t), onRemove: {}) { _ in }
-                    .frame(width: 523, height: 1850).windowLook())
+            } else if tab == "topics-tall" || retentionExample, let t = topic {  // the whole editor, unscrolled
+                let edit = TopicEdit(t)
+                if retentionExample { edit.draft.retention.days = 1 }
+                view = AnyView(ScrollViewReader { proxy in
+                    TopicEditor(model: model, engine: model.engine, edit: edit, onRemove: {}) { _ in }
+                        .task {
+                            if retentionExample { proxy.scrollTo(localized("History"), anchor: .bottom) }
+                        }
+                }
+                .frame(width: 523, height: retentionExample ? 300 : 1850).windowLook())
             } else if tab == "general-tall" {
                 view = AnyView(GeneralTab(model: model, engine: model.engine, notifier: model.notifier, edits: edits).frame(width: 700, height: 1650).windowLook())
             } else if tab == "rules-tall", let r = model.engine.rules.rules.first {
@@ -281,7 +315,7 @@ enum DemoData {
     static let backups = UUID(uuidString: "00000000-0000-4000-8000-000000000003")!
     static let pictureID = "demo-picture"
 
-    static func write(to store: ConfigStore) throws {
+    static func write(to store: ConfigStore, historyExamples: Bool = false, retentionExample: Bool = false) throws {
         var c = Config()
         let selfHosted = ServerConfig(url: "https://ntfy.example.com", auth: .token("tk_demo"))
         c.servers.append(selfHosted)
@@ -303,13 +337,35 @@ enum DemoData {
         ]))
         let history = try HistoryStore(url: store.historyURL)
         let now = Int64(Date().timeIntervalSince1970)
-        for (i, m) in messages.enumerated() {
-            let n = NtfyMessage(id: "demo\(i)", time: now - Int64(i) * 2700 - (i > 4 ? 86_400 : 0), topic: "demo", title: m.title, message: m.body,
-                                priority: m.priority, tags: m.tags, click: m.click, contentType: "text/markdown")
+        let earlyAfternoon = Calendar.current.date(bySettingHour: 14, minute: 15, second: 0, of: Date()) ?? Date()
+        let demoStart = historyExamples ? Int64(earlyAfternoon.timeIntervalSince1970) : now
+        for (i, m) in messages.enumerated() where !historyExamples || i < 4 {
+            let tags = historyExamples && i == 0 ? ["warning"] : m.tags
+            let n = NtfyMessage(id: "demo\(i)", time: demoStart - Int64(i) * 2700 - (i > 4 ? 86_400 : 0), topic: "demo", title: m.title, message: m.body,
+                                priority: m.priority, tags: tags, click: m.click, contentType: "text/markdown")
             let raw = String(decoding: (try? JSONEncoder().encode(n)) ?? Data(), as: UTF8.self)
             history.insert(Message(topicId: m.topic, ntfy: n, receivedAt: Date(timeIntervalSince1970: TimeInterval(n.time)),
-                                   isCatchUp: i == 3, read: i > 1, raw: raw))
+                                   isCatchUp: i == 3 && !historyExamples, read: i > 1 || (historyExamples && i == 0), raw: raw))
+            let at = Date(timeIntervalSince1970: TimeInterval(n.time))
+            for step in messageSteps(i, at: at) { history.addStep(step, topicId: m.topic, id: n.id) }
         }
+        let start = Date(timeIntervalSince1970: TimeInterval(demoStart))
+        let notices = NoticeHistory(url: store.directory.appendingPathComponent("notices.jsonl"))
+        let files = start.addingTimeInterval(-7500)
+        notices.beginNow(NoticeEntry(kind: "files", title: "Files saved",
+                                     steps: [NoticeStep(at: files, what: .shown, who: .app, code: "banner"),
+                                             NoticeStep(at: files.addingTimeInterval(20), what: .acted, who: .you, code: "folder")]))
+        notices.presentNow(NoticeEntry(kind: "history", title: "NtfyBar started a new message history"), code: "banner",
+                           at: start.addingTimeInterval(-9000))
+        if retentionExample {
+            // The oldest CI fixture and these eleven exceed the draft’s one-day limit.
+            for i in 1...11 {
+                let n = NtfyMessage(id: "old\(i)", time: now - Int64(86_400 * (i + 1)), topic: "demo", title: "Old message", message: "")
+                history.insert(Message(topicId: builds, ntfy: n, receivedAt: Date(timeIntervalSince1970: TimeInterval(n.time)),
+                                       isCatchUp: false, read: true, raw: "{}"))
+            }
+        }
+        if historyExamples { return }
         let picture = NtfyMessage(id: pictureID, time: now - 60, topic: h.topic, title: "A photo from home", message: "",
                                   attachment: NtfyAttachment(name: "photo.png", url: "https://example.com/photo.png", type: "image/png"))
         let sent = NtfyMessage(id: "demo-sent", time: now - 120, topic: h.topic, title: c.publish.title, message: "Thanks for the update.")
@@ -334,6 +390,22 @@ enum DemoData {
                 try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
                     .write(to: store.directory.appendingPathComponent("photo.png"))
             }
+        }
+    }
+
+    private static func messageSteps(_ index: Int, at: Date) -> [NoticeStep] {
+        let shown = NoticeStep(at: at, what: .shown, who: .app, code: "popup")
+        switch index {
+        case 0:
+            let snoozed = at.addingTimeInterval(60), back = snoozed.addingTimeInterval(900)
+            return [shown, NoticeStep(at: snoozed, what: .snoozed, who: .you, until: back),
+                    NoticeStep(at: back, what: .shownAgain, who: .app),
+                    NoticeStep(at: back.addingTimeInterval(20), what: .timedOut, who: .app),
+                    NoticeStep(at: at.addingTimeInterval(1500), what: .acted, who: .you, code: "opened")]
+        case 1: return [shown, NoticeStep(at: at.addingTimeInterval(20), what: .timedOut, who: .app)]
+        case 2: return [NoticeStep(at: at, what: .notShown, who: .app, code: "muted")]
+        case 3: return [NoticeStep(at: at, what: .runFailed, who: .rule, code: "command")]
+        default: return []
         }
     }
 

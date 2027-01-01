@@ -212,3 +212,5 @@ EffectPerformer.swift	1 message while away
 EffectPerformer.swift	% messages while away
 EffectPerformer.swift	Files saved
 EffectPerformer.swift	Many messages at once
+HistoryItem.swift	 is ready
+HistoryItem.swift	NtfyBar 1.4 moved rules into topic plans

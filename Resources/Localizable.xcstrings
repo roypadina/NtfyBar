@@ -313,16 +313,6 @@
         }
       }
     },
-    "%lld days" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld 天"
-          }
-        }
-      }
-    },
     "%lld files saved" : {
       "localizations" : {
         "zh-Hans" : {
@@ -339,6 +329,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld 条消息"
+          }
+        }
+      }
+    },
+    "%lld messages while away" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "离线期间收到 %lld 条消息"
           }
         }
       }
@@ -608,22 +608,22 @@
         }
       }
     },
-    "1 days" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 天"
-          }
-        }
-      }
-    },
     "1 hour" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 小时"
+          }
+        }
+      }
+    },
+    "1 message while away" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "离线期间收到 1 条消息"
           }
         }
       }
@@ -809,6 +809,18 @@
         }
       }
     },
+    "A message you deleted just before you cleared the history no longer comes back with Undo. Undo of Mark Read no longer changes messages that arrived later." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除历史记录前刚删除的消息，不会再因“撤销”而恢复。撤销“标记为已读”时，也不会再改动之后收到的消息。"
+          }
+        }
+      }
+    },
     "A new version always shows in the menu and here." : {
       "localizations" : {
         "zh-Hans" : {
@@ -849,18 +861,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "收到的消息弹窗，其中有“拷贝给智能体”按钮。"
-          }
-        }
-      }
-    },
-    "A short guide walks through topics, popups, shortcuts, rules and History. Open it any time from NtfyBar Guide in the bell's menu, in About or in Settings › General." : {
-      "comment" : "Guide page, text",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "快速了解主题、弹窗、快捷键、规则和历史记录。你可以随时从铃铛图标的菜单、“关于”或“设置 › 通用”打开“NtfyBar 使用指南”。"
           }
         }
       }
@@ -1331,6 +1331,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "始终展开"
+          }
+        }
+      }
+    },
+    "An open message with the steps: shown, snoozed for 15 minutes, shown again, opened." : {
+      "comment" : "Guide page, picture",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一条展开的消息及其处理记录：已显示、15 分钟后再次提醒、已再次显示、已打开。"
+          }
+        }
+      }
+    },
+    "An update is ready" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有可用更新"
           }
         }
       }
@@ -1911,6 +1933,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "清除…"
+          }
+        }
+      }
+    },
+    "Click a message to see what happened to it." : {
+      "comment" : "Guide page, changed",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "点按消息即可查看它的处理记录。"
           }
         }
       }
@@ -2757,6 +2791,16 @@
         }
       }
     },
+    "Days to keep messages" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保留消息的天数"
+          }
+        }
+      }
+    },
     "Default priority" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3459,6 +3503,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "来源：%@"
+          }
+        }
+      }
+    },
+    "From NtfyBar" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来自 NtfyBar"
+          }
+        }
+      }
+    },
+    "From NtfyBar · %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来自 NtfyBar · %@"
           }
         }
       }
@@ -4355,6 +4419,26 @@
         }
       }
     },
+    "Many files saved" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存多个文件"
+          }
+        }
+      }
+    },
+    "Many messages at once" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短时间内收到大量消息"
+          }
+        }
+      }
+    },
     "Mark %lld Read" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4591,6 +4675,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "消息模板"
+          }
+        }
+      }
+    },
+    "Messages and NtfyBar's notices are deleted from this Mac. This can't be undone." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将从这台 Mac 删除消息和 NtfyBar 通知。此操作无法撤销。"
           }
         }
       }
@@ -4897,18 +4991,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "新规则"
-          }
-        }
-      }
-    },
-    "New: the NtfyBar Guide" : {
-      "comment" : "Guide page, title",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新增 NtfyBar 使用指南"
           }
         }
       }
@@ -5453,6 +5535,26 @@
         }
       }
     },
+    "NtfyBar %@ is ready" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NtfyBar %@ 已就绪"
+          }
+        }
+      }
+    },
+    "NtfyBar 1.4 moved rules into topic plans" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NtfyBar 1.4 已将规则移入主题方案"
+          }
+        }
+      }
+    },
     "NtfyBar 1.4: %lld rules became topic plans" : {
       "localizations" : {
         "zh-Hans" : {
@@ -5541,6 +5643,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NtfyBar 已暂缓此主题的后续提醒，直至消息频率下降。所有消息都可在“历史记录”中查看。"
+          }
+        }
+      }
+    },
+    "NtfyBar keeps its own notices as long as the topic that keeps messages the longest." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NtfyBar 通知按所有主题中最长的期限保留。"
           }
         }
       }
@@ -5713,6 +5825,16 @@
         }
       }
     },
+    "One more file was saved" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "又保存了一个文件"
+          }
+        }
+      }
+    },
     "One more thing to do" : {
       "localizations" : {
         "zh-Hans" : {
@@ -5801,6 +5923,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开下载文件夹"
+          }
+        }
+      }
+    },
+    "Open Folder" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开文件夹"
           }
         }
       }
@@ -5925,6 +6057,18 @@
         }
       }
     },
+    "Open a message in the bell's panel or in History. It shows when its pop-up came, was snoozed or closed by itself, what you did, or why it was not shown. NtfyBar's own notices are there too." : {
+      "comment" : "Guide page, text",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在铃铛面板或历史记录中展开一条消息，即可看到弹窗何时显示、何时稍后提醒或自动关闭、你做了什么，或者为什么没有显示。NtfyBar 自己的通知也在其中。"
+          }
+        }
+      }
+    },
     "Open at Login" : {
       "localizations" : {
         "zh-Hans" : {
@@ -6031,6 +6175,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开“%@ 使用指南”的相关页面"
+          }
+        }
+      }
+    },
+    "Open the download folder" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开下载文件夹"
           }
         }
       }
@@ -7151,6 +7305,16 @@
         }
       }
     },
+    "Restore this notice to History" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将这条通知恢复到历史记录"
+          }
+        }
+      }
+    },
     "Resume" : {
       "localizations" : {
         "zh-Hans" : {
@@ -7395,6 +7559,36 @@
         }
       }
     },
+    "Saving deletes %lld messages from this Mac." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存后将从这台 Mac 删除 %lld 条消息。"
+          }
+        }
+      }
+    },
+    "Saving deletes 1 message from this Mac." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存后将从这台 Mac 删除 1 条消息。"
+          }
+        }
+      }
+    },
+    "Saving may delete older messages from this Mac." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存后可能会从这台 Mac 删除较早的消息。"
+          }
+        }
+      }
+    },
     "Scripts and servers send ntfy push messages with one HTTP request. NtfyBar shows them on your Mac, as a notification or a popup that stays until you act." : {
       "localizations" : {
         "zh-Hans" : {
@@ -7415,24 +7609,24 @@
         }
       }
     },
-    "Search also finds the topic's label and the file name." : {
-      "comment" : "Guide page, changed",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "现在也可以搜索主题的显示名称和文件名。"
-          }
-        }
-      }
-    },
     "See the labels of all your topics (and, with history access, their messages)." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "查看所有主题的显示名称。获得历史记录权限后，也可查看主题中的消息。"
+          }
+        }
+      }
+    },
+    "See what happened to each message" : {
+      "comment" : "Guide page, title",
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看每条消息的处理记录"
           }
         }
       }
@@ -8087,6 +8281,16 @@
         }
       }
     },
+    "Show Messages" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示消息"
+          }
+        }
+      }
+    },
     "Show NtfyBar's popup, with optional overrides and extra buttons." : {
       "localizations" : {
         "zh-Hans" : {
@@ -8203,6 +8407,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "收起"
+          }
+        }
+      }
+    },
+    "Show messages from this topic" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示此主题的消息"
           }
         }
       }
@@ -8759,14 +8973,14 @@
         }
       }
     },
-    "The bell's panel shows the newest messages, and its History button opens the window with all of them. Pick a topic or search titles, messages, topics and file names, and double-click a message to see its popup again." : {
+    "The bell's panel shows the newest messages, and its History button opens the window with all of them. Click a message for its buttons and everything that happened to it. Pick a topic or search titles, messages, topics and file names." : {
       "comment" : "Guide page, text",
       "extractionState" : "manual",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "铃铛图标的面板会显示最新消息，点按“历史记录”可查看全部消息。你可以按主题筛选，也可以搜索消息标题、正文、主题的显示名称和文件名。连按消息可再次显示弹窗。"
+            "value" : "铃铛面板显示最新消息，点按其中的“历史记录”按钮可打开包含所有消息的窗口。点按消息可查看它的按钮和全部处理记录。你可以选择主题，或搜索标题、消息、主题和文件名。"
           }
         }
       }
@@ -8839,18 +9053,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "当前仅显示%@。"
-          }
-        }
-      }
-    },
-    "The first page of the NtfyBar Guide." : {
-      "comment" : "Guide page, picture",
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "NtfyBar 使用指南的第一页。"
           }
         }
       }
@@ -9997,6 +10199,16 @@
         }
       }
     },
+    "What happened to it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "处理记录"
+          }
+        }
+      }
+    },
     "What happened, and what did you expect instead? Steps to make it happen again help a lot." : {
       "localizations" : {
         "zh-Hans" : {
@@ -10007,14 +10219,12 @@
         }
       }
     },
-    "What you sent no longer comes back as a new message after a restart. A message in Publish keeps its topic: when that one is off or gone, NtfyBar asks you to pick one. A downloaded file with a very long name keeps its type." : {
-      "comment" : "Guide page, text",
-      "extractionState" : "manual",
+    "What's New" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新启动后，你发送的消息不会再作为新消息出现。“发布”中的消息会保留其主题：如果该主题已停用或移除，NtfyBar 会请你重新选择。下载的文件即使名称很长，也会保留其类型。"
+            "value" : "更新内容"
           }
         }
       }
@@ -10159,6 +10369,16 @@
         }
       }
     },
+    "You closed it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你关闭了它"
+          }
+        }
+      }
+    },
     "You copied it" : {
       "localizations" : {
         "zh-Hans" : {
@@ -10209,22 +10429,22 @@
         }
       }
     },
-    "You marked it read" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你将此消息标记为已读"
-          }
-        }
-      }
-    },
     "You marked it unread" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "你将此消息标记为未读"
+          }
+        }
+      }
+    },
+    "You opened What's New" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你打开了更新内容"
           }
         }
       }
@@ -10259,12 +10479,42 @@
         }
       }
     },
+    "You opened the folder" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你打开了文件夹"
+          }
+        }
+      }
+    },
     "You pressed its button" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "你点按了此消息的按钮"
+          }
+        }
+      }
+    },
+    "You put it off until %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你将它推迟到了 %@"
+          }
+        }
+      }
+    },
+    "You read it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你读了这条消息"
           }
         }
       }
@@ -10437,6 +10687,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "clipboard.write"
+          }
+        }
+      }
+    },
+    "day" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "天"
+          }
+        }
+      }
+    },
+    "days" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "天"
           }
         }
       }

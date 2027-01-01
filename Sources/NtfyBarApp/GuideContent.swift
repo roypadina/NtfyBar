@@ -60,19 +60,14 @@ enum GuideApp {
                   title: "Rules and plugins do more",
                   text: "Settings › Rules holds exceptions: when a message matches, also or instead copy, open a link or run a command. Settings › Plugins › Available lists plugins from the marketplace after you click Refresh.",
                   picture: "Settings, Plugins, Available: one plugin to install and one bundled with NtfyBar.", art: .plugins),
-        GuidePage(tour: "history", introduced: "1.10.0", updated: "1.18.0", changed: "Search also finds the topic's label and the file name.",
+        GuidePage(tour: "history", introduced: "1.10.0", updated: "NEXT", changed: "Click a message to see what happened to it.",
                   title: "Your messages are in History",
-                  text: "The bell's panel shows the newest messages, and its History button opens the window with all of them. Pick a topic or search titles, messages, topics and file names, and double-click a message to see its popup again.",
+                  text: "The bell's panel shows the newest messages, and its History button opens the window with all of them. Click a message for its buttons and everything that happened to it. Pick a topic or search titles, messages, topics and file names.",
                   picture: "The History window with three messages from the Home, Builds and Alerts topics.", art: .history)
     ]
 
-    /// What's New pages, one per feature worth showing after an update. The adoption release starts with the
-    /// standard page that points existing users at the tour.
+    /// What's New pages, one per feature worth showing after an update. At most twelve: the oldest goes.
     static let news: [GuidePage] = [
-        GuidePage(news: "guide", introduced: "1.10.0",
-                  title: "New: the NtfyBar Guide",
-                  text: "A short guide walks through topics, popups, shortcuts, rules and History. Open it any time from NtfyBar Guide in the bell's menu, in About or in Settings › General.",
-                  picture: "The first page of the NtfyBar Guide.", art: .menuBar, guide: "menu-bar"),
         GuidePage(news: "alert-styles", introduced: "1.11.0",
                   title: "New alert styles",
                   text: "Popups now come in four styles. Thread gathers messages in one panel of chat bubbles, grouped by topic. Hairline is a flat card; Capsule and Island stay small until you point at or click them.",
@@ -113,15 +108,19 @@ enum GuideApp {
                   title: "Copy for Agent",
                   text: "Copy a prompt about a received message and paste it into an agent session you already have open. Find Copy for Agent in popups and message menus.",
                   picture: "A received message popup with the Copy for Agent button.", art: .copyForAgent, guide: "popup"),
-        GuidePage(news: "fixes", introduced: "1.15.1", updated: "1.18.0", changed: "Lists the fixes in this update",
+        GuidePage(news: "message-steps", introduced: "NEXT",
+                  title: "See what happened to each message",
+                  text: "Open a message in the bell's panel or in History. It shows when its pop-up came, was snoozed or closed by itself, what you did, or why it was not shown. NtfyBar's own notices are there too.",
+                  picture: "An open message with the steps: shown, snoozed for 15 minutes, shown again, opened.", art: .messageSteps, guide: "history"),
+        GuidePage(news: "fixes", introduced: "1.15.1", updated: "NEXT", changed: "Lists the fixes in this update",
                   title: "Fixes in this update",
-                  text: "What you sent no longer comes back as a new message after a restart. A message in Publish keeps its topic: when that one is off or gone, NtfyBar asks you to pick one. A downloaded file with a very long name keeps its type.",
+                  text: "A message you deleted just before you cleared the history no longer comes back with Undo. Undo of Mark Read no longer changes messages that arrived later.",
                   picture: "The bell's menu.", art: .menuBar)
     ]
 }
 
 /// One picture per page; a What's New page adds its case here and its view in `GuidePicture`.
-enum GuideArt: CaseIterable { case menuBar, recentPanel, topics, plan, popup, shortcuts, plugins, history, styles, styleCases, groupBlock, language, sendFiles, savedFiles, commandLine, copyForAgent }
+enum GuideArt: CaseIterable { case menuBar, recentPanel, topics, plan, popup, shortcuts, plugins, history, styles, styleCases, groupBlock, language, sendFiles, savedFiles, commandLine, copyForAgent, messageSteps }
 
 /// One page's picture: NtfyBar's own views (popup, History row, sidebar row, pill) with made-up, fixed data, or a
 /// drawn copy of a menu or form with the app's real labels. Never the user's config, inert, fits 512 × 250.
@@ -146,6 +145,7 @@ struct GuidePicture: View {
         case .savedFiles: savedFiles
         case .commandLine: commandLine
         case .copyForAgent: copyForAgent
+        case .messageSteps: messageSteps
         }
     }
 
@@ -401,6 +401,23 @@ struct GuidePicture: View {
         popup([PopupFixtures.content(u)], style: style ?? u.defaultStyle, open: open, scale: scale)
     }
 
+    private var messageSteps: some View {
+        let message = Self.message(Self.home, "steps", minutesAgo: 30, title: localized("Disk almost full"),
+                                   body: localized("Volume 1 is at 94%."), priority: 5, tags: ["warning"], read: true)
+        let back = message.date.addingTimeInterval(960)
+        let steps = [NoticeStep(at: message.date, what: .shown, who: .app, code: "popup"),
+                     NoticeStep(at: message.date.addingTimeInterval(60), what: .snoozed, who: .you, until: back),
+                     NoticeStep(at: back, what: .shownAgain, who: .app),
+                     NoticeStep(at: back.addingTimeInterval(60), what: .acted, who: .you, code: "opened")]
+        return VStack(alignment: .leading, spacing: 8) {
+            HistoryRow(message: message, label: localized("Home"))
+            HistoryTimelineBox(entry: NoticeEntry(kind: "", title: "", steps: steps)).padding(.leading, 38)
+        }
+        .padding(10)
+        .frame(width: 400)
+        .background(.background, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+    }
     private var copyForAgent: some View {
         let demo = PopupFixtures.message(localized("Home"), title: localized("Backup failed"),
                                          body: localized("The nightly backup stopped after 3 of 12 files."), priority: 4)

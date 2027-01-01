@@ -43,7 +43,7 @@ a copy to the clipboard, a shell command, or rules and plugins.
 - **Plugins** — JavaScript conditions, actions and popups in a sandbox with permissions you approve one by one ([marketplace](https://github.com/roypadina/NtfyBar-Plugins)).
 - **Global shortcuts per topic** — copy the topic's newest message from anywhere (e.g. ⌃⌥⇧⌘S for the latest SMS), or run your command on it and copy what it prints (e.g. just the 2FA code).
 - **Recent messages under the bell** — click it for a panel with the newest messages by day; copy, mark read, mute the topic or delete right there, open one in place with its links and buttons, filter by topic, unread or words, and choose which topics it lists. Right-click for the menu.
-- **History** — every message, searchable, per topic, with read/unread.
+- **History** — every message, searchable, per topic, with read/unread and everything that happened to it: shown, snoozed, closed by itself, what you clicked, or why it was not shown. NtfyBar's own notices are there too.
 - **Calm by design** — flood guard (a burst of messages becomes one notice and one counting popup), pause for 15 min / 1 h / until resumed, quiet hours for anything NtfyBar sends.
 - **English and Simplified Chinese (简体中文)** — it follows the language of your Mac, or the one you choose for NtfyBar in System Settings › General › Language & Region › Applications. The Chinese is machine translated and not yet checked by a native speaker: [corrections are welcome](https://github.com/roypadina/NtfyBar/issues). Texts made by plugins stay in the plugin's language.
 - **Private** — no account; your topics, messages and rules stay on your Mac. Besides your ntfy servers it sends one anonymous usage report a day (you can turn it off, see [Privacy](#privacy)) and a bug report or feature request when you send one. NtfyBar asks once (on its second launch) whether to check for updates automatically; you can change that in Settings. Checks download the release feed from GitHub without sending usage data.
@@ -135,7 +135,13 @@ update with new features, a short What's New window shows them once.
 to open it in place, or use the buttons on its card: the message's own, **Copy**, **Mark Read** and **…** for the rest (also a right click):
 copy the title or link, mark older ones read, show its popup again, open it in History, mute its topic, delete it. The chips show unread messages
 only or one topic, the field searches titles, messages, topics and file names, and **Mark All Read** beside it is for what the filter shows. Marking several and deleting
-can be undone for ten seconds. **Settings › General › Topics in the panel** picks the topics it lists and the bell counts (`"inPanel": false` on a topic in `config.json`). A pause or a lost connection shows at the top.
+can be undone for ten seconds.
+
+An open message lists **What happened to it**, in the panel and in History: shown as a pop-up or sent to Notification Center, snoozed, dismissed or closed by itself, what you clicked, whether its command ran, or why it was not shown
+(a muted topic, a pause, many messages at once or a Mac that was away). A closed row says the outcome in one line. NtfyBar's own notices, such as saved files or a server that refuses the sign-in, stand between the messages as **From NtfyBar**, with their buttons.
+**Snooze** works there too. A button that sends a web request for the sender works only on a pop-up that is on screen; the lists show **Show Pop-up** instead. Steps are kept from this version on and go when their message goes.
+
+**Settings › General › Topics in the panel** picks the topics it lists and the bell counts (`"inPanel": false` on a topic in `config.json`). A pause or a lost connection shows at the top.
 Keys: ↑ ↓ move, Space opens or closes a message, Return opens its link (or the message when it has none), C copies it, R marks it read or unread, Delete deletes it, ⌘Z undoes, ⌘F searches, Escape closes the panel.
 
 Messages you sent from this Mac have a paper plane and say "sent from here"; they never count as unread.
@@ -382,7 +388,7 @@ NtfyBar needs no Accessibility, Full Disk or other special access.
 
 ## Privacy
 
-- **Local only.** Settings live in `~/Library/Application Support/NtfyBar/` (folder readable only by you, files mode 600): `config.json` (topics, servers and their credentials), `rules.json`, `state.json`, `history.sqlite` and, after a quit with unsent or unsaved work, `drafts.json` (never a password or token you had not saved). A bug report you have not sent stays in the app's preferences until you send or clear it. A damaged history is kept beside the new one as `history.corrupt-….sqlite`. Messages and drafts are stored **unencrypted** there. **Show Log** in Settings writes what NtfyBar did since it started to `~/Library/Logs/NtfyBar/NtfyBar.log`, without topic names or message text, only when you click it.
+- **Local only.** Settings live in `~/Library/Application Support/NtfyBar/` (folder readable only by you, files mode 600): `config.json` (topics, servers and their credentials), `rules.json`, `state.json`, `history.sqlite` (the messages and what happened to each), `notices.jsonl` (NtfyBar's own notices: what kind each was, the topic's label and what you did; never a message's text, a file's name, an address or a topic name) and, after a quit with unsent or unsaved work, `drafts.json` (never a password or token you had not saved). A bug report you have not sent stays in the app's preferences until you send or clear it. A damaged history is kept beside the new one as `history.corrupt-….sqlite`. Messages and drafts are stored **unencrypted** there. **Show Log** in Settings writes what NtfyBar did since it started to `~/Library/Logs/NtfyBar/NtfyBar.log`, without topic names or message text, only when you click it.
 - **Topics are passwords.** On a public server anyone who knows a topic name can read and post to it. Use long random names (Settings has a **Random** button), and see the [ntfy docs](https://docs.ntfy.sh/publish/#message-caching) — ntfy.sh keeps messages for up to 12 hours.
 - **Network.** NtfyBar connects to the servers you configure, to plugin marketplaces when you press Refresh or Install, to GitHub for update checks when automatic checks are on or you press **Check for Updates…**, to the relay below for the daily usage report, and to the same relay when you send a bug report or feature request.
 - **Usage data (on by default).** See below.
