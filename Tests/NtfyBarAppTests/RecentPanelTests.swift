@@ -277,7 +277,7 @@ final class RecentPanelTests: XCTestCase {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         performer.pasteboard = board
-        let config = model.engine.config, historyChanges = model.engine.historyChanges
+        let config = model.engine.config
         let support = model.engine.supportPrompt.actions
 
         let item = try XCTUnwrap(list.menu(message).items.first { $0.title == "Copy for Agent" })
@@ -287,6 +287,7 @@ final class RecentPanelTests: XCTestCase {
         XCTAssertEqual(model.agentCopy.messageID, message.id)
         XCTAssertNotNil(list.menu(message).items.first { $0.title == "Copied" })
 
+        let menuSteps = model.engine.history.steps(for: [message])[message.id, default: []]
         let request = model.request(for: message)
         let state = PopupState(PopupContent.forMessage(request))
         let timer = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
@@ -306,7 +307,12 @@ final class RecentPanelTests: XCTestCase {
         XCTAssertFalse(timer.isCancelled)
         XCTAssertNotNil(state.timer)
         XCTAssertEqual(model.engine.history.message(topicId: message.topicId, id: message.ntfy.id), message)
-        XCTAssertEqual(model.engine.historyChanges, historyChanges)
+        let steps = model.engine.history.steps(for: [message])[message.id, default: []]
+        for copySteps in [menuSteps, Array(steps.dropFirst(menuSteps.count))] {
+            XCTAssertEqual(copySteps.map(\.what), [.acted])
+            XCTAssertEqual(copySteps.map(\.who), [.you])
+            XCTAssertEqual(copySteps.map(\.code), ["agent"])
+        }
         XCTAssertEqual(model.engine.supportPrompt.actions, support)
         XCTAssertEqual(model.engine.config, config)
         XCTAssertNil(model.undo.offer)

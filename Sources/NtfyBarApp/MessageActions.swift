@@ -23,10 +23,15 @@ final class UndoOffer {
     }
 
     func undo() {
-        timer?.cancel()
         let run = offer?.run
-        offer = nil
+        cancel()
         run?()
+    }
+
+    func cancel() {
+        timer?.cancel()
+        timer = nil
+        offer = nil
     }
 }
 
@@ -70,12 +75,18 @@ extension AppModel {
         undo.show(localized("Marked \(rows.count) read"), tip: localized("Undo makes them unread again")) { [engine] in engine.markUnread(rows: rows) }
     }
 
-    func setRead(_ m: Message, _ read: Bool) { if read { engine.markRead(m) } else { engine.markUnread(m) } }
+    func setRead(_ m: Message, _ read: Bool) {
+        guard let stored = engine.history.message(topicId: m.topicId, id: m.ntfy.id), stored.read != read else { return }
+        if read { engine.markRead(stored) } else { engine.markUnread(stored) }
+        if engine.history.message(topicId: m.topicId, id: m.ntfy.id)?.read == read {
+            record(.acted, code: read ? "read" : "unread", for: m)
+        }
+    }
 
     func delete(_ m: Message) {
-        guard let now = engine.history.message(topicId: m.topicId, id: m.ntfy.id) else { return }  // as it is now, read or not
-        engine.delete(now)
-        undo.show(localized("Deleted: \(m.titleOrBody)"), tip: localized("Deleted from this Mac, not from the server")) { [engine] in engine.restore(now) }
+        guard let stored = engine.history.message(topicId: m.topicId, id: m.ntfy.id),
+              let deleted = engine.delete(stored) else { return }
+        undo.show(localized("Deleted: \(m.titleOrBody)"), tip: localized("Deleted from this Mac, not from the server")) { [engine] in engine.restore(deleted) }
     }
 
     /// Its text, else its title: what Copy takes.
@@ -148,13 +159,13 @@ enum MessageMenu {
         let now = Date(), link = SafeOpen.url(m.ntfy.click)
         if let link {
             add(localized("Open Link")) {
-                model.performer.open(link.absoluteString)
+                model.performer.open(link.absoluteString, for: m)
                 model.engine.markRead(m)
             }
         }
         add(localized("Copy Message"), key: "c", run: copy)
-        if let title = m.title, !title.isEmpty { add(localized("Copy Title")) { model.performer.copy(title) } }
-        if let link { add(localized("Copy Link")) { model.performer.copy(link.absoluteString) } }
+        if let title = m.title, !title.isEmpty { add(localized("Copy Title")) { model.performer.copy(title, for: m) } }
+        if let link { add(localized("Copy Link")) { model.performer.copy(link.absoluteString, for: m) } }
         if let item = model.agentCopyItem(for: m) { menu.addItem(item) }
         menu.addItem(.separator())
         if !m.sent { add(m.read ? localized("Mark Unread") : localized("Mark Read"), key: "r") { model.setRead(m, !m.read) } }

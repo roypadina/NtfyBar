@@ -7,6 +7,10 @@ import SwiftUI
 final class EffectPerformer {
     private unowned let model: AppModel
     lazy var pasteboard: NSPasteboard = .general
+    var openURL: (URL) -> Bool = { NSWorkspace.shared.open($0) }
+    var revealFile: (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
+    var performHTTP: (NtfyAction) async -> Bool = { await HTTPAction.perform($0, session: actionSession) }
+    lazy var showHistory: () -> Void = { [unowned model] in HistoryWindow.show(model: model) }
     var fetchAttachment: (NtfyAttachment, ServerConfig?, URL) async throws -> URL = { attachment, server, dir in
         try await AttachmentFile.download(attachment, server: server, to: dir)
     }
@@ -21,11 +25,22 @@ final class EffectPerformer {
     private var burst = FileBurst()
     private var burstNumber = Int64(Date().timeIntervalSince1970 * 1000)
     private var lastFileNotice: String?
+    private var fileBurstID: UUID?
+
+    private struct FloodNotice {
+        let dispatchID: UUID?
+        let entry: NoticeEntry
+        var hasShownPopup = false
+    }
+
+    private var floods: [UUID: FloodNotice] = [:]
 
     init(model: AppModel) {
         self.model = model
-        PopupPanel.openHistory = { [unowned model] in HistoryWindow.show(model: model) }
-        PopupPanel.groupRows = { [unowned model] in model.engine.config.groupRows }
+        PopupPanel.openHistory = { [weak self] in self?.showHistory() }
+        PopupPanel.groupRows = { [weak model] in model?.engine.config.groupRows ?? .clickToExpand }
+        PopupPanel.onStep = { [weak self] in self?.recordPopupStep($1, for: $0) }
+        PopupPanel.onNotBack = { [weak self] in self?.recordNotBack($0) }
     }
 
     func perform(_ effects: [Effect]) {
@@ -45,16 +60,19 @@ final class EffectPerformer {
             switch effect {
             case let .notify(m, label):
                 if !files.contains(m.id), notified.insert(m.id).inserted { model.notifier.post(m, label: label, silent: ownSound) }
-            case let .summaryNotification(_, label, count):
-                model.notifier.post(NotificationText.catchUp(label: label, count: count), category: Notifier.summaryCategory)
-            case let .floodNotification(_, label):
-                model.notifier.post(NotificationText.flood(label: label), category: Notifier.summaryCategory)
+            case let .summaryNotification(topicId, label, count):
+                let title = count == 1 ? "1 message while away" : "\(count) messages while away"
+                let notice = ownNotice(kind: "away", title: title, topic: topicId, count: count)
+                model.notifier.post(NotificationText.catchUp(label: label, count: count), category: Notifier.summaryCategory, notice: notice)
+            case let .floodNotification(topicId, label):
+                let flood = floodNotice(topicId)
+                model.notifier.post(NotificationText.flood(label: label), category: Notifier.summaryCategory, notice: flood.entry, continuing: true)
             case let .popup(request):
                 showPopup(request, playSound: false)
             case let .pluginPopup(request):
                 let content = request.content
-                PopupPanel.show(content, style: style(content), ifUnread: unreadCheck(for: content),
-                                canReplay: replayCheck(for: content)) { [weak self] button, state in
+                PopupPanel.show(content, style: style(content), prepare: { [weak self] in self?.prepareLinks(in: $0) },
+                                ifUnread: unreadCheck(for: content), canReplay: replayCheck(for: content)) { [weak self] button, state in
                     self?.handle(button, in: state)
                 }
             case let .summaryPopup(topicId, label, count):
@@ -120,10 +138,12 @@ final class EffectPerformer {
                 if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
                 if model.engine.claimCopy(for: m) { copied = copyFile(file, type: m.ntfy.attachment?.type) }
             }
+            model.record(.joined, who: .app, code: copied ? "savedCopied" : "saved", for: m)
             guard let notice = fileNotices.removeValue(forKey: m.id), canPostFileNotice(m) else { return }
             postSavedFile(file, notice: notice, copied: copied)
         } catch {
             Log.app.error("attachment: \(error.localizedDescription, privacy: .public)")
+            model.record(.joined, who: .app, code: "fileFailed", for: m)
             for state in pictureStates.allObjects where state.content.key == m.id { state.failed = "attach-download" }  // an open popup says it too
             guard let notice = fileNotices.removeValue(forKey: m.id), canPostFileNotice(m) else { return }
             let name = AttachmentFile.sanitizedName(m.ntfy.attachment?.name, fallbackURL: SafeOpen.url(m.ntfy.attachment?.url))
@@ -148,7 +168,9 @@ final class EffectPerformer {
         var text = NotificationText.message(m, label: notice.label)
         let identifier: String
         let replacing: String?
+        var noticeEntry: NoticeEntry?
         if count == 1 {
+            fileBurstID = nil
             let name = file.lastPathComponent
             text.body = copied ? localized("\(name) saved and copied") : localized("\(name) saved")
             identifier = "file-\(m.id)"
@@ -158,14 +180,25 @@ final class EffectPerformer {
             burstNumber += 1
             identifier = "files-\(burstNumber)"
             replacing = lastFileNotice
+            let id = fileBurstID ?? UUID()
+            fileBurstID = id
+            var entry = ownNotice(id: id, kind: "files", title: "Files saved", topic: m.topicId, message: m.ntfy.id, count: count)
+            entry.steps = [NoticeStep(what: count == 2 ? .shown : .joined, who: .app, code: count == 2 ? "banner" : "saved")]
+            noticeEntry = entry
         }
         lastFileNotice = identifier
-        model.notifier.postFile(text, identifier: identifier, message: m, file: file, silent: notice.silent, replacing: replacing)
+        model.notifier.postFile(text, identifier: identifier, message: m, file: file, silent: notice.silent,
+                                replacing: replacing, notice: noticeEntry)
     }
 
-    func copy(_ text: String) {
+    @discardableResult
+    func copy(_ text: String, for message: Message? = nil) -> Bool {
         pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
+        let copied = pasteboard.setString(text, forType: .string)
+        if let message {
+            model.record(copied ? .acted : .joined, who: copied ? .you : .app, code: copied ? "copied" : "buttonFailed", for: message)
+        }
+        return copied
     }
 
     // Manual copy, outside the popup action handler: no message handling or usage bookkeeping.
@@ -174,7 +207,11 @@ final class EffectPerformer {
         guard let prompt = MessageAgentPrompt.make(message, label: label, config: model.engine.config,
                                                   executable: Bundle.main.executableURL?.path ?? "", now: Date()) else { return false }
         pasteboard.clearContents()
-        guard pasteboard.setString(prompt, forType: .string) else { return false }
+        guard pasteboard.setString(prompt, forType: .string) else {
+            model.record(.joined, who: .app, code: "buttonFailed", for: message)
+            return false
+        }
+        model.record(.acted, code: "agent", for: message)
         AccessibilityNotification.Announcement(AgentCopyNotice.copied).post()
         return true
     }
@@ -234,60 +271,110 @@ final class EffectPerformer {
         }
     }
 
-    func openFile(_ file: URL) {
-        if AttachmentFile.canOpen(file) { NSWorkspace.shared.open(file) }
-        else if FileManager.default.fileExists(atPath: file.path) { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+    @discardableResult
+    func openFile(_ file: URL) -> Bool {
+        if AttachmentFile.canOpen(file) { return openURL(file) }
+        guard FileManager.default.fileExists(atPath: file.path) else { return false }
+        revealFile(file)
+        return true
     }
 
-    func openFolder(_ folder: URL) {
+    @discardableResult
+    func openFolder(_ folder: URL) -> Bool {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            NSWorkspace.shared.open(folder)
-        } catch { Log.app.error("download folder: \(error.localizedDescription, privacy: .public)") }
+            return openURL(folder)
+        } catch {
+            Log.app.error("download folder: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
     }
 
     func useRecentFile(_ m: Message, copy: Bool) {
         model.engine.performPending { [self] in
             let succeeded: Bool
+            var showFailure = true
             do {
                 let file = try await attachmentFile(m)
                 if copy {
                     succeeded = copyFile(file, type: m.ntfy.attachment?.type)
                 } else {
-                    openFile(file)
+                    succeeded = openFile(file)
+                    showFailure = false
                     model.engine.markRead(m)
-                    succeeded = true
                 }
             } catch {
                 Log.app.error("attachment: \(error.localizedDescription, privacy: .public)")
                 succeeded = false
             }
-            if !succeeded {
-                showPopup(model.request(for: m), playSound: false, failed: copy ? "attach-copy" : "attach-download")
+            if succeeded {
+                model.record(.acted, code: copy ? "fileCopied" : "file", for: m)
+            } else {
+                model.record(.joined, who: .app, code: "buttonFailed", for: m)
+                if showFailure { showPopup(model.request(for: m), playSound: false, failed: copy ? "attach-copy" : "attach-download") }
             }
         }
     }
 
-    func open(_ text: String?) {
-        guard let url = SafeOpen.url(text) else {
+    @discardableResult
+    func open(_ text: String?, for message: Message? = nil) -> Bool {
+        let opened: Bool
+        if let url = SafeOpen.url(text) {
+            opened = openURL(url)
+        } else {
             if text?.isEmpty == false { Log.app.error("refused to open a non-http(s) URL") }
-            return
+            opened = false
         }
-        NSWorkspace.shared.open(url)
+        if let message {
+            model.record(opened ? .acted : .joined, who: opened ? .you : .app, code: opened ? "opened" : "buttonFailed", for: message)
+        }
+        return opened
     }
 
-    func showPopup(_ request: PopupRequest, playSound: Bool, failed: String? = nil, reopening: Bool = false) {
+    func showPopup(_ request: PopupRequest, playSound: Bool, failed: String? = nil, reopening: Bool = false, afterSnooze: Bool = false) {
         let content = PopupContent.forMessage(request)
         if playSound, let sound = request.settings.sound(forPriority: request.message.priority) {
             NSSound(named: NSSound.Name(sound))?.play()
         }
         PopupPanel.show(content, style: style(content), prepare: { [weak self] state in
             self?.watchPicture(state)
+            self?.prepareLinks(in: state)
             self?.prepareAgentCopy(request, in: state)
             if let failed { state.failed = failed }
-        }, ifUnread: unreadCheck(for: content), canReplay: replayCheck(for: content), reopening: reopening) { [weak self] button, state in
+        }, ifUnread: unreadCheck(for: content), canReplay: replayCheck(for: content), reopening: reopening,
+                        afterSnooze: afterSnooze) { [weak self] button, state in
             self?.handle(button, in: state)
         }
+    }
+
+    func prepareLinks(in state: PopupState) {
+        state.openLink = { [weak self, weak state] url in
+            guard let self, let state else { return }
+            let opened = open(url.absoluteString)
+            recordMessageStep(NoticeStep(what: opened ? .acted : .joined, who: opened ? .you : .app,
+                                         code: opened ? "link" : "buttonFailed"), for: state.content)
+        }
+    }
+
+    func snooze(_ m: Message, seconds: Int) {
+        let engine = model.engine
+        guard let stored = engine.history.message(topicId: m.topicId, id: m.ntfy.id),
+              !stored.sent, engine.config.topic(stored.topicId) != nil else { return }
+        if stored.read { engine.markUnread(stored) }
+        let content = PopupContent.forMessage(model.request(for: stored))
+        let unread = unreadCheck(for: content), canReplay = replayCheck(for: content)
+        PopupPanel.snooze(content, seconds: seconds, ifEligible: { unread?() == true && canReplay?() == true }) { [weak self] in
+            guard let self, let fresh = model.engine.history.message(topicId: m.topicId, id: m.ntfy.id) else { return }
+            showPopup(model.request(for: fresh), playSound: false, afterSnooze: true)
+        }
+    }
+
+    private func recordNotBack(_ content: PopupContent) {
+        let engine = model.engine, now = Date()
+        guard let topicId = content.topicId, let id = content.messageId,
+              let topic = engine.config.topic(topicId), engine.history.message(topicId: topicId, id: id)?.read == false else { return }
+        let code = topic.isMuted(at: now) ? "muted" : engine.config.isPaused(at: now) ? "paused" : nil
+        if let code { recordMessageStep(NoticeStep(what: .notShown, who: .app, code: code), for: content) }
     }
 
     func prepareAgentCopy(_ request: PopupRequest, in state: PopupState) {
@@ -316,15 +403,57 @@ final class EffectPerformer {
     private func style(_ content: PopupContent) -> AlertStyle { model.engine.config.alertStyle(for: content.urgency) }
 
     func showSummaryPopup(topicId: UUID, label: String, count: Int) {
-        let content = PopupContent.flood(topicId: topicId, label: label, count: count)
+        let flood = floodNotice(topicId)
+        var content = PopupContent.flood(topicId: topicId, label: label, count: count)
+        content.noticeID = flood.entry.id
         PopupPanel.show(content, style: style(content)) { [weak self] button, state in
             self?.handle(button, in: state)
         }
     }
 
+    private func ownNotice(id: UUID = UUID(), kind: String, title: String, topic: UUID, message: String? = nil,
+                           count: Int? = nil) -> NoticeEntry {
+        var refs = ["topic": topic.uuidString]
+        if let message { refs["message"] = message }
+        if let count { refs["count"] = String(count) }
+        return NoticeEntry(id: id, kind: kind, title: title,
+                           place: model.engine.config.topic(topic)?.displayLabel ?? "", refs: refs)
+    }
+
+    private func floodNotice(_ topicId: UUID) -> FloodNotice {
+        let dispatchID = model.engine.dispatcher.floodID(for: topicId)
+        if let flood = floods[topicId], flood.dispatchID == dispatchID { return flood }
+        let flood = FloodNotice(dispatchID: dispatchID, entry: ownNotice(kind: "flood", title: "Many messages at once", topic: topicId))
+        floods[topicId] = flood
+        model.engine.ownNotices.begin(flood.entry)
+        return flood
+    }
+
+    private func recordPopupStep(_ step: NoticeStep, for content: PopupContent) {
+        guard let id = content.noticeID else { recordMessageStep(step, for: content); return }
+        let history = model.engine.ownNotices
+        if step.what == .shown, let topic = content.topicId, var flood = floods[topic], flood.entry.id == id {
+            history.step(id, flood.hasShownPopup ? NoticeStep(at: step.at, what: .shownAgain, who: step.who) : step)
+            flood.hasShownPopup = true
+            floods[topic] = flood
+        } else {
+            history.step(id, step)
+        }
+    }
+
+    private func recordMessageStep(_ step: NoticeStep, for content: PopupContent) {
+        if let topic = content.topicId, let id = content.messageId { model.engine.record(step, topicId: topic, id: id) }
+    }
+
     /// One handler for every popup button. Opening, http actions and dismissing mark the message read.
     func handle(_ button: PopupContent.Button, in state: PopupState) {
         let content = state.content
+        let record = { (what: NoticeStep.What, who: NoticeStep.Who, code: String?) in
+            self.recordPopupStep(NoticeStep(what: what, who: who, code: code), for: content)
+        }
+        let finished = { (ok: Bool, code: String) in
+            record(ok ? .acted : .joined, ok ? .you : .app, ok ? code : "buttonFailed")
+        }
         let markRead = { [model] in
             if let topicId = content.topicId, let id = content.messageId,
                let m = model.engine.history.message(topicId: topicId, id: id) {
@@ -340,47 +469,68 @@ final class EffectPerformer {
         }
         switch button.action {
         case let .open(url):
-            open(url.absoluteString)
+            finished(open(url.absoluteString), "opened")
             markRead()
             handled(true)
             PopupPanel.dismiss(state)
         case let .copy(text):
-            copy(text)
+            finished(copy(text), "copied")
             handled(true)
             flash(button.id, in: state)
         case let .attachment(copyIt):
             guard let topicId = content.topicId, let id = content.messageId,
-                  let m = model.engine.history.message(topicId: topicId, id: id) else { state.failed = button.id; return }
+                  let m = model.engine.history.message(topicId: topicId, id: id) else {
+                state.failed = button.id
+                finished(false, "file")
+                return
+            }
             model.engine.performPending { [self] in
                 do {
                     let file = try await attachmentFile(m)
-                    if copyIt, !copyFile(file, type: m.ntfy.attachment?.type) { state.failed = button.id; return }
+                    if copyIt, !copyFile(file, type: m.ntfy.attachment?.type) {
+                        state.failed = button.id
+                        finished(false, "fileCopied")
+                        return
+                    }
+                    finished(true, copyIt ? "fileCopied" : "file")
                     state.failed = nil
                     handled(true)
                     flash(button.id, in: state)
                 } catch {
                     Log.app.error("attachment: \(error.localizedDescription, privacy: .public)")
                     state.failed = button.id
+                    finished(false, "file")
                 }
             }
         case .attachmentFolder:
             handled(true)
             let saved = content.topicId.flatMap { t in content.messageId.flatMap { savedFile(id: "\(t.uuidString)/\($0)") } }
             switch AttachmentFile.folderAction(saved: saved, in: model.engine.config.downloadFolder) {
-            case let .reveal(file): NSWorkspace.shared.activateFileViewerSelecting([file])
-            case let .openFolder(dir): openFolder(dir)
+            case let .reveal(file): revealFile(file); finished(true, "folder")
+            case let .openFolder(dir): finished(openFolder(dir), "folder")
             }
         case .dismiss:
+            if !state.isListRow { record(.dismissed, .you, nil) }
             markRead()
             // A failed button is not a moment for the Ko-fi card either.
             if PopupPanel.bulkClose || state.failed != nil { model.support.bulkDismissed() } else { handled(false) }
             PopupPanel.dismiss(state)
         case .showHistory:
-            HistoryWindow.show(model: model)
+            record(.acted, .you, "opened")
+            showHistory()
             PopupPanel.dismiss(state)
+        case .showPopup:
+            if let topic = content.topicId, let id = content.messageId,
+               let message = model.engine.history.message(topicId: topic, id: id) { model.showRecent(message) }
         case let .http(action):
+            if state.isListRow {
+                guard let topic = content.topicId, let id = content.messageId,
+                      let message = model.engine.history.message(topicId: topic, id: id) else { return }
+                guard PopupPanel.isShowing(topicId: topic, messageId: id) else { model.showRecent(message); return }
+            }
             model.engine.performPending { [self] in
-                let ok = await HTTPAction.perform(action, session: Self.actionSession)
+                let ok = await performHTTP(action)
+                finished(ok, "button")
                 if ok {
                     markRead()
                     handled(true)

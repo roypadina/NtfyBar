@@ -31,6 +31,7 @@ public struct PopupContent: Equatable, Sendable {
             case attachmentFolder
             case dismiss
             case showHistory
+            case showPopup  // list rows can reopen before running a sender request
             case plugin(String)  // button id sent to the plugin's onPopupAction
         }
 
@@ -76,6 +77,7 @@ public struct PopupContent: Equatable, Sendable {
     public var copyText: String?
     /// Set for plugin popups: which plugin to call back, with the state it returned.
     public var plugin: PluginRef? = nil
+    public var noticeID: UUID? = nil
 
     public struct PluginRef: Equatable, Sendable {
         public var pluginId: String
@@ -89,7 +91,7 @@ public struct PopupContent: Equatable, Sendable {
             && a.accent == b.accent && a.title == b.title && a.blocks == b.blocks && a.tags == b.tags
             && a.attachment?.label == b.attachment?.label && a.attachment?.url == b.attachment?.url && a.buttons == b.buttons
             && a.timeoutSec == b.timeoutSec && a.level == b.level && a.position == b.position && a.topicId == b.topicId
-            && a.messageId == b.messageId && a.copyText == b.copyText && a.plugin == b.plugin
+            && a.messageId == b.messageId && a.copyText == b.copyText && a.plugin == b.plugin && a.noticeID == b.noticeID
     }
 
     /// Priority as word + symbol + accent together, so colour is never the only signal.
@@ -186,6 +188,15 @@ public struct PopupContent: Equatable, Sendable {
             attachment: attachment, buttons: buttons,
             timeoutSec: m.priority == 5 && s.stickyForUrgent ? 0 : s.timeoutSec,
             level: s.level, position: s.position, topicId: m.topicId, messageId: m.ntfy.id, copyText: m.body)
+    }
+
+    /// The list offers one route to the live pop-up in place of sender web requests.
+    public func forList(isShowing: Bool) -> PopupContent {
+        var content = self
+        guard !isShowing, let first = buttons.firstIndex(where: { if case .http = $0.action { true } else { false } }) else { return content }
+        content.buttons.removeAll { if case .http = $0.action { true } else { false } }
+        content.buttons.insert(Button(id: "ntfybar.show-popup", label: localized("Show Pop-up"), action: .showPopup), at: first)
+        return content
     }
 
     /// Flood guard's one popup per topic; the count updates in place.

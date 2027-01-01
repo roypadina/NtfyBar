@@ -202,3 +202,13 @@ Engine.swift	rules.json can't be read.
 UpdateNotice.swift	An update is ready for a user-initiated check.
 AgentPromptText.swift	*
 MessageAgentPrompt.swift	*
+
+# Fixed English sent to HistoryKit storage.
+AppNotices.swift	NtfyBar 1.4 moved rules into topic plans
+AppNotices.swift	NtfyBar started a new message history
+AppNotices.swift	NtfyBar can't receive
+AppNotices.swift	NtfyBar % is ready
+EffectPerformer.swift	1 message while away
+EffectPerformer.swift	% messages while away
+EffectPerformer.swift	Files saved
+EffectPerformer.swift	Many messages at once

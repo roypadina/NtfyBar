@@ -2543,6 +2543,16 @@
         }
       }
     },
+    "Couldn't clear the history" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法清除历史记录"
+          }
+        }
+      }
+    },
     "Couldn't load %@: %@" : {
       "localizations" : {
         "en" : {
@@ -8083,6 +8093,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示 NtfyBar 弹窗，可自定义设置并添加按钮。"
+          }
+        }
+      }
+    },
+    "Show Pop-up" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示弹窗"
           }
         }
       }

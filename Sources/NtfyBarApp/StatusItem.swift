@@ -201,9 +201,9 @@ final class StatusItem: NSObject, NSPopoverDelegate {
         add(StatusSummary.line(config: engine.config, states: engine.streamStates, now: Date()), enabled: false) {}
         if let latest = engine.recent.first {
             submenu(localized("Recent")) { sub in
-                sub.addItem(ClosureMenuItem(title: localized("Copy Latest Message")) { model.performer.copy(latest.body) })
+                sub.addItem(ClosureMenuItem(title: localized("Copy Latest Message")) { model.performer.copy(latest.body, for: latest) })
                 if SafeOpen.url(latest.ntfy.click) != nil {
-                    sub.addItem(ClosureMenuItem(title: localized("Open Latest Link")) { model.performer.open(latest.ntfy.click) })
+                    sub.addItem(ClosureMenuItem(title: localized("Open Latest Link")) { model.performer.open(latest.ntfy.click, for: latest) })
                 }
                 sub.addItem(.separator())
                 for m in engine.recent {
@@ -212,14 +212,14 @@ final class StatusItem: NSObject, NSPopoverDelegate {
                     submenu(model.recentTitle(m), in: sub) { message in
                         message.addItem(ClosureMenuItem(title: localized("Copy")) {
                             if hasFile { model.performer.useRecentFile(m, copy: true) }
-                            else { model.performer.copy(AppModel.copyText(m)) }
+                            else { model.performer.copy(AppModel.copyText(m), for: m) }
                         })
                         if let item = model.agentCopyItem(for: m) { message.addItem(item) }
                         message.addItem(ClosureMenuItem(title: localized("Open")) {
                             if hasFile {
                                 model.performer.useRecentFile(m, copy: false)
                             } else if let link {
-                                model.performer.open(link.absoluteString)
+                                model.performer.open(link.absoluteString, for: m)
                                 engine.markRead(m)
                             } else { model.showRecent(m) }
                         })
@@ -232,7 +232,7 @@ final class StatusItem: NSObject, NSPopoverDelegate {
         }
         add(localized("Publish…")) { PublishWindow.show(model: model) }
         add(localized("Mark All Read"), enabled: engine.unreadCount > 0) { model.markRead(HistoryFilter()) }
-        add(localized("Dismiss All Popups")) { PopupPanel.dismissAll() }
+        add(localized("Dismiss All Popups")) { PopupPanel.dismissAll(step: NoticeStep(what: .dismissed, who: .you)) }
         submenu(localized("Pause Notifications")) { sub in
             if engine.config.isPaused(at: Date()) {
                 sub.addItem(ClosureMenuItem(title: localized("Resume")) { model.pause(until: nil) })

@@ -10,7 +10,7 @@ public struct FloodGuard: Sendable {
     private struct TopicState: Sendable {
         var recent: [Date] = []
         var last: Date?
-        var flooding = false
+        var burstID: UUID?
         var suppressed = 0
     }
 
@@ -27,13 +27,15 @@ public struct FloodGuard: Sendable {
         if let last = st.last, now.timeIntervalSince(last) >= window { st = TopicState() }
         st.recent = st.recent.filter { now.timeIntervalSince($0) < window } + [now]
         st.last = now
-        if st.flooding || st.recent.count > threshold {
-            st.flooding = true
+        if st.burstID != nil || st.recent.count > threshold {
+            if st.burstID == nil { st.burstID = UUID() }
             st.suppressed += 1
         }
         topics[topicId] = st
-        return st.flooding ? st.suppressed : nil
+        return st.burstID == nil ? nil : st.suppressed
     }
+
+    fileprivate func burstID(for topicId: UUID) -> UUID? { topics[topicId]?.burstID }
 }
 
 /// Decides the effects of one stored message. Pure apart from its own counters: no AppKit, no I/O.
@@ -41,6 +43,8 @@ public struct FloodGuard: Sendable {
 public final class Dispatcher {
     public var rules: RuleEngine
     private var flood: FloodGuard
+
+    public func floodID(for topicId: UUID) -> UUID? { flood.burstID(for: topicId) }
     private var catchUpCounts: [UUID: Int] = [:]
 
     public init(rules: RuleEngine = RuleEngine(), flood: FloodGuard = FloodGuard()) {

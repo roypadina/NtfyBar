@@ -37,6 +37,7 @@ struct HistoryView: View {
     @State private var limit = 200
     @State private var messages: [Message] = []
     @State private var confirmClear = false
+    @State private var clearFailed = false
     @State private var revealed: Message.ID?
 
     private var scope: HistoryFilter { HistoryFilter(topicId: topicFilter, text: search).resolvingTopics(in: engine.config) }
@@ -68,11 +69,11 @@ struct HistoryView: View {
                             .accessibilityLabel(row.spoken)
                             .contentShape(Rectangle())
                             .listRowBackground(revealed == m.id ? Theme.look.accentPale : Theme.look.window).listRowSeparatorTint(Theme.look.stroke)
-                            .onTapGesture(count: 2) { model.showRecent(m) }
+                            .onTapGesture(count: 2) { model.showRecent(m, recordRead: true) }
                             .overlay {
                                 RightClickMenu {
                                     MessageMenu.make(m, model: model, list: scope, inPanel: false,
-                                                     copy: { model.performer.copy(AppModel.copyText(m)) }, delete: { model.delete(m) })
+                                                     copy: { model.performer.copy(AppModel.copyText(m), for: m) }, delete: { model.delete(m) })
                                 }
                             }
                             .id(m.id)
@@ -111,13 +112,15 @@ struct HistoryView: View {
         .onChange(of: engine.historyChanges) { _, _ in reload() }
         .alert(topicFilter == nil ? "Clear all history?" : "Clear this topic's history?", isPresented: $confirmClear) {
             Button("Clear", role: .destructive) {
-                engine.clearHistory(topicId: topicFilter)
+                let cleared = engine.clearHistory(topicId: topicFilter)
                 reload()
+                if !cleared { DispatchQueue.main.async { clearFailed = true } }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Messages are deleted from this Mac. This can't be undone.")
         }
+        .alert("Couldn't clear the history", isPresented: $clearFailed) {}
     }
 
     /// Its topic alone, as far down as the message is.

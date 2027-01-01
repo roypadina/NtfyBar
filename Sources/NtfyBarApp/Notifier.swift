@@ -13,7 +13,8 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
     static let settingsCategory = "ntfybar.settings"
 
     @Published private(set) var authorization: UNAuthorizationStatus = .notDetermined
-    private weak var model: AppModel?
+    weak var model: AppModel?
+    var showServerSettings: () -> Void = { SettingsWindow.show(.servers) }
     /// Tests take what would be posted; nothing then reaches the notification centre.
     var sink: ((NotificationText) -> Void)?
     var requestSink: ((UNNotificationRequest, [UNNotificationAction], String?) -> Void)?
@@ -55,23 +56,46 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
         content.userInfo = ["topicId": m.topicId.uuidString, "id": m.ntfy.id, "output": output]
         // ntfy semantics: min/low priority make no sound.
         content.sound = silent || m.priority <= 2 ? nil : .default
-        add(text, identifier: m.id, content: content)
+        add(text, identifier: m.id, content: content) { [weak model] in
+            model?.record(output ? .joined : .shown, who: output ? .rule : .app, code: output ? "output" : "banner", for: m)
+        }
     }
 
     /// App-level notices (catch-up summary, flood notice, failed command).
-    func post(_ text: NotificationText, category: String?) {
+    func post(_ text: NotificationText, category: String?, notice: NoticeEntry? = nil, continuing: Bool = false) {
         let content = Self.content(text)
         if let category { content.categoryIdentifier = category }
-        add(text, identifier: UUID().uuidString, content: content)
+        if let notice { content.userInfo["notice"] = notice.id.uuidString }
+        add(text, identifier: UUID().uuidString, content: content) { [weak model] in
+            guard var notice else { return }
+            let step = NoticeStep(what: .shown, who: .app, code: "banner")
+            if continuing {
+                model?.engine.ownNotices.step(notice.id, step)
+            } else {
+                notice.steps = [step]
+                model?.engine.ownNotices.begin(notice)
+            }
+        }
     }
 
-    func postFile(_ text: NotificationText, identifier: String, message: Message, file: URL, silent: Bool, replacing: String?) {
+    func postFile(_ text: NotificationText, identifier: String, message: Message, file: URL, silent: Bool, replacing: String?, notice: NoticeEntry? = nil) {
         let content = Self.content(text)
         content.categoryIdentifier = replacing == nil ? Self.fileCategory : Self.filesCategory
         content.threadIdentifier = message.topicId.uuidString
         content.userInfo = ["topicId": message.topicId.uuidString, "id": message.ntfy.id, "path": file.path]
         content.sound = silent || message.priority <= 2 || replacing != nil ? nil : .default
-        add(text, identifier: identifier, content: content, replacing: replacing)
+        if let notice { content.userInfo["notice"] = notice.id.uuidString }
+        add(text, identifier: identifier, content: content, replacing: replacing) { [weak model] in
+            if let notice {
+                if notice.steps.first?.what == .shown {
+                    model?.engine.ownNotices.begin(notice)
+                } else if let step = notice.steps.first {
+                    model?.engine.ownNotices.step(notice.id, step)
+                }
+            } else {
+                model?.record(.shown, who: .app, code: "banner", for: message)
+            }
+        }
     }
 
     private static func content(_ text: NotificationText) -> UNMutableNotificationContent {
@@ -93,7 +117,10 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
         }
     }
 
-    private func add(_ text: NotificationText, identifier: String, content: UNNotificationContent, replacing: String? = nil) {
+    private func add(_ text: NotificationText, identifier: String, content: UNNotificationContent, replacing: String? = nil,
+                     onPost: () -> Void = {}) {
+        guard sink != nil || requestSink != nil || isAvailable else { return }
+        onPost()
         sink?(text)
         let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
         if let requestSink { requestSink(request, Self.actions(content.categoryIdentifier), replacing) }
@@ -124,9 +151,10 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
         let id = info["id"] as? String
         let output = info["output"] as? Bool ?? false
         let path = info["path"] as? String
+        let notice = (info["notice"] as? String).flatMap(UUID.init(uuidString:))
         Task { @MainActor in
             self.handle(action: action, category: category, topicId: topicText.flatMap(UUID.init(uuidString:)), id: id,
-                        output: output, path: path)
+                        output: output, path: path, notice: notice)
             completionHandler()
         }
     }
@@ -144,35 +172,53 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
         return nil
     }
 
-    private func handle(action: String, category: String, topicId: UUID?, id: String?, output: Bool, path: String?) {
-        if let pane = Self.settingsPane(for: category) {
-            SettingsWindow.show(pane)
+    func handle(action: String, category: String, topicId: UUID?, id: String?, output: Bool, path: String?,
+                notice: UUID? = nil) {
+        func recordNotice(_ code: String) {
+            if let notice { model?.engine.ownNotices.step(notice, NoticeStep(what: .acted, who: .you, code: code)) }
+        }
+        if Self.settingsPane(for: category) != nil {
+            recordNotice("opened")
+            showServerSettings()
             return
         }
         guard let model else { return }
         if category == Self.summaryCategory {
-            HistoryWindow.show(model: model)
+            recordNotice("opened")
+            model.performer.showHistory()
             return
         }
-        switch Self.fileTarget(action: action, category: category, path: path) {
-        case let .file(file): model.performer.openFile(file); return
-        case let .folder(folder): model.performer.openFolder(folder); return
-        case nil:
-            if category == Self.filesCategory || (category == Self.fileCategory && action != UNNotificationDefaultActionIdentifier) { return }
+        let message = topicId.flatMap { topic in id.flatMap { model.engine.history.message(topicId: topic, id: $0) } }
+        func recordFile(_ ok: Bool, code: String) {
+            if notice != nil {
+                if ok { recordNotice(code) }
+            } else if let message {
+                model.record(ok ? .acted : .joined, who: ok ? .you : .app, code: ok ? code : "buttonFailed", for: message)
+            }
         }
-        guard let topicId, let id, let m = model.engine.history.message(topicId: topicId, id: id) else { return }
-        model.engine.markRead(m)
-        if !output { model.support.handled(m, action: true) }
+        switch Self.fileTarget(action: action, category: category, path: path) {
+        case let .file(file): recordFile(model.performer.openFile(file), code: "file"); return
+        case let .folder(folder): recordFile(model.performer.openFolder(folder), code: "folder"); return
+        case nil:
+            if category == Self.filesCategory || (category == Self.fileCategory && action != UNNotificationDefaultActionIdentifier) {
+                recordFile(false, code: "file")
+                return
+            }
+        }
+        guard let message else { return }
+        model.engine.markRead(message)
+        if !output { model.support.handled(message, action: true) }
         switch action {
         case "copy":
-            model.performer.copy(m.body)
+            model.performer.copy(message.body, for: message)
         case "open":
-            model.performer.open(m.ntfy.click)
+            model.performer.open(message.ntfy.click, for: message)
         default:  // clicked the banner itself
-            if SafeOpen.url(m.ntfy.click) != nil {
-                model.performer.open(m.ntfy.click)
+            if SafeOpen.url(message.ntfy.click) != nil {
+                model.performer.open(message.ntfy.click, for: message)
             } else {
-                model.showRecent(m)
+                model.record(.acted, code: "opened", for: message)
+                model.showRecent(message)
             }
         }
     }

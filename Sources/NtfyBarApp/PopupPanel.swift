@@ -14,10 +14,14 @@ private final class KeyablePanel: PopupMovePanel {
     override var canBecomeKey: Bool { true }
 }
 
-@MainActor
+@MainActor @Observable
 final class PopupSnoozes {
-    private var pending: [String: UUID] = [:]
-    var wait: (Int) async -> Void = { seconds in try? await Task.sleep(for: .seconds(seconds)) }
+    private struct Pending { let token: UUID, until: Date, message: String }
+    /// By card: a message can have two, its own and a plugin's.
+    private var pending: [String: Pending] = [:]
+    func until(message: String) -> Date? { pending.values.filter { $0.message == message }.map(\.until).max() }
+    func cancel(message: String) { pending = pending.filter { $0.value.message != message } }
+    @ObservationIgnored var wait: (Int) async -> Void = { seconds in try? await Task.sleep(for: .seconds(seconds)) }
 
     func contains(_ key: String) -> Bool { pending[key] != nil }
 
@@ -26,24 +30,26 @@ final class PopupSnoozes {
         return !contains(key)
     }
 
-    // shortcut: snoozing hides the card for this message in memory and leaves History untouched.
-    func snooze(_ key: String, seconds: Int, ifEligible: @escaping () -> Bool, show: @escaping () -> Void) {
-        let token = UUID()
-        pending[key] = token
+    @discardableResult
+    func snooze(_ key: String, message: String? = nil, seconds: Int, ifEligible: @escaping () -> Bool, notBack: @escaping () -> Void = {},
+                show: @escaping () -> Void) -> NoticeStep {
+        let token = UUID(), at = Date(), until = at.addingTimeInterval(Double(seconds))
+        pending[key] = Pending(token: token, until: until, message: message ?? key)
         Task { [weak self] in
             guard let self else { return }
             await wait(seconds)
-            guard pending[key] == token else { return }
+            guard pending[key]?.token == token else { return }
             pending.removeValue(forKey: key)
-            if ifEligible() { show() }
+            if ifEligible() { show() } else { notBack() }
         }
+        return NoticeStep(at: at, what: .snoozed, who: .you, until: until)
     }
 
     @discardableResult
-    func retry(ifEligible: @escaping () -> Bool, show: @escaping () -> Void) -> Task<Void, Never> {
+    func retry(ifEligible: @escaping () -> Bool, notBack: @escaping () -> Void = {}, show: @escaping () -> Void) -> Task<Void, Never> {
         Task {
             await wait(30)
-            if ifEligible() { show() }
+            if ifEligible() { show() } else { notBack() }
         }
     }
 }
@@ -64,6 +70,8 @@ final class PopupState: ObservableObject {
     var timer: Task<Void, Never>?
     var snooze: ((Int) -> Void)?
     var copyForAgent: (() -> Bool)?
+    var openLink: ((URL) -> Void)?
+    var isListRow = false
     @Published var agentCopied = false
     private var agentCopyTimer: Task<Void, Never>?
 
@@ -182,13 +190,55 @@ enum PopupPanel {
 
     private static var active: [Entry] = []
     private static let screenKey = NSDeviceDescriptionKey("NSScreenNumber")
-    private static let snoozes = PopupSnoozes()
+    static let snoozes = PopupSnoozes()
     private static let gap: CGFloat = 10
     private static let margin: CGFloat = 12
     private static let previewKey = "preview"
     private(set) static var lastPreview: PopupUrgency = .normal
     /// Set by the app: "+N more" opens History; the group setting.
     static var openHistory: () -> Void = {}
+    static var onStep: (PopupContent, NoticeStep) -> Void = { _, _ in }
+    static var onNotBack: (PopupContent) -> Void = { _ in }
+    static var orderFront: (NSPanel) -> Void = { $0.orderFrontRegardless() }
+    static var screenForPopup: () -> NSScreen? = { screenUnderMouse() }
+
+    @Observable final class Presentation { fileprivate(set) var changes = 0 }
+    static let presentation = Presentation()
+
+    private static func emit(_ step: NoticeStep, for content: PopupContent) {
+        if content.key != previewKey { onStep(content, step) }
+    }
+
+    private static func messageKey(_ content: PopupContent) -> String {
+        if let topic = content.topicId, let id = content.messageId { return "\(topic.uuidString)/\(id)" }
+        return content.key
+    }
+
+    static func snoozedUntil(topicId: UUID, messageId: String) -> Date? {
+        snoozes.until(message: "\(topicId.uuidString)/\(messageId)")
+    }
+
+    static func isShowing(topicId: UUID, messageId: String) -> Bool {
+        _ = presentation.changes
+        return active.contains { $0.feed.items.contains { $0.content.topicId == topicId && $0.content.messageId == messageId } }
+    }
+
+    static func snooze(_ content: PopupContent, seconds: Int, ifEligible: @escaping () -> Bool,
+                       closing state: PopupState? = nil, show: @escaping () -> Void) {
+        let message = messageKey(content)
+        if state == nil { snoozes.cancel(message: message) }  // from a list: the message as a whole, a new time replaces the old one
+        let step = snoozes.snooze(content.key, message: message, seconds: seconds, ifEligible: ifEligible,
+                                  notBack: { onNotBack(content) }, show: show)
+        if let state {
+            dismiss(state)
+        } else {
+            for entry in active {
+                drop(entry.feed.items.filter { messageKey($0.content) == message }, from: entry.feed)
+            }
+        }
+        emit(step, for: content)
+    }
+
     static var groupRows: () -> GroupRows = { .clickToExpand }
     /// True while a Thread × or the block's Dismiss All (or a row ✕ in a group) dismisses: the Ko-fi card skips that moment.
     private(set) static var bulkClose = false
@@ -217,8 +267,10 @@ enum PopupPanel {
 
     static func show(_ content: PopupContent, style: AlertStyle, announce: Bool = true, prepare: ((PopupState) -> Void)? = nil,
                      ifUnread: (() -> Bool)? = nil, canReplay: (() -> Bool)? = nil, reopening: Bool = false,
-                     perform: @escaping Perform) {
+                     afterSnooze: Bool = false, perform: @escaping Perform) {
         guard snoozes.allowsPopup(content.key, reopening: reopening) else { return }
+        let shown = NoticeStep(what: reopening || afterSnooze ? .shownAgain : .shown,
+                               who: reopening ? .you : .app, code: reopening || afterSnooze ? nil : "popup")
         SupportPanel.interrupt()  // a Ko-fi card still open counts as "Ask me in 2 weeks"
         let existing = find(key: content.key)
         let state = existing?.1 ?? PopupState(content, style: style)
@@ -228,17 +280,18 @@ enum PopupPanel {
             state.snooze = { [weak state] seconds in
                 guard let state, ifUnread() else { return }
                 let content = state.content, style = state.style
-                snoozes.snooze(content.key, seconds: seconds, ifEligible: eligible) {
-                    show(content, style: style, prepare: prepare, ifUnread: ifUnread, canReplay: canReplay, perform: perform)
+                snooze(content, seconds: seconds, ifEligible: eligible, closing: state) {
+                    show(content, style: style, prepare: prepare, ifUnread: ifUnread, canReplay: canReplay,
+                         afterSnooze: true, perform: perform)
                 }
-                dismiss(state)
             }
         }
         if let (i, _) = existing {
             state.content = content  // e.g. flood counter, plugin reply; the style stays
             prepare?(state)
             restartTimer(state, in: active[i].feed)
-            active[i].panel.orderFrontRegardless()
+            orderFront(active[i].panel)
+            if reopening || afterSnooze { emit(shown, for: content) }
             DispatchQueue.main.async { update(active.firstIndex { $0.feed.items.contains { $0 === state } }) }
             return
         }
@@ -250,17 +303,19 @@ enum PopupPanel {
             feed.alwaysExpanded = groupRows() == .alwaysExpanded
             feed.add(state)
             restartTimer(state, in: feed)
-            active[i].panel.orderFrontRegardless()
+            orderFront(active[i].panel)
+            presentation.changes += 1
+            emit(shown, for: content)
             DispatchQueue.main.async { update(active.firstIndex { $0.feed === feed }) }  // after SwiftUI redraws it
             if announce { speak(content, of: feed) }
             return
         }
         if !isPreview { dismiss(key: previewKey) }  // a real popup arriving: the Settings sample goes, never covered
         // No screen (waking from sleep, displays not attached yet): retry instead of losing it.
-        guard let screen = screenUnderMouse() else {
-            snoozes.retry(ifEligible: { reopening || eligible() }) {
+        guard let screen = screenForPopup() else {
+            snoozes.retry(ifEligible: { reopening || eligible() }, notBack: { if !isPreview { onNotBack(content) } }) {
                 show(content, style: style, announce: announce, prepare: prepare, ifUnread: ifUnread,
-                     canReplay: canReplay, reopening: reopening, perform: perform)
+                     canReplay: canReplay, reopening: reopening, afterSnooze: afterSnooze, perform: perform)
             }
             return
         }
@@ -268,7 +323,7 @@ enum PopupPanel {
         feed.alwaysExpanded = groupRows() == .alwaysExpanded
         let panel = makePanel(style: style)
         let floats = PDFloatPanels(theme: Theme.look)
-        feed.raise = { [weak panel] in panel?.orderFrontRegardless() }
+        feed.raise = { [weak panel] in if let panel { orderFront(panel) } }
         feed.observers = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map { name in
             NotificationCenter.default.addObserver(forName: name, object: panel, queue: .main) { [weak feed] note in
                 MainActor.assumeIsolated { feed?.isKey = note.name == NSWindow.didBecomeKeyNotification }
@@ -308,7 +363,9 @@ enum PopupPanel {
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         panel.alphaValue = 0
         panel.setFrame(reduce ? final : final.offsetBy(dx: 0, dy: 14), display: false)
-        panel.orderFrontRegardless()
+        orderFront(panel)
+        if !isPreview { presentation.changes += 1 }
+        emit(shown, for: content)
         floats.attach(panel)
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = reduce ? 0.12 : 0.28
@@ -349,23 +406,35 @@ enum PopupPanel {
     }
 
     /// One message: the panel keeps the others (a block of two turns back into the other one's own style).
-    static func dismiss(_ state: PopupState) {
+    static func dismiss(_ state: PopupState, step: NoticeStep? = nil) {
         guard let i = active.firstIndex(where: { $0.feed.items.contains { $0 === state } }) else { return }
-        drop([state], from: active[i].feed)
+        drop([state], from: active[i].feed, step: step)
     }
 
-    static func dismissAll() {
-        while !active.isEmpty { close(at: 0, animated: false) }
+    static func dismissAll(step: NoticeStep? = nil) {
+        while let entry = active.first {
+            close(at: 0, animated: false)
+            if let step { for state in entry.feed.items { emit(step, for: state.content) } }
+        }
     }
 
-    private static func drop(_ states: [PopupState], from feed: PopupFeed) {
-        guard let i = active.firstIndex(where: { $0.feed === feed }) else { return }
+    private static func drop(_ states: [PopupState], from feed: PopupFeed, step: NoticeStep? = nil) {
+        guard !states.isEmpty, let i = active.firstIndex(where: { $0.feed === feed }) else { return }
+        defer {
+            if let step {
+                var timedOut: Set<String> = []
+                for state in states where step.what != .timedOut || timedOut.insert(messageKey(state.content)).inserted {
+                    emit(step, for: state.content)
+                }
+            }
+        }
         // The last one leaving: close without emptying the feed (its view still draws `lead` while it fades).
         if feed.items.allSatisfy({ s in states.contains { $0 === s } }) { close(at: i); return }
         for s in states {
             s.timer?.cancel()
             feed.remove(s)
         }
+        presentation.changes += 1
         if states.contains(where: { $0.style == .thread }), let left = feed.items.first(where: { $0.style == .thread }) {
             restartTimer(left, in: feed)  // a Thread restarts on each change
         }
@@ -391,13 +460,13 @@ enum PopupPanel {
             let seconds = timeout(feed.items.filter { $0.style == .thread }.map(\.content.timeoutSec))
             feed.threadTimer = countdown(seconds, feed) { [weak feed] in
                 guard let feed else { return }
-                drop(feed.items.filter { $0.style == .thread }, from: feed)
+                drop(feed.items.filter { $0.style == .thread }, from: feed, step: NoticeStep(what: .timedOut, who: .app))
             }
         } else {
             state.timer?.cancel()
             state.timer = countdown(state.content.timeoutSec, feed) { [weak feed, weak state] in
                 guard let feed, let state else { return }
-                drop([state], from: feed)
+                drop([state], from: feed, step: NoticeStep(what: .timedOut, who: .app))
             }
         }
     }
@@ -418,6 +487,7 @@ enum PopupPanel {
 
     private static func close(at i: Int, animated: Bool = true) {
         let entry = active.remove(at: i)
+        if !entry.isPreview { presentation.changes += 1 }
         entry.feed.threadTimer?.cancel()
         entry.feed.items.forEach { $0.timer?.cancel() }
         entry.feed.observers.forEach(NotificationCenter.default.removeObserver)
@@ -537,12 +607,12 @@ struct PopupView: View {
     }
 
     /// The message's body and buttons alone, as a popup has them, for a row opened in the bell's panel.
-    var bare: some View { cards(bare: true).environment(\.pdTheme, theme).environment(\.openURL, Self.links) }
+    var bare: some View { cards(bare: true).environment(\.pdTheme, theme) }
 
-    /// Every link in the body goes through the same gate as every other open.
-    private static let links = OpenURLAction { url in
-        if SafeOpen.isAllowed(url) { NSWorkspace.shared.open(url) }
-        return .handled
+    /// The body and attachment links belong to this message, even inside a group.
+    static func openLink(_ url: URL, in state: PopupState) {
+        guard SafeOpen.isAllowed(url) else { return }
+        if let open = state.openLink { open(url) } else { NSWorkspace.shared.open(url) }
     }
 
     private func cards(bare: Bool = false) -> some View {
@@ -552,7 +622,13 @@ struct PopupView: View {
                           if inside { feed.raise() }
                       },
                       onClose: closeAll, block: feed.mode == .block ? Self.block(feed) : nil, bare: bare) { i, signal in
-            if feed.items.indices.contains(i) { details(feed.items[i], signal: signal) }
+            if feed.items.indices.contains(i) {
+                let state = feed.items[i]
+                details(state, signal: signal).environment(\.openURL, OpenURLAction { url in
+                    Self.openLink(url, in: state)
+                    return .handled
+                })
+            }
         }
     }
 
@@ -562,7 +638,6 @@ struct PopupView: View {
     var body: some View {
         cards()
         .environment(\.pdTheme, theme)
-        .environment(\.openURL, Self.links)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityLabel)
         .padding(.horizontal, style.inset).padding(.bottom, style.inset)
@@ -620,7 +695,7 @@ struct PopupView: View {
         // also when it is left as a lone card: the row's ✕ and that card's Dismiss button run the same closure.
         let dismissThis = {
             if feed.items.count > 1 { feed.triaged = true }
-            let run = { if let dismiss = c.buttons.first(where: { $0.action == .dismiss }) { perform(dismiss, state) } else { PopupPanel.dismiss(state) } }
+            let run = { if let dismiss = c.buttons.first(where: { $0.action == .dismiss }) { perform(dismiss, state) } else { PopupPanel.dismiss(state, step: NoticeStep(what: .dismissed, who: .you)) } }
             if feed.triaged { PopupPanel.closingAll(run) } else { run() }
         }
         return PopupCard(

@@ -37,22 +37,23 @@ final class AppModel {
     init(engine: Engine) {
         self.engine = engine
         support = SupportPrompt(engine: engine)
+        notifier.model = self
+        engine.onHistoryCleared = { [weak undo] in undo?.cancel() }
+        engine.onServerRefusal = { [weak self] in self?.postServerRefusal($0) }
     }
 
     func start() {
         guard !started else { return }
         started = true
         notifier.setUp(model: self)
-        if let note = Self.migrationNotice(engine.migrationNotes) { notifier.post(note, category: nil) }
-        if let note = newHistoryNote { notifier.post(note, category: nil) }
         engine.onEffects = { [weak self] in self?.performer.perform($0) }
-        engine.onServerRefusal = { [weak self] in self?.notifier.post($0, category: Notifier.settingsCategory) }
         engine.onCopy = { [weak self] in self?.performer.copy($0) }
         engine.onOpen = { [weak self] in self?.performer.open($0.absoluteString) }
         hotkeys.onPress = { [weak self] in self?.hotkeyPressed($0) }
         applied = (engine.config.topics, engine.config.pausedUntil)
         hotkeys.apply(engine.config)  // later changes: configChanged
         engine.start()
+        postHistoryNotices(migration: engine.migrationNotes, newHistory: newHistoryNote)
         engine.startNetworkMonitoring()
         engine.startWatchingFiles()
         scheduleResume()
@@ -121,7 +122,7 @@ final class AppModel {
         UsageData.count("hotkeys")
         if slot.action == .sendClipboard { return sendClipboard(to: topic) }
         let latest = engine.history.recent(topicId: topic.id, limit: 1).first
-        if slot.action == .copyLatest { return finish(HotkeyAction.copyOutcome(latest, label: topic.localizedLabel)) }
+        if slot.action == .copyLatest { return finish(HotkeyAction.copyOutcome(latest, label: topic.localizedLabel), message: latest) }
         guard let m = latest else { return finish(HotkeyAction.copyOutcome(nil, label: topic.localizedLabel)) }  // "No messages yet"
         guard runningLatest.insert(topic.id).inserted else { return }  // still running from the last press
         let settings = CommandSettings(command: topic.runLatestCommand ?? "", timeoutSec: 60)
@@ -132,8 +133,8 @@ final class AppModel {
         }
     }
 
-    private func finish(_ outcome: HotkeyAction.Outcome) {
-        if let text = outcome.copy { performer.perform([.copy(text)]) }
+    private func finish(_ outcome: HotkeyAction.Outcome, message: Message? = nil) {
+        if let text = outcome.copy { performer.copy(text, for: message) }
         notifier.post(NotificationText(title: outcome.feedback, body: ""), category: nil)
     }
 
@@ -150,8 +151,12 @@ final class AppModel {
         return m.sent ? localized("Sent · \(label) · \(short)") : "\(label) · \(short)"
     }
 
-    func showRecent(_ m: Message) {
-        engine.markRead(m)
+    func record(_ what: NoticeStep.What, who: NoticeStep.Who = .you, code: String? = nil, for m: Message) {
+        engine.record(NoticeStep(what: what, who: who, code: code), topicId: m.topicId, id: m.ntfy.id)
+    }
+
+    func showRecent(_ m: Message, recordRead: Bool = false) {
+        if recordRead { setRead(m, true) } else { engine.markRead(m) }
         performer.showPopup(request(for: m), playSound: false, reopening: true)
     }
 
@@ -268,17 +273,26 @@ final class AppModel {
     /// A plugin popup button: the plugin answers with close or a new popup (same panel).
     func pluginPopupAction(_ buttonId: String, markID: String, state: PopupState, onHandled: () -> Void) {
         let c = state.content
+        func recordStep(_ what: NoticeStep.What, who: NoticeStep.Who, code: String? = nil) {
+            if let topic = c.topicId, let id = c.messageId {
+                engine.record(NoticeStep(what: what, who: who, code: code), topicId: topic, id: id)
+            }
+        }
         guard let ref = c.plugin else { PopupPanel.dismiss(state); return }
         switch engine.pluginPopupAction(ref, buttonId: buttonId, topicId: c.topicId, messageId: c.messageId) {
         case .failed:
+            recordStep(.joined, who: .app, code: "buttonFailed")
             state.failed = markID
         case .stale:
+            recordStep(.closed, who: .app)
             PopupPanel.dismiss(state)
         case .close:
+            recordStep(.acted, who: .you, code: "button")
             onHandled()
             PopupPanel.dismiss(state)
         case let .replace(spec):
             guard let topicId = c.topicId, let messageId = c.messageId else { PopupPanel.dismiss(state); return }
+            recordStep(.acted, who: .you, code: "button")
             onHandled()
             state.failed = nil
             let req = PluginPopupRequest(pluginId: ref.pluginId, source: ref.source, pluginName: engine.pluginName(ref.pluginId), spec: spec,
@@ -375,8 +389,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             || MainActor.assumeIsolated { !AppModel.shared.engine.config.topics.isEmpty }
         NSApplication.shared.setActivationPolicy(.accessory)
         ensureEditMenu()
-        // Sparkle asks on the second launch before any check; never in test runs or a bare `swift run`.
-        if !AppModel.shared.isTestMode, Bundle.main.bundleIdentifier != nil { _ = Updates.controller }
         // Live subscriptions must not be napped.
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
                                                          reason: "Live ntfy subscriptions")
@@ -384,6 +396,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let model = AppModel.shared
             model.restoreDrafts()
             model.start()
+            if !model.isTestMode, Bundle.main.bundleIdentifier != nil {
+                Updates.notice.observer = { [weak model] in model?.recordUpdateNotice($0, event: $1) }
+                _ = Updates.controller
+            }
             commandHost = CommandLineHost.live(model)
             if Bundle.main.bundleIdentifier != nil {
                 NSApp.servicesProvider = FinderSendService { files in

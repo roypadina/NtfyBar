@@ -58,6 +58,7 @@ final class RecentList {
             fresh.insert(now, at: fresh.firstIndex { $0.ntfy.time <= now.ntfy.time } ?? fresh.count)
         }
         messages = fresh
+        refreshActions()
         if let open, !fresh.contains(where: { $0.id == open }) { self.open = nil }
         // Its card left the list: on to the next one still listed, else the one above, so R and Delete can be pressed again.
         if let cursor, !fresh.contains(where: { $0.id == cursor }) {
@@ -98,7 +99,7 @@ final class RecentList {
     func toggle(_ m: Message) {
         cursor = m.id
         open = open == m.id ? nil : m.id
-        if open == m.id, !m.read { engine.markRead(m) }
+        if open == m.id { model.setRead(m, true) }
         reload()  // read now; and one that was only kept because it was open goes
     }
 
@@ -112,11 +113,26 @@ final class RecentList {
 
     func state(_ m: Message) -> PopupState {
         if let state = states[m.id] { return state }
-        let state = PopupState(PopupContent.forMessage(model.request(for: m)), style: .hairline)
+        let state = PopupState(content(for: m), style: .hairline)
+        state.isListRow = true
         model.performer.watchPicture(state)
+        model.performer.prepareLinks(in: state)
+        if !m.sent { state.snooze = { [weak model] in model?.performer.snooze(m, seconds: $0) } }
         state.expanded = true  // the whole message
         states[m.id] = state
         return state
+    }
+
+    private func content(for m: Message) -> PopupContent {
+        PopupContent.forMessage(model.request(for: m)).forList(isShowing: PopupPanel.isShowing(topicId: m.topicId, messageId: m.ntfy.id))
+    }
+
+    func refreshActions() {
+        for message in messages {
+            guard let state = states[message.id] else { continue }
+            let current = content(for: message)
+            if state.content != current { state.content = current }
+        }
     }
 
     /// The messages by day, newest first.
@@ -207,6 +223,7 @@ struct RecentPanelView: View {
         .fontDesign(.rounded).tint(theme.accent).foregroundStyle(theme.ink)
         .environment(\.pdTheme, theme)
         .onChange(of: engine.historyChanges) { list.reload() }
+        .onChange(of: PopupPanel.presentation.changes) { list.refreshActions() }
         .onChange(of: engine.config.topics.map(\.localizedLabel)) { if !list.filter.text.isEmpty { list.reload() } }
     }
 
@@ -480,7 +497,7 @@ struct RecentRow: View {
 
     /// An open message has its own buttons above, Copy too.
     private func actions(_ popup: PopupView) -> some View {
-        let own = popup.card(state).actions.filter { !$0.isDismiss && $0.id != "copy" }, main = own.first { $0.prominent } ?? own.first
+        let own = popup.card(state).actions.filter { !$0.isDismiss && $0.id != "copy" && $0.id != "ntfybar.snooze" }, main = own.first { $0.prominent } ?? own.first
         return HStack(spacing: PDSpace.gap) {
             if !isOpen {
                 if let main {
