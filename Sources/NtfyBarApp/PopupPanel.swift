@@ -287,11 +287,12 @@ enum PopupPanel {
             }
         }
         if let (i, _) = existing {
+            let isNewNotice = content.noticeID != nil && content.noticeID != state.content.noticeID
             state.content = content  // e.g. flood counter, plugin reply; the style stays
             prepare?(state)
             restartTimer(state, in: active[i].feed)
             orderFront(active[i].panel)
-            if reopening || afterSnooze { emit(shown, for: content) }
+            if reopening || afterSnooze || isNewNotice { emit(shown, for: content) }
             DispatchQueue.main.async { update(active.firstIndex { $0.feed.items.contains { $0 === state } }) }
             return
         }

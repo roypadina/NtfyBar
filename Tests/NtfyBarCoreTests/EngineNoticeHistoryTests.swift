@@ -66,14 +66,14 @@ struct EngineNoticeHistoryTests {
         try #require(await eventually { output != nil })
         #expect(output?.stdout.contains(marker) == true)
         #expect(output?.exitCode == 7)
-        #expect(duringDelivery?.compactMap(\.code) == ["off", "copied", "opened", "forwarded"])
-        #expect(duringDelivery?.map(\.who) == [.app, .rule, .rule, .rule])
+        #expect(duringDelivery?.compactMap(\.code) == ["off", "copied", "opened"])
+        #expect(duringDelivery?.map(\.who) == [.app, .rule, .rule])
         #expect(delivered.filter { if case .publish = $0 { true } else { false } }.count == 2)
         let stored = try #require(engine.history.message(topicId: topicId, id: "m1"))
         #expect(stored.raw.contains(marker))
         let timeline = steps(engine, stored)
-        #expect(timeline.compactMap(\.code) == ["off", "copied", "opened", "forwarded", "command", "command"])
-        #expect(timeline.map(\.what) == [.notShown, .acted, .acted, .acted, .runStarted, .runFailed])
+        #expect(timeline.compactMap(\.code) == ["off", "copied", "opened", "command", "command"])  // nothing was sent here
+        #expect(timeline.map(\.what) == [.notShown, .acted, .acted, .runStarted, .runFailed])
 
         // An app-owned notice can coexist with the message history without including any message fields.
         engine.ownNotices.beginNow(entry(topic: topicId))
@@ -192,7 +192,7 @@ struct EngineNoticeHistoryTests {
         #expect(try String(contentsOf: file, encoding: .utf8) == "{\"notices\":2}\n")
     }
 
-    @Test func onlyStartInterruptsAndTrimsAndApplyRetentionRefreshes() throws {
+    @Test func onlyStartInterruptsAndTrimsAndApplyRetentionRefreshes() async throws {
         let engine = try engine {
             $0.topics[0].enabled = false
             $0.topics[0].retention = Retention(count: 1, days: 7)
@@ -211,20 +211,28 @@ struct EngineNoticeHistoryTests {
         #expect(engine.historyChanges == before + 1)
         let open = entry(topic: topicId, what: .shown)
         let recent = entry(topic: other, at: now.addingTimeInterval(-40 * 86_400))
-        let expired = entry(at: now.addingTimeInterval(-46 * 86_400))
-        for notice in [open, recent, expired] { engine.ownNotices.beginNow(notice) }
+        let expired = entry(at: now.addingTimeInterval(-46 * 86_400), what: .shown)
+        // Quitting takes no banner out of Notification Center, and "later" has its own date.
+        var banner = entry(what: .shown), later = entry(what: .snoozed)
+        banner.steps[0].code = "banner"
+        later.steps[0].until = now.addingTimeInterval(86_400)
+        for notice in [open, recent, expired, banner, later] { engine.ownNotices.beginNow(notice) }
 
         _ = try CLIState.saved(directory: dir)
         let anotherStore = try HistoryStore(url: engine.store.historyURL)
         #expect(anotherStore.steps(for: [first])[first.id]?.map(\.what) == [.shown])
         anotherStore.close()
-        #expect(engine.ownNotices.loadNow().entries.count == 3)
+        #expect(engine.ownNotices.loadNow().entries.count == 5)
         engine.start()
         defer { engine.stop() }
         #expect(steps(engine, first).map(\.what) == [.shown, .interrupted])
+        // Off the main thread: the file's lock can be busy.
+        #expect(await eventually { engine.ownNotices.loadNow().entries.first { $0.id == open.id }?.steps.count == 2 })
         let own = engine.ownNotices.loadNow().entries
-        #expect(Set(own.map(\.id)) == [open.id, recent.id])
+        #expect(Set(own.map(\.id)) == [open.id, recent.id, banner.id, later.id])
         #expect(own.first(where: { $0.id == open.id })?.steps.map(\.what) == [.shown, .interrupted])
+        #expect(own.first(where: { $0.id == banner.id })?.steps.count == 1)
+        #expect(own.first(where: { $0.id == later.id })?.steps.count == 1)
         #expect(engine.history.message(topicId: topicId, id: "older") == nil)
         engine.history.insert(older)
         let afterStart = engine.historyChanges
@@ -232,5 +240,32 @@ struct EngineNoticeHistoryTests {
         #expect(engine.historyChanges == afterStart + 1)
         #expect(engine.history.message(topicId: topicId, id: "older") == nil)
         #expect(engine.history.message(topicId: other, id: "other") != nil)
+    }
+
+    @Test(arguments: [200, 500]) func aForwardIsAStepOnceItWasSent(status: Int) async throws {
+        let engine = try engine()
+        let incoming = NtfyMessage(id: "m1", time: Int64(now.timeIntervalSince1970), topic: topic, title: "T", message: "B")
+        let answer = String(decoding: try JSONEncoder().encode(NtfyMessage(id: "sent", time: incoming.time, topic: topic, message: "B")), as: UTF8.self)
+        let raw = String(decoding: try JSONEncoder().encode(incoming), as: UTF8.self), open = openLine(time: incoming.time, topic: topic)
+        StubProtocol.register(host) { request, _ in
+            request.httpMethod == "GET" ? [.status(200), .line(open), .line(raw)] : [.status(status), .line(answer), .end]
+        }
+        try engine.updateRules {
+            $0 = [Rule(name: "Forward", conditions: [RuleStep("builtin.titleContains", ["needle": .string("T")])], actions: [RuleStep("builtin.publish", ["topicId": .string(topicId.uuidString), "message": .string("B")])])]
+        }
+        var asked = 0
+        engine.onEffects = { effects in
+            for case let .publish(request) in effects { asked += 1; engine.enqueuePublish(request, rateKey: "rules") }
+        }
+        defer { engine.onEffects = nil; engine.stop() }
+        engine.start()
+        try #require(await eventually { asked == 1 })
+        let message = try #require(engine.history.message(topicId: topicId, id: "m1"))
+        if status == 200 {
+            #expect(await eventually { steps(engine, message).contains { $0.code == "forwarded" } })
+        } else {
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(!steps(engine, message).contains { $0.code == "forwarded" })
+        }
     }
 }

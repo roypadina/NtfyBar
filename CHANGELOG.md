@@ -14,8 +14,8 @@ uses [Semantic Versioning](https://semver.org/).
 - **Type how many days a topic keeps its messages**, from 1 to 365. Before you save a shorter time, Settings says how many messages that deletes.
 
 ### Changed
-- In History, a click opens a message in place, with its buttons. A double-click still shows its pop-up. ↑ ↓, Space, Return and Delete work there as in the panel.
-- A button that sends a web request for the sender works only on a pop-up that is on screen. The panel and History show **Show Pop-up** instead, so an old message cannot send a request by a stray click.
+- In History, a click opens a message in place, with its buttons. A double-click still shows its pop-up. ↑ ↓, Space, Return and Delete work there as in the panel. It always sorts by the time a message was sent, as the panel does.
+- A button that sends a web request for the sender works only on a pop-up. The panel and History show **Show Pop-up** instead, so an old message cannot send a request by a stray click.
 - A shorter history limit takes effect when you save it, no longer with the next message.
 - Clearing the history also deletes NtfyBar's own notices, or for one topic the notices about that topic.
 

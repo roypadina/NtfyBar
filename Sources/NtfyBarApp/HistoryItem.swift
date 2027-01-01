@@ -218,13 +218,13 @@ struct OwnNoticeRow: View {
                 }.pdButton(small: true, tip: localized("Show messages from this topic"))
             }
         case "files":
-            Button("Open Folder") {
-                let saved = notice.topicID.flatMap { topic in
-                    notice.refs["message"].flatMap { list.model.performer.savedFile(id: "\(topic.uuidString)/\($0)") }
-                }
-                let folder = saved?.deletingLastPathComponent() ?? list.engine.config.downloadFolder
-                if list.model.performer.openFolder(folder) { record("folder") }
-            }.pdButton(small: true, tip: localized("Open the download folder"))
+            // Only while it is still the folder these files went to.
+            let folder = list.engine.config.downloadFolder
+            if notice.refs["folder"] == EffectPerformer.folderRef(folder) {
+                Button("Open Folder") {
+                    if list.model.performer.openFolder(folder) { record("folder") }
+                }.pdButton(small: true, tip: localized("Open the download folder"))
+            }
         case "server":
             Button("Open Settings") {
                 record("opened")

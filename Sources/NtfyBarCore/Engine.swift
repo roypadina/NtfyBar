@@ -154,10 +154,9 @@ public final class Engine {
     public func start() {
         let started = now()
         history.interruptOpen(now: started)
-        ownNotices.interruptOpen(where: { _ in true }, now: started)
         resumeWaitingWork()
         applyStreams(liveWindow: true)
-        purgeAll()
+        purgeAll(interruptingBefore: started)
         dailyTask = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(24 * 3600)) }
@@ -703,6 +702,7 @@ public final class Engine {
     public func applyRetention(topicId: UUID) {
         guard let topic = config.topic(topicId) else { return }
         history.purge(topicId: topicId, keep: topic.retention.count, days: topic.retention.days, now: now())
+        trimOwnNotices(at: now())
         refreshCounters()
     }
 
@@ -868,7 +868,11 @@ public final class Engine {
     }
 
     public func enqueuePublish(_ request: PublishRequest, rateKey: String) {
-        performPending { [self] in _ = try? await publish(request, rateKey: rateKey) }
+        let source = dispatching
+        performPending { [self] in
+            guard (try? await publish(request, rateKey: rateKey)) != nil, let source else { return }
+            record(NoticeStep(at: now(), what: .acted, who: .rule, code: "forwarded"), topicId: source.topicId, id: source.ntfy.id)
+        }
     }
 
     private static func words(topicId: UUID, title: String?, message: String) -> String {
@@ -1189,6 +1193,9 @@ public final class Engine {
         return true
     }
 
+    /// The message whose effects run right now: a send they ask for is a step of it, once it went out.
+    @ObservationIgnored private var dispatching: Message?
+
     private func dispatch(_ m: Message) {
         let at = now()
         let decision = dispatcher.decide(m, config: config, now: at)
@@ -1210,14 +1217,15 @@ public final class Engine {
                 switch effect {
                 case .copy: code = "copied"
                 case .openURL: code = "opened"
-                case .publish: code = "forwarded"
                 default: continue
                 }
                 if recorded.insert(code).inserted {
                     record(NoticeStep(at: at, what: .acted, who: .rule, code: code), topicId: m.topicId, id: m.ntfy.id)
                 }
             }
+            dispatching = m
             onEffects(effects)
+            dispatching = nil
         }
         if dispatcher.hasPendingCatchUp { scheduleCatchUpFlush() }
     }
@@ -1271,13 +1279,27 @@ public final class Engine {
         }
     }
 
-    private func purgeAll() {
+    private func purgeAll(interruptingBefore started: Date? = nil) {
         let at = now()
         for topic in config.topics {
             history.purge(topicId: topic.id, keep: topic.retention.count, days: topic.retention.days, now: at)
         }
-        try? ownNotices.trim(days: config.topics.map(\.retention.days).max() ?? 30, now: at)
+        trimOwnNotices(at: at, interruptingBefore: started)
         refreshCounters()
+    }
+
+    /// Not on the main thread: the file's lock can be busy. At the start it also closes the pop-ups the last run left open;
+    /// a banner stays in Notification Center and "later" has its own date, so those are not interrupted.
+    private func trimOwnNotices(at: Date, interruptingBefore started: Date? = nil) {
+        let notices = ownNotices, days = config.topics.map(\.retention.days).max() ?? 30
+        DispatchQueue.global(qos: .utility).async {
+            _ = try? notices.trim(days: days, now: at)
+            guard let started else { return }
+            notices.interruptOpen(where: { entry in
+                guard let last = entry.outcomeStep, last.at <= started else { return false }
+                return last.what != .snoozed && last.code != "banner"
+            }, now: started)
+        }
     }
 }
 

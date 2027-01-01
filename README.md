@@ -139,7 +139,7 @@ can be undone for ten seconds.
 
 An open message lists **What happened to it**, in the panel and in History: shown as a pop-up or sent to Notification Center, snoozed, dismissed or closed by itself, what you clicked, whether its command ran, or why it was not shown
 (a muted topic, a pause, many messages at once or a Mac that was away). A closed row says the outcome in one line. NtfyBar's own notices, such as saved files or a server that refuses the sign-in, stand between the messages as **From NtfyBar**, with their buttons.
-**Snooze** works there too. A button that sends a web request for the sender works only on a pop-up that is on screen; the lists show **Show Pop-up** instead. Steps are kept from this version on and go when their message goes.
+**Snooze** works there too. A button that sends a web request for the sender works only on a pop-up; the lists show **Show Pop-up** instead. Steps are kept from this version on and go when their message goes.
 
 **Settings › General › Topics in the panel** picks the topics it lists and the bell counts (`"inPanel": false` on a topic in `config.json`). A pause or a lost connection shows at the top.
 Keys: ↑ ↓ move, Space opens or closes a message, Return opens its link (or the message when it has none), C copies it, R marks it read or unread, Delete deletes it, ⌘Z undoes, ⌘F searches, Escape closes the panel.

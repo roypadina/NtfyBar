@@ -191,9 +191,9 @@ public struct PopupContent: Equatable, Sendable {
     }
 
     /// The list offers one route to the live pop-up in place of sender web requests.
-    public func forList(isShowing: Bool) -> PopupContent {
+    public func forList() -> PopupContent {
         var content = self
-        guard !isShowing, let first = buttons.firstIndex(where: { if case .http = $0.action { true } else { false } }) else { return content }
+        guard let first = buttons.firstIndex(where: { if case .http = $0.action { true } else { false } }) else { return content }
         content.buttons.removeAll { if case .http = $0.action { true } else { false } }
         content.buttons.insert(Button(id: "ntfybar.show-popup", label: localized("Show Pop-up"), action: .showPopup), at: first)
         return content

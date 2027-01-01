@@ -32,6 +32,8 @@ import SwiftUI
 struct HistoryView: View {
     @State var list: RecentList
     @State private var confirmClear = false
+    /// The topic the question is about: the filter can change while it is open.
+    @State private var clearTopic: UUID?
     @State private var clearFailed = false
     @State private var revealed: Message.ID?
     @FocusState private var focus: Field?
@@ -60,7 +62,7 @@ struct HistoryView: View {
                         return .handled
                     }
                 Button("Mark All Read") { model.markRead(HistoryFilter()) }.pdButton(tip: localized("Nothing counts as unread any more")).disabled(engine.unreadCount == 0)
-                Button("Clear…") { confirmClear = true }.pdButton(tip: localized("Delete these messages from this Mac")).disabled(list.items.isEmpty)
+                Button("Clear…") { clearTopic = list.filter.topicId; confirmClear = true }.pdButton(tip: localized("Delete these messages from this Mac")).disabled(list.items.isEmpty)
             }
             .padding(10)
             Divider()
@@ -93,15 +95,15 @@ struct HistoryView: View {
         .onChange(of: engine.historyChanges) { list.reload() }
         .onChange(of: model.notices.entries, initial: true) { list.refreshItems() }
         .onChange(of: PopupPanel.presentation.changes) { list.refreshActions() }
-        .alert(list.filter.topicId == nil ? "Clear all history?" : "Clear this topic's history?", isPresented: $confirmClear) {
+        .alert(clearTopic == nil ? "Clear all history?" : "Clear this topic's history?", isPresented: $confirmClear) {
             Button("Clear", role: .destructive) {
-                let cleared = engine.clearHistory(topicId: list.filter.topicId)
+                let cleared = engine.clearHistory(topicId: clearTopic)
                 list.reload()
                 if !cleared { DispatchQueue.main.async { clearFailed = true } }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            if list.filter.topicId == nil {
+            if clearTopic == nil {
                 Text("Messages and NtfyBar's notices are deleted from this Mac. This can't be undone.")
             } else {
                 Text("Messages are deleted from this Mac. This can't be undone.")
@@ -131,9 +133,9 @@ struct HistoryView: View {
                 if let cursor = list.cursor { proxy.scrollTo(cursor) }
                 return .handled
             }
-            .onKeyPress(keys: [.space, .return]) { _ in
+            .onKeyPress(keys: [.space, .return]) { press in
                 guard let item = list.current else { return .ignored }
-                toggle(item)
+                if press.key == .space || !list.openLink(item) { toggle(item) }
                 return .handled
             }
             .onKeyPress(keys: ["\u{7F}", .delete, .deleteForward]) { press in

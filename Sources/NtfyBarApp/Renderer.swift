@@ -352,7 +352,7 @@ enum DemoData {
         let start = Date(timeIntervalSince1970: TimeInterval(demoStart))
         let notices = NoticeHistory(url: store.directory.appendingPathComponent("notices.jsonl"))
         let files = start.addingTimeInterval(-7500)
-        notices.beginNow(NoticeEntry(kind: "files", title: "Files saved",
+        notices.beginNow(NoticeEntry(kind: "files", title: "Files saved", refs: ["folder": EffectPerformer.folderRef(c.downloadFolder)],
                                      steps: [NoticeStep(at: files, what: .shown, who: .app, code: "banner"),
                                              NoticeStep(at: files.addingTimeInterval(20), what: .acted, who: .you, code: "folder")]))
         notices.presentNow(NoticeEntry(kind: "history", title: "NtfyBar started a new message history"), code: "banner",

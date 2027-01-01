@@ -132,7 +132,7 @@ final class AppNoticeHistoryTests: HistoryPopupCase {
         click(fileBanner, action: "open-folder", in: app)
         let files = try XCTUnwrap(entries(app).first { $0.kind == "files" })
         XCTAssertEqual(files.title, "Files saved")
-        XCTAssertEqual(files.refs, ["topic": topic.uuidString, "message": "file-2", "count": "2"])
+        XCTAssertEqual(files.refs, ["topic": topic.uuidString, "message": "file-2", "count": "2", "folder": EffectPerformer.folderRef(sandbox)])
         XCTAssertEqual(stepWords(files.steps), ["shown/app/banner", "joined/app/saved", "acted/you/folder"])
         XCTAssertEqual(posted.dropLast().last?.content.userInfo["notice"] as? String, files.id.uuidString)
         XCTAssertEqual(fileBanner.content.userInfo["notice"] as? String, files.id.uuidString)
@@ -169,13 +169,13 @@ final class AppNoticeHistoryTests: HistoryPopupCase {
         }
         let floods = entries(app).filter { $0.kind == "flood" }
         XCTAssertEqual(floods.count, 2)
-        XCTAssertEqual(Set(floods.map { stepWords($0.steps) }), [["shown/app/banner", "shown/app/popup"], ["shown/app/banner"]])
+        XCTAssertEqual(Set(floods.map { stepWords($0.steps) }), [["shown/app/banner", "shown/app/popup"]])  // the open card now tells about the second one
         XCTAssertEqual(PopupPanel.count, 1)
         PopupPanel.dismissAll(step: NoticeStep(what: .dismissed, who: .you))
         let current = try XCTUnwrap(entries(app).first { $0.steps.last?.what == .dismissed })
         performer.showSummaryPopup(topicId: app.topics[0].id, label: "Tests", count: 3)
         let reopened = try XCTUnwrap(entries(app).first { $0.id == current.id })
-        XCTAssertEqual(stepWords(reopened.steps), ["shown/app/banner", "dismissed/you", "shown/app/popup"])
+        XCTAssertEqual(stepWords(reopened.steps), ["shown/app/banner", "shown/app/popup", "dismissed/you", "shownAgain/app"])
     }
 
     func testAppHistoryLeavesTextAndAddressesOutOfBothStores() async throws {

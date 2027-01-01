@@ -268,7 +268,7 @@ final class PopupHistoryTests: HistoryPopupCase {
         XCTAssertEqual(PopupPanel.count, 0)
     }
 
-    func testListHTTPRechecksAtClickAndRecordsActualReadChanges() async throws {
+    func testListNeverSendsTheWebRequestAndRecordsActualReadChanges() async throws {
         let app = try makeApp(), restore = hidePanels()
         defer { restore(); app.close() }
         var message = app.add("sender", store: false)
@@ -280,7 +280,6 @@ final class PopupHistoryTests: HistoryPopupCase {
         var requests = 0
         performer.performHTTP = { _ in requests += 1; return true }
         let original = PopupContent.forMessage(app.model.request(for: message))
-        XCTAssertEqual(original.forList(isShowing: true), original)
         XCTAssertEqual(state.content.buttons.filter { $0.action == .showPopup }.count, 1)
         XCTAssertTrue(state.content.buttons.contains { if case .open = $0.action { true } else { false } })
         XCTAssertFalse(state.content.buttons.contains { if case .http = $0.action { true } else { false } })
@@ -293,13 +292,16 @@ final class PopupHistoryTests: HistoryPopupCase {
         XCTAssertEqual(stepWords(steps(message, in: app)), ["acted/you/read", "acted/you/unread"])
         _ = try show(message, in: app)
         list.refreshActions()
-        let fromLiveRow = try XCTUnwrap(state.content.buttons.first { if case .http = $0.action { true } else { false } })
-        PopupPanel.dismissAll()
-        performer.handle(fromLiveRow, in: state)
+        // Also not while its pop-up is open.
+        XCTAssertFalse(state.content.buttons.contains { if case .http = $0.action { true } else { false } })
+        let send = try XCTUnwrap(original.buttons.first { if case .http = $0.action { true } else { false } })
+        performer.handle(send, in: state)
         await Task.yield()
         XCTAssertEqual(requests, 0)
+        PopupPanel.dismissAll()
+        performer.handle(try XCTUnwrap(state.content.buttons.first { $0.action == .showPopup }), in: state)
         XCTAssertTrue(PopupPanel.isShowing(topicId: message.topicId, messageId: message.ntfy.id))
-        performer.handle(fromLiveRow, in: state)
+        performer.handle(send, in: PopupState(original, style: .hairline))
         let sent = await qaEventually { requests == 1 && self.steps(message, in: app).last?.code == "button" }
         XCTAssertTrue(sent)
         XCTAssertEqual(stepWords(steps(message, in: app)),

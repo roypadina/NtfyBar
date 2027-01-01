@@ -26,6 +26,7 @@ final class EffectPerformer {
     private var burstNumber = Int64(Date().timeIntervalSince1970 * 1000)
     private var lastFileNotice: String?
     private var fileBurstID: UUID?
+    private var fileBurstTopic: UUID?
 
     private struct FloodNotice {
         let dispatchID: UUID?
@@ -170,7 +171,7 @@ final class EffectPerformer {
         let replacing: String?
         var noticeEntry: NoticeEntry?
         if count == 1 {
-            fileBurstID = nil
+            (fileBurstID, fileBurstTopic) = (nil, m.topicId)
             let name = file.lastPathComponent
             text.body = copied ? localized("\(name) saved and copied") : localized("\(name) saved")
             identifier = "file-\(m.id)"
@@ -183,6 +184,8 @@ final class EffectPerformer {
             let id = fileBurstID ?? UUID()
             fileBurstID = id
             var entry = ownNotice(id: id, kind: "files", title: "Files saved", topic: m.topicId, message: m.ntfy.id, count: count)
+            entry.refs["folder"] = Self.folderRef(file.deletingLastPathComponent())
+            if fileBurstTopic != m.topicId { (entry.refs["topic"], entry.place) = (nil, "") }  // files of two topics
             entry.steps = [NoticeStep(what: count == 2 ? .shown : .joined, who: .app, code: count == 2 ? "banner" : "saved")]
             noticeEntry = entry
         }
@@ -411,6 +414,9 @@ final class EffectPerformer {
         }
     }
 
+    /// Tells whether a folder is still the one of a notice, without writing its path down.
+    static func folderRef(_ folder: URL) -> String { NoticeHistory.id(from: folder.standardizedFileURL.path).uuidString }
+
     private func ownNotice(id: UUID = UUID(), kind: String, title: String, topic: UUID, message: String? = nil,
                            count: Int? = nil) -> NoticeEntry {
         var refs = ["topic": topic.uuidString]
@@ -523,11 +529,7 @@ final class EffectPerformer {
             if let topic = content.topicId, let id = content.messageId,
                let message = model.engine.history.message(topicId: topic, id: id) { model.showRecent(message) }
         case let .http(action):
-            if state.isListRow {
-                guard let topic = content.topicId, let id = content.messageId,
-                      let message = model.engine.history.message(topicId: topic, id: id) else { return }
-                guard PopupPanel.isShowing(topicId: topic, messageId: id) else { model.showRecent(message); return }
-            }
+            guard !state.isListRow else { return }  // `forList` takes them out; only a pop-up sends them
             model.engine.performPending { [self] in
                 let ok = await performHTTP(action)
                 finished(ok, "button")

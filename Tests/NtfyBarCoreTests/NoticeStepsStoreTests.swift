@@ -104,7 +104,7 @@ struct NoticeStepsStoreTests {
         #expect(store.steps(for: [message])[message.id] == [popup, unusual])
     }
 
-    @Test func failedDeleteRollsBackItsTombstoneAndFailedRestoreKeepsIt() throws {
+    @Test func failedDeleteRollsBackItsTombstoneAndFailedStepsStillRestoreTheMessage() throws {
         let store = try HistoryStore(url: url)
         let message = makeMessage(topicId: topic, id: "one")
         store.insert(message)
@@ -118,8 +118,21 @@ struct NoticeStepsStoreTests {
         let deletion = try #require(store.delete(message))
         try sql("CREATE TRIGGER stop_restore BEFORE INSERT ON steps BEGIN SELECT RAISE(ABORT, 'test'); END")
         store.restore(deletion)
-        #expect(store.message(topicId: topic, id: "one") == nil)
-        #expect(store.insert(message) == .duplicate)
+        #expect(store.message(topicId: topic, id: "one") == deletion.message)
+        #expect(store.steps(for: [message]).isEmpty)
+    }
+
+    @Test func undoOfABulkReadLeavesALaterMessageInAFreedRow() throws {
+        let store = try HistoryStore(url: url)
+        store.insert(makeMessage(topicId: topic, id: "old", receivedAt: Date().addingTimeInterval(-60)))
+        let rows = store.markRead(matching: HistoryFilter())
+        #expect(rows.count == 1)
+        store.purge(topicId: topic, keep: 0, days: 1)
+        let later = makeMessage(topicId: topic, id: "new", receivedAt: Date().addingTimeInterval(1))
+        store.insert(later)
+        store.markRead(topicId: topic, id: "new")
+        store.markUnread(rows: rows)
+        #expect(store.unreadCount() == 0)
     }
 
     @Test func bulkReadAndUndoOnlyRemoveTheirNewestReadStep() throws {

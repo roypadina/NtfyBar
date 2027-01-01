@@ -141,7 +141,9 @@ final class RecentList {
     }
 
     /// "Copied ✓" shows on the card's own button.
-    func copy(_ m: Message) { model.performer.handle(RecentRow.copyButton(m), in: state(m)) }
+    func copy(_ m: Message) {
+        if inPanel { model.performer.handle(RecentRow.copyButton(m), in: state(m)) } else { model.performer.copy(AppModel.copyText(m), for: m) }
+    }
 
     func menu(_ m: Message) -> NSMenu {
         MessageMenu.make(m, model: model, list: scope, inPanel: inPanel, copy: { self.copy(m) }, delete: { self.delete(m) })
@@ -173,6 +175,15 @@ final class RecentList {
         if item.message != nil || wasOpenMessage { reload() }
     }
 
+    /// Return: its link, else the row. Never a button the sender made up (`PopupContent.forMessage`).
+    func openLink(_ item: HistoryItem) -> Bool {
+        guard let message = item.message else { return false }
+        let state = state(message)
+        guard let link = state.content.buttons.first(where: { $0.id == "open" }) else { return false }
+        model.performer.handle(link, in: state)
+        return true
+    }
+
     func move(_ step: Int) {
         guard !items.isEmpty else { return }
         let at = items.firstIndex { $0.id == cursor }
@@ -194,7 +205,7 @@ final class RecentList {
     }
 
     private func content(for m: Message) -> PopupContent {
-        PopupContent.forMessage(model.request(for: m)).forList(isShowing: PopupPanel.isShowing(topicId: m.topicId, messageId: m.ntfy.id))
+        PopupContent.forMessage(model.request(for: m)).forList()
     }
 
     func refreshActions() {
@@ -465,15 +476,7 @@ struct RecentPanelView: View {
             }
             .onKeyPress(.return, phases: .down) { _ in
                 guard let item = list.current else { return .ignored }
-                if let message = item.message {
-                    // Its link, else the row. Never a button the sender made up (`PopupContent.forMessage`).
-                    let state = list.state(message)
-                    if let link = state.content.buttons.first(where: { $0.id == "open" }) {
-                        list.model.performer.handle(link, in: state)
-                        return .handled
-                    }
-                }
-                toggle(item)
+                if !list.openLink(item) { toggle(item) }
                 return .handled
             }
             // "C" and "R": Caps Lock on. U+007F: what the Backspace key sends (`.delete` is U+0008).

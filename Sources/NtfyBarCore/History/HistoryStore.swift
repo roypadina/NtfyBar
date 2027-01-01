@@ -45,6 +45,8 @@ public final class HistoryStore {
     public private(set) var stepsAvailable = false
     // The app offers Undo for the most recent bulk mark. Keep its exact step numbers.
     private var bulkReadSteps: [Int64: Int64] = [:]
+    /// When `markRead(matching:)` last marked: a message that came later can have the row of a deleted one.
+    private var bulkReadAt: Date?
 
     public struct Deleted: Sendable {
         public let message: Message
@@ -253,11 +255,12 @@ public final class HistoryStore {
         let (clause, args) = Self.clause(filter, times: times, before: olderThan)
         var rows: [Int64] = []
         var recorded: [Int64: Int64] = [:]
+        let markedAt = Date()
         let didMark = transaction {
             let sql = "UPDATE messages SET read = 1 WHERE read = 0 AND sent = 0 AND \(clause) RETURNING rowid"
             guard each(sql, args, row: { rows.append(sqlite3_column_int64($0, 0)) }) else { return false }
             if stepsAvailable, !rows.isEmpty {
-                let at = SQLValue.real(Date().timeIntervalSince1970)
+                let at = SQLValue.real(markedAt.timeIntervalSince1970)
                 let marked = rows.map(String.init).joined(separator: ",")
                 // Record in one statement so an error cannot leave a partial set of steps.
                 each("""
@@ -271,7 +274,7 @@ public final class HistoryStore {
             return true
         }
         guard didMark else { return [] }
-        if !rows.isEmpty { bulkReadSteps = recorded }
+        if !rows.isEmpty { (bulkReadSteps, bulkReadAt) = (recorded, markedAt) }
         return rows
     }
 
@@ -279,7 +282,8 @@ public final class HistoryStore {
         guard !rows.isEmpty else { return }
         let changed = transaction {
             for start in stride(from: 0, to: rows.count, by: 5000) {  // far below SQLite's limit for one statement
-                guard run("UPDATE messages SET read = 0 WHERE sent = 0 AND rowid IN (\(rows[start..<min(start + 5000, rows.count)].map(String.init).joined(separator: ",")))", []) else { return false }
+                guard run("UPDATE messages SET read = 0 WHERE sent = 0 AND received_at <= ? AND rowid IN (\(rows[start..<min(start + 5000, rows.count)].map(String.init).joined(separator: ",")))",
+                          [.real((bulkReadAt ?? .distantFuture).timeIntervalSince1970)]) else { return false }
             }
             let stepNumbers = rows.compactMap { bulkReadSteps[$0] }.map(String.init).joined(separator: ",")
             if stepsAvailable, !stepNumbers.isEmpty {
@@ -325,15 +329,15 @@ public final class HistoryStore {
     }
 
     private func restore(_ m: Message, steps: [NoticeStep]) {
-        transaction {
+        var inserted = false
+        let restored = transaction {
             guard run("DELETE FROM deleted WHERE topic_id = ? AND id = ?", Self.messageKey(m)) else { return false }
-            switch insert(m) {
-            case .failed: return false
-            case .duplicate: return true  // An earlier Undo or another writer already put the message back.
-            case .inserted:
-                return !stepsAvailable || steps.allSatisfy { insertStep($0, topicId: m.topicId, id: m.ntfy.id) }
-            }
+            let result = insert(m)  // .duplicate: an earlier Undo or another writer already put the message back
+            inserted = result == .inserted
+            return result != .failed
         }
+        guard restored, inserted, stepsAvailable, !steps.isEmpty else { return }
+        transaction { steps.allSatisfy { insertStep($0, topicId: m.topicId, id: m.ntfy.id) } }  // the message is back with or without them
     }
 
     private static let purgeSelection = """
